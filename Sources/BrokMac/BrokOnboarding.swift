@@ -70,7 +70,7 @@ enum BrokOnboardingPage: String, CaseIterable, Identifiable {
   var next: String {
     switch self {
     case .welcome: return "Get started"
-    case .ready: return "Start using Brok"
+    case .ready: return "Start using Brok Bot"
     default: return "Continue"
     }
   }
@@ -98,7 +98,7 @@ private struct BrokOnboardingPageView: View {
   }
   private var title: String {
     switch page {
-    case .welcome: return "Welcome to Brok"
+    case .welcome: return "Welcome to Brok Bot"
     case .aiApp: return "Connect a model"
     case .loop: return "Stay in the loop"
     case .talk: return "Talk and plan"

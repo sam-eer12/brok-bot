@@ -359,7 +359,7 @@ struct WelcomeHero: View {
   var body: some View {
     VStack(spacing: 10) {
       BrokHologramMark(size: 52, glows: true)
-      Text(firstMessage ? "Welcome to Brok" : BrokGreeting.text().replacingOccurrences(of: ".", with: ""))
+      Text(firstMessage ? "Welcome to Brok Bot" : BrokGreeting.text().replacingOccurrences(of: ".", with: ""))
         .font(UIStyle.font(24, weight: .semibold)).tracking(-0.4).foregroundStyle(p.ink)
         .accessibilityAddTraits(.isHeader)
       Text("Brok thinks with your own provider key or a local model. Connect one below and you can start chatting.")

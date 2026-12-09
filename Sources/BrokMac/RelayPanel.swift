@@ -492,7 +492,7 @@ import UniformTypeIdentifiers
       menu.addItem(withTitle: "Stop Everything  \(killLabel)", action: #selector(killFromMenu), keyEquivalent: "").target = self
       menu.addItem(.separator())
       menu.addItem(withTitle: "Brok Settings…", action: #selector(settingsFromMenu), keyEquivalent: "").target = self
-      menu.addItem(withTitle: "Quit Brok", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+      menu.addItem(withTitle: "Quit Brok Bot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
       status?.menu = menu
       status?.button?.performClick(nil)
       status?.menu = nil

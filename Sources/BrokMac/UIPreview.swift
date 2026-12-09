@@ -1009,6 +1009,11 @@ struct UIPreview {
       SessionHistoryStore.shared.previewTab = CommandLine.arguments[index + 1]
     }
     try? await Task.sleep(nanoseconds: 300_000_000)
+    // `--ui-new-bot`: the Create new Bot sheet over the window.
+    if CommandLine.arguments.contains("--ui-new-bot") {
+      TeamSheets.shared.present(.newBrok)
+      try? await Task.sleep(nanoseconds: 900_000_000)
+    }
     if ["setup", "models", "settings"].contains(screen) { HarnessRegistry.shared.installSyntheticPreview() }
     if screen == "settings" { browser.showSettings = true }
     if screen == "connect" {
@@ -1164,6 +1169,7 @@ struct UIPreview {
           }
         }
       #endif
+      // `--ui-new-bot`: the Create new Bot sheet over the window.
       // `--ui-new-task`: a new task, before its first message, in the first project.
       if CommandLine.arguments.contains("--ui-new-task"), let project = browser.projects.first {
         agent.clear()

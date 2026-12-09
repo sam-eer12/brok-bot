@@ -112,6 +112,9 @@ extension RelayOrchestrator {
   /// shows full). Refused mid-reply: the work in flight belongs to the assistant that started it.
   @discardableResult
   func openAssistant(_ id: String, team groupID: String? = nil) -> Bool {
+    // A bot's chat is a place of its own: Settings and the Marketplace give way to it.
+    if browser.showSettings { browser.showSettings = false }
+    if browser.showMarketplace { browser.showMarketplace = false }
     if id != team.activeID {
       guard switchTo(id) else {
         ToastCenter.shared.show("\(team.activeName) is still busy in this chat. Wait for it to finish, then switch.")

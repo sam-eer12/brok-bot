@@ -220,9 +220,11 @@ public enum AssistantColour {
     "blue": "sky", "green": "moss", "orange": "tangerine", "purple": "violet", "pink": "rose", "teal": "teal",
     "yellow": "tangerine", "red": "rose",
   ]
-  /// A stored colour as a tint key of `all`; nil for none or one no build knows.
+  /// A stored colour as a tint key of `all` or a bot colour (`BotLook.colours`); nil for none or
+  /// one no build knows.
   public static func key(_ stored: String?) -> String? {
-    stored.map { legacy[$0] ?? $0 }.flatMap { all.contains($0) ? $0 : nil }
+    if let stored, BotLook.colour(stored) != nil { return stored }
+    return stored.map { legacy[$0] ?? $0 }.flatMap { all.contains($0) ? $0 : nil }
   }
   public static func next(used: [String?]) -> String {
     let keys = used.map(key)

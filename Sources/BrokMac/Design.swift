@@ -666,18 +666,23 @@ private struct ButtonSurface<Content: View>: View {
 }
 struct BrokMark: View {
   var size: CGFloat = 30
-  /// The petal's colour; nil is the accent, Brok's own.
+  /// One ink for a mark on a plate of its own (a black tile, a muted rail); nil is Babbage himself.
   var color: Color? = nil
-  @Environment(\.palette) var p
   var body: some View {
-    let ink = color ?? p.accent
-    ZStack {
-      ForEach(0..<5) { i in
-        Ellipse().stroke(ink, lineWidth: 1.3).frame(width: size * 0.4, height: size * 0.86)
-          .rotationEffect(.degrees(Double(i) * 36))
-      }
-      Circle().fill(ink).frame(width: 4, height: 4)
-    }.frame(width: size, height: size).accessibilityHidden(true)
+    if let color {
+      // His silhouette: the round head and two slanted eyes, in one colour.
+      ZStack {
+        Circle().fill(color)
+        ForEach(0..<2, id: \.self) { side in
+          Capsule().fill(Color.black.opacity(0.82))
+            .frame(width: size * 0.1, height: size * 0.24)
+            .rotationEffect(.degrees(-20))
+            .offset(x: size * (side == 0 ? -0.04 : 0.15), y: size * (side == 0 ? -0.02 : -0.08))
+        }
+      }.frame(width: size, height: size).accessibilityHidden(true)
+    } else {
+      BabbageAvatar(size: size, animated: false).accessibilityHidden(true)
+    }
   }
 }
 /// What an assistant's mark does for its state (`RelayOrchestrator.assistantStatus`): Ready, idle,
@@ -748,9 +753,10 @@ struct AssistantMark: View {
       iconFace(ink, image)
       Circle().strokeBorder(ink, lineWidth: ringWidth)
     } else if isMain {
-      BrokAppIconImage(size: size)
+      BabbageAvatar(size: size, mood: motion == .working ? .working : motion == .needsYou ? .needsYou : .awake,
+                    animated: size >= 24)
     } else if let owner {
-      AssistantFaceView(face: AssistantFaces.face(for: owner, wearing: tint), size: size, working: motion == .working)
+      BotFaceView(shape: BotLookup.shape(owner), colour: ink, size: size, seed: owner, working: motion == .working)
     } else if motion == .working && !reduceMotion {
       TurningPetal(color: ink, size: size)
     } else {
@@ -826,32 +832,7 @@ struct BrokGlowMark: View {
   private let glow = Color(hex: 0x7C86FF)
   private let light = Color(hex: 0xC9CEFF)
   var body: some View {
-    ZStack {
-      Circle().fill(RadialGradient(
-        colors: [glow.opacity(0.42), glow.opacity(0.10), .clear], center: .center,
-        startRadius: 0, endRadius: size * 0.78)
-      ).frame(width: size * 1.6, height: size * 1.6)
-      Circle().stroke(light.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [1, 5]))
-        .frame(width: size * 1.36, height: size * 1.36)
-      ForEach(0..<5) { i in
-        Ellipse().stroke(
-          LinearGradient(colors: [light, glow], startPoint: .top, endPoint: .bottom),
-          lineWidth: max(1.4, size * 0.022)
-        ).frame(width: size * 0.4, height: size * 0.86)
-          .overlay { if let turn { electron(i, turn) } }
-          .rotationEffect(.degrees(Double(i) * 36 + (turn ?? 0) * (i.isMultiple(of: 2) ? 0.5 : -0.35)))
-      }.shadow(color: glow.opacity(0.9), radius: size * 0.06)
-      Circle().fill(RadialGradient(
-        colors: [.white, light, glow.opacity(0)], center: .center, startRadius: 0, endRadius: size * 0.07)
-      ).frame(width: size * 0.14, height: size * 0.14)
-    }.frame(width: size * 1.6, height: size * 1.6).accessibilityHidden(true)
-  }
-  /// The bright point going round orbit `i`, each at its own speed and starting place.
-  private func electron(_ i: Int, _ turn: Double) -> some View {
-    let angle = (turn * (1.6 + 0.25 * Double(i)) + Double(i) * 72) * .pi / 180
-    return Circle().fill(Color.white).frame(width: max(2, size * 0.1), height: max(2, size * 0.1))
-      .shadow(color: light, radius: size * 0.05)
-      .offset(x: size * 0.2 * cos(angle), y: size * 0.43 * sin(angle))
+    BabbageAvatar(size: size, mood: turn == nil ? .awake : .working, glows: true).accessibilityHidden(true)
   }
 }
 

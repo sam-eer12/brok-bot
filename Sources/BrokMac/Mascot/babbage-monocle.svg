@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    
+    <radialGradient id="sphereGrad" cx="56%" cy="38%" r="58%" fx="60%" fy="32%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="52%" stop-color="#f5f6f8" />
+      <stop offset="78%" stop-color="#dfe2e8" />
+      <stop offset="100%" stop-color="#c4c9d3" />
+    </radialGradient>
+
+    
+    <linearGradient id="hatCastShadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1a1d24" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#2c313c" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <radialGradient id="crownGrad" cx="56%" cy="34%" r="62%" fx="58%" fy="28%">
+      <stop offset="0%" stop-color="#5d5f64" />
+      <stop offset="45%" stop-color="#36383c" />
+      <stop offset="82%" stop-color="#1f2023" />
+      <stop offset="100%" stop-color="#121315" />
+    </radialGradient>
+
+    <linearGradient id="ribbonGrad" x1="0%" y1="30%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#151618" />
+      <stop offset="32%" stop-color="#26282c" />
+      <stop offset="68%" stop-color="#47494f" />
+      <stop offset="86%" stop-color="#2a2c30" />
+      <stop offset="100%" stop-color="#161719" />
+    </linearGradient>
+
+    <linearGradient id="brimGrad" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#3a3c40" />
+      <stop offset="35%" stop-color="#222326" />
+      <stop offset="70%" stop-color="#3c3e42" />
+      <stop offset="100%" stop-color="#191a1d" />
+    </linearGradient>
+
+    <linearGradient id="brimHighlight" x1="0%" y1="50%" x2="100%" y2="20%">
+      <stop offset="0%" stop-color="#6b6d72" stop-opacity="0.7" />
+      <stop offset="45%" stop-color="#5a5c62" stop-opacity="0.45" />
+      <stop offset="80%" stop-color="#8a8c92" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#424449" stop-opacity="0.3" />
+    </linearGradient>
+
+    <linearGradient id="brimInnerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#2b2d31" />
+    </linearGradient>
+
+    
+    <linearGradient id="eyeGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#070809" />
+      <stop offset="55%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#1c1e22" />
+    </linearGradient>
+
+    <linearGradient id="mustacheGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#282a2f" />
+      <stop offset="45%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#060708" />
+    </linearGradient>
+
+    
+    <linearGradient id="goldOuter" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#fff2a8" />
+      <stop offset="22%" stop-color="#e3b647" />
+      <stop offset="50%" stop-color="#a67418" />
+      <stop offset="78%" stop-color="#f2cd67" />
+      <stop offset="100%" stop-color="#7c520a" />
+    </linearGradient>
+
+    <linearGradient id="goldInner" x1="85%" y1="10%" x2="15%" y2="90%">
+      <stop offset="0%" stop-color="#7a510c" />
+      <stop offset="35%" stop-color="#f4d57c" />
+      <stop offset="65%" stop-color="#b88422" />
+      <stop offset="100%" stop-color="#fff0a6" />
+    </linearGradient>
+
+    <linearGradient id="glassGrad" x1="20%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42" />
+      <stop offset="38%" stop-color="#dce6f2" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#b5c4d6" stop-opacity="0.08" />
+    </linearGradient>
+
+    
+    <linearGradient id="paperLeftGrad" x1="0%" y1="30%" x2="100%" y2="55%">
+      <stop offset="0%" stop-color="#f4f0e6" />
+      <stop offset="45%" stop-color="#efeae0" />
+      <stop offset="78%" stop-color="#e8e2d4" />
+      <stop offset="94%" stop-color="#dbd3c2" />
+      <stop offset="100%" stop-color="#c6bda9" />
+    </linearGradient>
+
+    <linearGradient id="paperRightGrad" x1="0%" y1="55%" x2="100%" y2="25%">
+      <stop offset="0%" stop-color="#c7beaa" />
+      <stop offset="10%" stop-color="#ddd6c6" />
+      <stop offset="45%" stop-color="#eae5d8" />
+      <stop offset="85%" stop-color="#e2dccd" />
+      <stop offset="100%" stop-color="#d7d0bf" />
+    </linearGradient>
+
+    <linearGradient id="paperBackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e5dfd1" />
+      <stop offset="100%" stop-color="#cbc3b1" />
+    </linearGradient>
+
+    <linearGradient id="citySkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d5d1c6" />
+      <stop offset="100%" stop-color="#ece8dd" />
+    </linearGradient>
+
+    
+    <filter id="softShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#1e222a" flood-opacity="0.18" />
+    </filter>
+
+    <filter id="monocleShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="-2" dy="6" stdDeviation="5" flood-color="#2b2416" flood-opacity="0.26" />
+    </filter>
+
+    <filter id="paperDropShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1b1d22" flood-opacity="0.16" />
+    </filter>
+
+    
+    <clipPath id="clipSphere">
+      <circle cx="460" cy="535" r="307" />
+    </clipPath>
+
+    <clipPath id="clipLens">
+      <circle cx="646" cy="467" r="46" />
+    </clipPath>
+
+    <clipPath id="clipLeftPage">
+      <path d="M 278,606 C 392,620 518,626 616,650 L 590,918 C 488,900 392,882 303,886 C 306,790 301,695 278,606 Z" />
+    </clipPath>
+
+    <clipPath id="clipRightPage">
+      <path d="M 616,650 C 696,600 784,567 875,551 C 836,642 814,728 803,824 C 734,852 664,884 590,918 Z" />
+    </clipPath>
+  </defs>
+<g id="monocle">
+    
+    <g fill="none" stroke="url(#goldOuter)" stroke-width="2.8" stroke-linecap="round">
+      <ellipse cx="706" cy="506" rx="3.2" ry="5.5" transform="rotate(-5 706 506)" />
+      <ellipse cx="707" cy="517" rx="3.2" ry="5.5" transform="rotate(6 707 517)" />
+      <ellipse cx="707" cy="528" rx="3.2" ry="5.5" transform="rotate(-6 707 528)" />
+      <ellipse cx="708" cy="539" rx="3.2" ry="5.5" transform="rotate(5 708 539)" />
+      <ellipse cx="709" cy="550" rx="3.2" ry="5.5" transform="rotate(-5 709 550)" />
+      <ellipse cx="710" cy="561" rx="3.2" ry="5.5" transform="rotate(6 710 561)" />
+      <ellipse cx="711" cy="572" rx="3.2" ry="5.5" transform="rotate(-4 711 572)" />
+      <ellipse cx="712" cy="583" rx="3.2" ry="5.5" transform="rotate(5 712 583)" />
+      <ellipse cx="713" cy="593" rx="3.2" ry="5.5" transform="rotate(-5 713 593)" />
+    </g>
+
+    
+    <g clip-path="url(#clipLens)">
+      <circle cx="646" cy="467" r="46" fill="url(#glassGrad)" />
+      
+      <path d="M 615,432 C 636,418 672,424 684,452 C 670,444 644,442 615,432 Z" fill="#ffffff" opacity="0.5" />
+      <path d="M 612,486 C 625,504 656,510 676,496 C 656,502 630,498 612,486 Z" fill="#ffffff" opacity="0.22" />
+    </g>
+
+    
+    <g filter="url(#monocleShadow)">
+      
+      <circle cx="707" cy="491" r="8.5" fill="none" stroke="url(#goldOuter)" stroke-width="4.5" />
+      <circle cx="707" cy="491" r="6" fill="none" stroke="#855a10" stroke-width="1" />
+      
+      <circle cx="646" cy="467" r="53" fill="none" stroke="url(#goldOuter)" stroke-width="13" />
+      
+      <circle cx="646" cy="467" r="59" fill="none" stroke="#78500b" stroke-width="1.3" opacity="0.8" />
+      <circle cx="646" cy="467" r="54.5" fill="none" stroke="#fff4b8" stroke-width="1.6" opacity="0.7" />
+      <circle cx="646" cy="467" r="47.5" fill="none" stroke="url(#goldInner)" stroke-width="3.2" />
+      <circle cx="646" cy="467" r="46" fill="none" stroke="#5c3c08" stroke-width="1" opacity="0.7" />
+    </g>
+  </g>
+</svg>

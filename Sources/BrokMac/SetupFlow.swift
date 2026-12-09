@@ -73,9 +73,9 @@ struct SetupFlow: View {
     _showsRun = State(initialValue: profiles == nil && run.started && (!run.seen || run.needsYou))
   }
 
-  /// A small upright panel: setup is a few words and one decision on each page. Its size is
-  /// fixed; text in it wraps, and a line that still does not fit gets smaller (to 75%).
-  static let size = CGSize(width: 440, height: 560)
+  /// An upright panel with room for each page's words and steps at full size. Its size is fixed;
+  /// text in it wraps, and a line that still does not fit gets smaller (to 90%).
+  static let size = CGSize(width: 600, height: 720)
   private var persists: Bool { profiles == nil }
   private var step: SetupStep { progress.current }
   /// The steps the automatic part does; the tour leaves them out while it runs, and after it
@@ -114,7 +114,7 @@ struct SetupFlow: View {
     .overlay(alignment: .topTrailing) {
       if !showsRun { closeButton.padding(.top, step == .welcome ? 16 : 13).padding(.trailing, 16) }
     }
-    .minimumScaleFactor(0.75)
+    .minimumScaleFactor(0.9)
     .frame(width: Self.size.width, height: Self.size.height).darkGlass(UIStyle.panelRadius)
       .foregroundStyle(p.ink)
       .font(UIStyle.body).buttonStyle(QuietButton()).controlSize(.small).tint(p.solid)
@@ -305,15 +305,15 @@ struct SetupFlow: View {
   private var welcome: some View {
     VStack(spacing: 0) {
       // The film of the Brok logo, on a loop.
-      SetupArt().frame(height: 190)
+      SetupArt().frame(height: 250)
         .clipShape(RoundedRectangle(cornerRadius: UIStyle.headerCardRadius, style: .continuous))
         .padding(.horizontal, 10).padding(.top, 10)
-        .accessibilityElement().accessibilityLabel("Brok")
+        .accessibilityElement().accessibilityLabel("Brok Bot")
       Spacer(minLength: 12)
       VStack(spacing: 10) {
         Text("Your assistant on this Mac.").font(UIStyle.font(24, weight: .medium)).tracking(-0.5)
           .lineLimit(2).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-        Text("Ask Brok anything: your calendar, the web, your files. Nothing goes to your AI app until you ask.")
+        Text("Ask Babbage anything: your calendar, the web, your files. Nothing goes to your model provider until you ask.")
           .foregroundStyle(p.secondary).multilineTextAlignment(.center).lineLimit(4)
       }.padding(.horizontal, 36)
       Spacer(minLength: 12)

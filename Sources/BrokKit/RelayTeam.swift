@@ -36,11 +36,14 @@ public struct RelayProfile: Codable, Equatable, Identifiable, Sendable {
   /// Who made it and in which room, when an assistant made it (`Staffing.make`); nil for one the
   /// person made. Optional like `paused`.
   public var lineage: Staffing.Lineage?
-  enum CodingKeys: String, CodingKey { case id, name, createdAt, scope, colour, speaksFirst, route, label, icon, paused, lineage }
+  /// Its shape, a key of `BotLook.shapes`, chosen in the Create new Bot sheet. nil (every bot made
+  /// before shapes) takes one from its id (`BotLook.shape(stored:id:)`). Optional like `lineage`.
+  public var shape: String?
+  enum CodingKeys: String, CodingKey { case id, name, createdAt, scope, colour, speaksFirst, route, label, icon, paused, lineage, shape }
   public init(
     id: String = UUID().uuidString, name: String, createdAt: Date = Date(), scope: AssistantScope? = nil,
     colour: String? = nil, speaksFirst: RelayProactive.Level? = nil, route: AssistantRoute? = nil, label: String? = nil,
-    icon: AssistantIcon? = nil, paused: Bool? = nil, lineage: Staffing.Lineage? = nil
+    icon: AssistantIcon? = nil, paused: Bool? = nil, lineage: Staffing.Lineage? = nil, shape: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -53,6 +56,7 @@ public struct RelayProfile: Codable, Equatable, Identifiable, Sendable {
     self.icon = icon
     self.paused = paused
     self.lineage = lineage
+    self.shape = shape
   }
   /// The person paused it.
   public var isPaused: Bool { paused == true }
@@ -77,6 +81,8 @@ extension RelayProfile {
     icon = (try? c.decodeIfPresent(AssistantIcon.self, forKey: .icon)) ?? nil
     paused = try c.decodeIfPresent(Bool.self, forKey: .paused)
     lineage = try c.decodeIfPresent(Staffing.Lineage.self, forKey: .lineage)
+    // Cosmetic like `icon`: an unknown shape is dropped, never a reason to lose the roster.
+    shape = (try? c.decodeIfPresent(String.self, forKey: .shape)).flatMap { BotLook.isShape($0) ? $0 : nil }
   }
 }
 

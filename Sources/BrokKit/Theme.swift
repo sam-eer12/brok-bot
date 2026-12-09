@@ -78,7 +78,7 @@ public struct ThemeTokens: Equatable, Sendable {
   /// apart from the blue `accent`.
   public var assistantTints: [AssistantTint]
   public func assistantTint(_ key: String?) -> UInt32 {
-    assistantTints.first { $0.key == AssistantColour.key(key) }?.rgb ?? accent
+    assistantTints.first { $0.key == AssistantColour.key(key) }?.rgb ?? BotLook.colour(key)?.rgb ?? accent
   }
 
   /// Grok's dark set: flat planes, every grey #F5F5F5 at an alpha (secondary and faint are

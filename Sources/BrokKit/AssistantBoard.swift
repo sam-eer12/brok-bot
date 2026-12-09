@@ -281,7 +281,7 @@ extension RelayTeam {
         scope.instructions.count <= AssistantScope.instructionsLimit
       else { return nil }
     }
-    guard colour.map({ AssistantColour.all.contains($0) }) ?? true, icon?.checked == icon else { return nil }
+    guard colour.map({ AssistantColour.key($0) != nil }) ?? true, icon?.checked == icon else { return nil }
     team.profiles[i].colour = colour
     team.profiles[i].icon = icon
     team.profiles[i].scope = scope

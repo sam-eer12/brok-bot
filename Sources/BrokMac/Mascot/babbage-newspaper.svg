@@ -1,0 +1,467 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    
+    <radialGradient id="sphereGrad" cx="56%" cy="38%" r="58%" fx="60%" fy="32%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="52%" stop-color="#f5f6f8" />
+      <stop offset="78%" stop-color="#dfe2e8" />
+      <stop offset="100%" stop-color="#c4c9d3" />
+    </radialGradient>
+
+    
+    <linearGradient id="hatCastShadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1a1d24" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#2c313c" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <radialGradient id="crownGrad" cx="56%" cy="34%" r="62%" fx="58%" fy="28%">
+      <stop offset="0%" stop-color="#5d5f64" />
+      <stop offset="45%" stop-color="#36383c" />
+      <stop offset="82%" stop-color="#1f2023" />
+      <stop offset="100%" stop-color="#121315" />
+    </radialGradient>
+
+    <linearGradient id="ribbonGrad" x1="0%" y1="30%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#151618" />
+      <stop offset="32%" stop-color="#26282c" />
+      <stop offset="68%" stop-color="#47494f" />
+      <stop offset="86%" stop-color="#2a2c30" />
+      <stop offset="100%" stop-color="#161719" />
+    </linearGradient>
+
+    <linearGradient id="brimGrad" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#3a3c40" />
+      <stop offset="35%" stop-color="#222326" />
+      <stop offset="70%" stop-color="#3c3e42" />
+      <stop offset="100%" stop-color="#191a1d" />
+    </linearGradient>
+
+    <linearGradient id="brimHighlight" x1="0%" y1="50%" x2="100%" y2="20%">
+      <stop offset="0%" stop-color="#6b6d72" stop-opacity="0.7" />
+      <stop offset="45%" stop-color="#5a5c62" stop-opacity="0.45" />
+      <stop offset="80%" stop-color="#8a8c92" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#424449" stop-opacity="0.3" />
+    </linearGradient>
+
+    <linearGradient id="brimInnerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#2b2d31" />
+    </linearGradient>
+
+    
+    <linearGradient id="eyeGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#070809" />
+      <stop offset="55%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#1c1e22" />
+    </linearGradient>
+
+    <linearGradient id="mustacheGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#282a2f" />
+      <stop offset="45%" stop-color="#0d0e10" />
+      <stop offset="100%" stop-color="#060708" />
+    </linearGradient>
+
+    
+    <linearGradient id="goldOuter" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#fff2a8" />
+      <stop offset="22%" stop-color="#e3b647" />
+      <stop offset="50%" stop-color="#a67418" />
+      <stop offset="78%" stop-color="#f2cd67" />
+      <stop offset="100%" stop-color="#7c520a" />
+    </linearGradient>
+
+    <linearGradient id="goldInner" x1="85%" y1="10%" x2="15%" y2="90%">
+      <stop offset="0%" stop-color="#7a510c" />
+      <stop offset="35%" stop-color="#f4d57c" />
+      <stop offset="65%" stop-color="#b88422" />
+      <stop offset="100%" stop-color="#fff0a6" />
+    </linearGradient>
+
+    <linearGradient id="glassGrad" x1="20%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42" />
+      <stop offset="38%" stop-color="#dce6f2" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#b5c4d6" stop-opacity="0.08" />
+    </linearGradient>
+
+    
+    <linearGradient id="paperLeftGrad" x1="0%" y1="30%" x2="100%" y2="55%">
+      <stop offset="0%" stop-color="#f4f0e6" />
+      <stop offset="45%" stop-color="#efeae0" />
+      <stop offset="78%" stop-color="#e8e2d4" />
+      <stop offset="94%" stop-color="#dbd3c2" />
+      <stop offset="100%" stop-color="#c6bda9" />
+    </linearGradient>
+
+    <linearGradient id="paperRightGrad" x1="0%" y1="55%" x2="100%" y2="25%">
+      <stop offset="0%" stop-color="#c7beaa" />
+      <stop offset="10%" stop-color="#ddd6c6" />
+      <stop offset="45%" stop-color="#eae5d8" />
+      <stop offset="85%" stop-color="#e2dccd" />
+      <stop offset="100%" stop-color="#d7d0bf" />
+    </linearGradient>
+
+    <linearGradient id="paperBackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e5dfd1" />
+      <stop offset="100%" stop-color="#cbc3b1" />
+    </linearGradient>
+
+    <linearGradient id="citySkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d5d1c6" />
+      <stop offset="100%" stop-color="#ece8dd" />
+    </linearGradient>
+
+    
+    <filter id="softShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#1e222a" flood-opacity="0.18" />
+    </filter>
+
+    <filter id="monocleShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="-2" dy="6" stdDeviation="5" flood-color="#2b2416" flood-opacity="0.26" />
+    </filter>
+
+    <filter id="paperDropShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#1b1d22" flood-opacity="0.16" />
+    </filter>
+
+    
+    <clipPath id="clipSphere">
+      <circle cx="460" cy="535" r="307" />
+    </clipPath>
+
+    <clipPath id="clipLens">
+      <circle cx="646" cy="467" r="46" />
+    </clipPath>
+
+    <clipPath id="clipLeftPage">
+      <path d="M 278,606 C 392,620 518,626 616,650 L 590,918 C 488,900 392,882 303,886 C 306,790 301,695 278,606 Z" />
+    </clipPath>
+
+    <clipPath id="clipRightPage">
+      <path d="M 616,650 C 696,600 784,567 875,551 C 836,642 814,728 803,824 C 734,852 664,884 590,918 Z" />
+    </clipPath>
+  </defs>
+<g id="newspaper" filter="url(#paperDropShadow)">
+
+    
+    <path d="M 306,584 C 414,610 524,622 616,646 L 590,914 L 296,876 C 304,775 304,676 306,584 Z" fill="url(#paperBackGrad)" stroke="#9b9484" stroke-width="1.6" />
+    <path d="M 292,595 C 402,616 520,625 616,648 L 590,916 L 299,881 C 306,784 303,685 292,595 Z" fill="#ebe5d8" stroke="#9d9686" stroke-width="1.6" />
+
+    
+    <path d="M 616,646 C 686,588 764,554 842,526 L 802,812 L 590,914 Z" fill="url(#paperBackGrad)" stroke="#9b9484" stroke-width="1.6" />
+    <path d="M 616,648 C 692,594 774,560 860,537 L 803,818 L 590,916 Z" fill="#eae4d6" stroke="#9d9686" stroke-width="1.6" />
+
+    
+    <path d="M 278,606 C 392,620 518,626 616,650 L 590,918 C 488,900 392,882 303,886 C 306,790 301,695 278,606 Z" fill="url(#paperLeftGrad)" stroke="#928b7b" stroke-width="2" />
+
+    
+    <path d="M 616,650 C 696,600 784,567 875,551 C 836,642 814,728 803,824 C 734,852 664,884 590,918 Z" fill="url(#paperRightGrad)" stroke="#928b7b" stroke-width="2" />
+
+    
+    <path d="M 616,650 L 590,918" stroke="#b5ad9b" stroke-width="3" opacity="0.7" />
+    <path d="M 619,652 L 593,916" stroke="#f7f4ec" stroke-width="1.5" opacity="0.6" />
+
+    
+    <g clip-path="url(#clipLeftPage)">
+      <g transform="matrix(0.92, 0.132, 0.025, 0.94, 302, 622)">
+        
+        <text x="2" y="24" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-size="25" font-weight="700" fill="#171717" letter-spacing="-0.4">THE DAILY</text>
+        
+        <g transform="translate(133, 4)" fill="#5d5a53" stroke="#3c3a35" stroke-width="0.7">
+          <path d="M 16,6 L 26,6 L 26,15 C 26,20 21,23 21,23 C 21,23 16,20 16,15 Z" fill="#d9d3c5" />
+          <path d="M 21,6 L 21,22 M 16,13 L 26,13" stroke="#47443e" stroke-width="1" />
+          <path d="M 16,2 L 18,6 L 24,6 L 26,2 L 23,4 L 21,1 L 19,4 Z" fill="#5d5a53" />
+          
+          <path d="M 14,19 C 8,17 5,11 9,6 C 11,4 14,8 14,13 Z" fill="#7c786e" />
+          <path d="M 28,19 C 34,17 37,11 33,6 C 31,4 28,8 28,13 Z" fill="#7c786e" />
+          <path d="M 6,23 Q 21,26 36,23" fill="none" stroke="#4a4741" stroke-width="1.3" />
+        </g>
+        <text x="178" y="24" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-size="25" font-weight="700" fill="#171717" letter-spacing="-0.5">CHRONICLE</text>
+
+        
+        <line x1="2" y1="32" x2="312" y2="32" stroke="#47453f" stroke-width="1.5" />
+        <line x1="2" y1="36" x2="312" y2="36" stroke="#6d6a62" stroke-width="0.9" />
+        <line x1="2" y1="42" x2="312" y2="42" stroke="#8a867c" stroke-width="0.7" />
+
+        
+        <text x="2" y="74" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-size="31" font-weight="800" fill="#121212" letter-spacing="-0.8">BIG NEWS</text>
+        <text x="22" y="106" font-family="Georgia, &#39;Times New Roman&#39;, serif" font-size="31" font-weight="800" fill="#121212" letter-spacing="-0.6">TODAY</text>
+
+        
+        <line x1="152" y1="48" x2="152" y2="255" stroke="#a69f90" stroke-width="1" />
+
+        
+        <rect x="6" y="119" width="52" height="5" fill="#6b6860" />
+        
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="6" y1="131" x2="66" y2="131" />
+          <line x1="6" y1="138" x2="66" y2="138" />
+          <line x1="6" y1="145" x2="66" y2="145" />
+          <line x1="6" y1="152" x2="66" y2="152" />
+          <line x1="6" y1="159" x2="66" y2="159" />
+          <line x1="6" y1="166" x2="66" y2="166" />
+          <line x1="6" y1="173" x2="66" y2="173" />
+          <line x1="6" y1="180" x2="66" y2="180" />
+          <line x1="6" y1="187" x2="66" y2="187" />
+          <line x1="6" y1="194" x2="66" y2="194" />
+          <line x1="6" y1="201" x2="66" y2="201" />
+          <line x1="6" y1="208" x2="66" y2="208" />
+          <line x1="6" y1="215" x2="66" y2="215" />
+          <line x1="6" y1="222" x2="66" y2="222" />
+          <line x1="6" y1="229" x2="66" y2="229" />
+          <line x1="6" y1="236" x2="66" y2="236" />
+          <line x1="6" y1="243" x2="66" y2="243" />
+          <line x1="6" y1="250" x2="54" y2="250" />
+        </g>
+
+        
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="76" y1="120" x2="140" y2="120" />
+          <line x1="76" y1="127" x2="140" y2="127" />
+          <line x1="76" y1="134" x2="140" y2="134" />
+          <line x1="76" y1="141" x2="140" y2="141" />
+          <line x1="76" y1="148" x2="140" y2="148" />
+          <line x1="76" y1="155" x2="140" y2="155" />
+          <line x1="76" y1="162" x2="140" y2="162" />
+        </g>
+
+        
+        <g transform="translate(76, 170)">
+          <rect x="0" y="0" width="64" height="46" fill="#ece7dc" stroke="#b8b1a1" stroke-width="0.9" />
+          <polyline points="4,4 4,42 60,42" fill="none" stroke="#6d6960" stroke-width="1.3" />
+          <rect x="9" y="30" width="6" height="12" fill="#8b877d" />
+          <rect x="19" y="25" width="6" height="17" fill="#7c786f" />
+          <rect x="29" y="20" width="6" height="22" fill="#6f6b62" />
+          <rect x="39" y="27" width="6" height="15" fill="#8b877d" />
+          <rect x="49" y="14" width="6" height="28" fill="#66625a" />
+          <polyline points="8,24 22,16 34,21 53,6" fill="none" stroke="#4f4c45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon points="56,4 49,5 53,10" fill="#4f4c45" />
+        </g>
+        
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="76" y1="224" x2="140" y2="224" />
+          <line x1="76" y1="231" x2="140" y2="231" />
+          <line x1="76" y1="238" x2="140" y2="238" />
+          <line x1="76" y1="245" x2="140" y2="245" />
+          <line x1="76" y1="252" x2="128" y2="252" />
+        </g>
+
+        
+        <g transform="translate(160, 52)">
+          <rect x="0" y="0" width="144" height="72" fill="url(#citySkyGrad)" />
+          
+          <path d="M 6,20 Q 18,12 32,20 Q 44,14 54,23 L 6,23 Z" fill="#f7f4ec" opacity="0.8" />
+          <path d="M 78,16 Q 94,8 112,17 Q 124,12 136,19 L 78,19 Z" fill="#f7f4ec" opacity="0.75" />
+          
+          <rect x="20" y="34" width="16" height="38" fill="#b7b3a8" />
+          <rect x="46" y="42" width="14" height="30" fill="#b7b3a8" />
+          
+          <rect x="64" y="30" width="32" height="42" fill="#8b887f" />
+          <rect x="92" y="34" width="10" height="38" fill="#6f6c64" />
+          <rect x="104" y="14" width="34" height="58" fill="#7c7970" />
+          <rect x="101" y="11" width="40" height="4" fill="#6a675f" />
+          
+          <g fill="#e4dfd2">
+            <rect x="69" y="35" width="4" height="5" /><rect x="76" y="35" width="4" height="5" /><rect x="83" y="35" width="4" height="5" />
+            <rect x="69" y="43" width="4" height="5" /><rect x="76" y="43" width="4" height="5" /><rect x="83" y="43" width="4" height="5" />
+            <rect x="69" y="51" width="4" height="5" /><rect x="76" y="51" width="4" height="5" /><rect x="83" y="51" width="4" height="5" />
+          </g>
+          
+          <g fill="#e4dfd2">
+            <rect x="108" y="20" width="4" height="5" /><rect x="115" y="20" width="4" height="5" /><rect x="122" y="20" width="4" height="5" /><rect x="129" y="20" width="4" height="5" />
+            <rect x="108" y="28" width="4" height="5" /><rect x="115" y="28" width="4" height="5" /><rect x="122" y="28" width="4" height="5" /><rect x="129" y="28" width="4" height="5" />
+            <rect x="108" y="36" width="4" height="5" /><rect x="115" y="36" width="4" height="5" /><rect x="122" y="36" width="4" height="5" /><rect x="129" y="36" width="4" height="5" />
+            <rect x="108" y="44" width="4" height="5" /><rect x="115" y="44" width="4" height="5" /><rect x="122" y="44" width="4" height="5" /><rect x="129" y="44" width="4" height="5" />
+          </g>
+          
+          <path d="M 0,72 L 0,40 C 10,36 18,44 20,54 C 28,50 36,57 38,72 Z" fill="#6d6a62" />
+          <path d="M 108,72 C 112,58 124,52 134,57 C 138,54 142,56 144,60 L 144,72 Z" fill="#5e5b54" />
+        </g>
+
+        
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          
+          <line x1="160" y1="136" x2="226" y2="136" />
+          <line x1="160" y1="143" x2="226" y2="143" />
+          <line x1="160" y1="150" x2="226" y2="150" />
+          <line x1="160" y1="157" x2="226" y2="157" />
+          <line x1="160" y1="164" x2="226" y2="164" />
+          <line x1="160" y1="171" x2="226" y2="171" />
+          <line x1="160" y1="178" x2="226" y2="178" />
+          <line x1="160" y1="185" x2="226" y2="185" />
+          <line x1="160" y1="192" x2="210" y2="192" />
+          
+          <line x1="236" y1="136" x2="304" y2="136" />
+          <line x1="236" y1="143" x2="304" y2="143" />
+          <line x1="236" y1="150" x2="304" y2="150" />
+          <line x1="236" y1="157" x2="304" y2="157" />
+          <line x1="236" y1="164" x2="304" y2="164" />
+          <line x1="236" y1="171" x2="304" y2="171" />
+          <line x1="236" y1="178" x2="304" y2="178" />
+          <line x1="236" y1="185" x2="304" y2="185" />
+          <line x1="236" y1="192" x2="290" y2="192" />
+        </g>
+
+        
+        <rect x="160" y="204" width="56" height="5" fill="#636058" />
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="160" y1="217" x2="226" y2="217" />
+          <line x1="160" y1="224" x2="226" y2="224" />
+          <line x1="160" y1="231" x2="226" y2="231" />
+          <line x1="160" y1="238" x2="226" y2="238" />
+          <line x1="160" y1="245" x2="226" y2="245" />
+          <line x1="160" y1="252" x2="208" y2="252" />
+        </g>
+
+        
+        <g transform="translate(235, 204)">
+          <rect x="0" y="0" width="68" height="48" fill="#d4cfc2" />
+          <path d="M 0,48 L 0,28 C 12,18 22,20 30,30 C 42,24 54,18 68,26 L 68,48 Z" fill="#827e75" />
+          <path d="M 38,26 L 52,10 L 62,24" fill="none" stroke="#5c5952" stroke-width="2.5" />
+          <path d="M 4,40 Q 22,34 40,42 T 66,40" fill="none" stroke="#b5afa0" stroke-width="1.5" />
+        </g>
+      </g>
+    </g>
+
+    
+    <g clip-path="url(#clipRightPage)">
+      <g transform="matrix(0.88, -0.35, -0.14, 0.96, 632, 660)">
+        
+        <rect x="4" y="6" width="122" height="8" rx="1" fill="#646159" />
+        <rect x="4" y="19" width="84" height="5" rx="1" fill="#807c73" />
+
+        
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          
+          <line x1="4" y1="34" x2="58" y2="34" />
+          <line x1="4" y1="41" x2="58" y2="41" />
+          <line x1="4" y1="48" x2="58" y2="48" />
+          <line x1="4" y1="55" x2="58" y2="55" />
+          <line x1="4" y1="62" x2="58" y2="62" />
+          <line x1="4" y1="69" x2="58" y2="69" />
+          <line x1="4" y1="76" x2="58" y2="76" />
+          <line x1="4" y1="83" x2="58" y2="83" />
+          <line x1="4" y1="90" x2="58" y2="90" />
+          <line x1="4" y1="97" x2="52" y2="97" />
+          
+          <line x1="66" y1="34" x2="122" y2="34" />
+          <line x1="66" y1="41" x2="122" y2="41" />
+          <line x1="66" y1="48" x2="122" y2="48" />
+          <line x1="66" y1="55" x2="122" y2="55" />
+          <line x1="66" y1="62" x2="122" y2="62" />
+          <line x1="66" y1="69" x2="122" y2="69" />
+          <line x1="66" y1="76" x2="122" y2="76" />
+          <line x1="66" y1="83" x2="122" y2="83" />
+          <line x1="66" y1="90" x2="122" y2="90" />
+          <line x1="66" y1="97" x2="110" y2="97" />
+        </g>
+
+        
+        <rect x="4" y="114" width="46" height="4.5" fill="#5e5b53" />
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="4" y1="126" x2="58" y2="126" />
+          <line x1="4" y1="133" x2="58" y2="133" />
+          <line x1="4" y1="140" x2="58" y2="140" />
+          <line x1="4" y1="147" x2="58" y2="147" />
+          <line x1="4" y1="154" x2="58" y2="154" />
+          <line x1="4" y1="161" x2="58" y2="161" />
+          <line x1="4" y1="168" x2="52" y2="168" />
+        </g>
+
+        
+        <g transform="translate(66, 114)">
+          <rect x="0" y="0" width="56" height="48" fill="#ece7dc" stroke="#b8b1a1" stroke-width="0.9" />
+          <polyline points="4,5 4,43 52,43" fill="none" stroke="#6d6960" stroke-width="1.3" />
+          <rect x="8" y="30" width="5" height="13" fill="#8b877d" />
+          <rect x="16" y="24" width="5" height="19" fill="#7c786f" />
+          <rect x="24" y="27" width="5" height="16" fill="#8b877d" />
+          <rect x="32" y="18" width="5" height="25" fill="#6f6b62" />
+          <rect x="40" y="12" width="5" height="31" fill="#5f5b53" />
+          <polyline points="8,24 22,16 32,20 46,6" fill="none" stroke="#4f4c45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon points="49,4 42,5 46,10" fill="#4f4c45" />
+        </g>
+
+        
+        <rect x="4" y="186" width="94" height="6" fill="#5e5b53" />
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="4" y1="199" x2="58" y2="199" />
+          <line x1="4" y1="206" x2="58" y2="206" />
+          <line x1="4" y1="213" x2="58" y2="213" />
+          <line x1="4" y1="220" x2="58" y2="220" />
+          <line x1="4" y1="227" x2="58" y2="227" />
+          <line x1="4" y1="234" x2="50" y2="234" />
+
+          <line x1="66" y1="199" x2="122" y2="199" />
+          <line x1="66" y1="206" x2="122" y2="206" />
+          <line x1="66" y1="213" x2="122" y2="213" />
+          <line x1="66" y1="220" x2="122" y2="220" />
+          <line x1="66" y1="227" x2="122" y2="227" />
+          <line x1="66" y1="234" x2="112" y2="234" />
+        </g>
+
+        
+        <line x1="130" y1="4" x2="130" y2="238" stroke="#a69f90" stroke-width="1" />
+
+        
+        <g transform="translate(138, 4)">
+          <rect x="0" y="0" width="106" height="72" fill="#d3cec1" />
+          <line x1="8" y1="64" x2="98" y2="64" stroke="#858075" stroke-width="1.4" />
+          <rect x="11" y="48" width="8" height="16" fill="#8b877d" />
+          <rect x="23" y="41" width="8" height="23" fill="#7c786f" />
+          <rect x="35" y="44" width="8" height="20" fill="#88847a" />
+          <rect x="47" y="34" width="8" height="30" fill="#757168" />
+          <rect x="59" y="38" width="8" height="26" fill="#807c73" />
+          <rect x="71" y="26" width="8" height="38" fill="#6b6860" />
+          <rect x="83" y="18" width="8" height="46" fill="#5e5b53" />
+          
+          <polyline points="12,42 30,28 48,32 66,18 76,22 92,7" fill="none" stroke="#535049" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <polygon points="96,4 87,6 92,12" fill="#535049" />
+        </g>
+
+        
+        <rect x="138" y="84" width="66" height="5" fill="#646159" />
+        <g stroke="#9b9588" stroke-width="2.4" stroke-linecap="round">
+          <line x1="138" y1="96" x2="186" y2="96" />
+          <line x1="138" y1="103" x2="186" y2="103" />
+          <line x1="138" y1="110" x2="186" y2="110" />
+          <line x1="138" y1="117" x2="186" y2="117" />
+          <line x1="138" y1="124" x2="186" y2="124" />
+          <line x1="138" y1="131" x2="186" y2="131" />
+          <line x1="138" y1="138" x2="186" y2="138" />
+          <line x1="138" y1="145" x2="186" y2="145" />
+          <line x1="138" y1="152" x2="186" y2="152" />
+          <line x1="138" y1="159" x2="176" y2="159" />
+
+          <line x1="194" y1="96" x2="244" y2="96" />
+          <line x1="194" y1="103" x2="244" y2="103" />
+          <line x1="194" y1="110" x2="244" y2="110" />
+          <line x1="194" y1="117" x2="244" y2="117" />
+          <line x1="194" y1="124" x2="244" y2="124" />
+          <line x1="194" y1="131" x2="244" y2="131" />
+          <line x1="194" y1="138" x2="244" y2="138" />
+          <line x1="194" y1="145" x2="244" y2="145" />
+          <line x1="194" y1="152" x2="244" y2="152" />
+          <line x1="194" y1="159" x2="234" y2="159" />
+        </g>
+
+        
+        <g transform="translate(138, 174)">
+          <rect x="0" y="0" width="106" height="58" fill="#cbc5b7" />
+          <rect x="6" y="8" width="44" height="34" fill="#a8a295" />
+          <path d="M 10,42 L 16,28 L 28,24 L 38,29 L 44,42 Z" fill="#6f6c64" />
+          <circle cx="27" cy="19" r="5" fill="#6f6c64" />
+          
+          <rect x="56" y="10" width="42" height="5" fill="#646159" />
+          <g stroke="#8e897d" stroke-width="2.2" stroke-linecap="round">
+            <line x1="56" y1="21" x2="96" y2="21" />
+            <line x1="56" y1="27" x2="96" y2="27" />
+            <line x1="56" y1="33" x2="96" y2="33" />
+            <line x1="56" y1="39" x2="88" y2="39" />
+          </g>
+          <line x1="6" y1="49" x2="98" y2="49" stroke="#8e897d" stroke-width="2.2" stroke-linecap="round" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

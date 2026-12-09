@@ -33,7 +33,7 @@ trap 'rm -rf "$STAGE"' EXIT
 APP="$STAGE/Brok.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/brok-process-host" "$APP/Contents/MacOS/brok-process-host"
-cp "$BIN/Brok" "$APP/Contents/MacOS/Brok"
+cp "$BIN/Brok Bot" "$APP/Contents/MacOS/Brok"
 cp "$BIN/brok-browser-mcp" "$APP/Contents/MacOS/brok-browser-mcp"
 cp "$BIN/brok-agent" "$APP/Contents/MacOS/brok-agent"
 cp "$BIN/brok-mac-provisioner" "$APP/Contents/MacOS/brok-mac-provisioner"

@@ -155,6 +155,10 @@ private struct AssistantLookPicker: View {
   var body: some View {
     if let profile = relay.team.profiles.first(where: { $0.id == profileID }) {
       VStack(alignment: .leading, spacing: 12) {
+        if profile.id != relay.team.main?.id {
+          Text("Shape").font(AssistantType.meta).foregroundStyle(p.secondary)
+          shapes(profile)
+        }
         Text("Colour").font(AssistantType.meta).foregroundStyle(p.secondary)
         swatches(profile)
         Text("Icon").font(AssistantType.meta).foregroundStyle(p.secondary)
@@ -166,10 +170,33 @@ private struct AssistantLookPicker: View {
       .padding(16).frame(width: 300)
     }
   }
+  private func shapes(_ profile: RelayProfile) -> some View {
+    let current: String = BotLook.shape(stored: profile.shape, id: profile.id)
+    let ink: Color = p.assistantTint(profile.colour)
+    return LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 8), count: 7), spacing: 8) {
+      ForEach(BotLook.shapes, id: \.self) { each in
+        let selected: Bool = current == each
+        Button {
+          relay.setLook(profile.id, shape: each, colour: AssistantColour.key(profile.colour) ?? BotLook.defaultColour)
+        } label: {
+          BotFaceView(shape: each, colour: ink, size: 22, seed: each, animated: false)
+            .padding(4)
+            .background(Circle().fill(selected ? p.selected : .clear))
+            .overlay(Circle().strokeBorder(p.ink, lineWidth: 1.5).opacity(selected ? 1 : 0))
+            .contentShape(Circle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(BotLook.shapeNames[each] ?? each)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+      }
+    }
+    .accessibilityElement(children: .contain).accessibilityLabel("Shape")
+  }
   private func swatches(_ profile: RelayProfile) -> some View {
     let current: String = AssistantColour.key(profile.colour) ?? "indigo"
-    return HStack(spacing: 8) {
-      ForEach(p.tokens.assistantTints, id: \.key) { tint in
+    let swatches: [(key: String, name: String, rgb: UInt32)] = BotLook.colours.map { ($0.key, $0.name, $0.rgb) }
+    return LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 8), count: 6), spacing: 8) {
+      ForEach(swatches, id: \.key) { tint in
         let selected: Bool = current == tint.key
         Button { choose(tint.key, for: profile) } label: {
           Circle().fill(Color(hex: tint.rgb)).frame(width: 20, height: 20)

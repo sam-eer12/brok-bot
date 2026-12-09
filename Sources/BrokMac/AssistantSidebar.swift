@@ -120,10 +120,13 @@ import UniformTypeIdentifiers
   enum Kind: Identifiable, Equatable {
     case newBrok
     case newTeam(Start)
+    /// A bot's name, shape and colour, in the Create new Bot form.
+    case editLook(String)
     var id: String {
       switch self {
       case .newBrok: return "brok"
       case .newTeam(let start): return "team:\(start)"
+      case .editLook(let id): return "look:\(id)"
       }
     }
   }
@@ -143,6 +146,7 @@ struct TeamSheetHost: ViewModifier {
       switch kind {
       case .newBrok: NewBrokSheet().environment(\.palette, p)
       case .newTeam(let start): NewTeamSheet(start: start).environment(\.palette, p)
+      case .editLook(let id): NewBrokSheet(editing: id).environment(\.palette, p)
       }
     }
   }
@@ -506,6 +510,7 @@ private struct AssistantSidebarListBody: View {
   @ObservedObject private var network = NetworkMonitor.shared
   @ObservedObject private var tray = BrokTray.shared
   @ObservedObject private var drag = AssistantDragController.shared
+  @ObservedObject private var modality = KeyboardModality.shared
   @FocusState private var listFocused: Bool
   @State private var hovering = false
   /// 2 seconds after a switch the list still holds still.
@@ -584,7 +589,8 @@ private struct AssistantSidebarListBody: View {
     let pill: String? = pillKey
     let current: AssistantRowRules.Layout = layout
     let shown: [AssistantSections.Part] = parts(current)
-    let focusKey: String? = listFocused ? activeKey : nil
+    // The ring marks the row the keyboard moves, so only after keyboard navigation.
+    let focusKey: String? = listFocused && modality.keyboard ? activeKey : nil
     VStack(alignment: .leading, spacing: 2) {
       if drag.drag?.pinZone == true { PinDropZone(over: drag.drag?.over == "pins").background { frameReader("pins") } }
       if includesMain { mainRow(current, pill: pill, parts: shown, focusKey: focusKey) }
@@ -1017,6 +1023,9 @@ struct AssistantRow: View {
       if pinned { state.unpin(id) } else { state.pin(id) }
     })
     items.append(.action("Rename…", icon: "pencil", rename))
+    if id != relay.team.main?.id {
+      items.append(.action("Change look…", icon: "paintbrush") { TeamSheets.shared.present(.editLook(id)) })
+    }
     items.append(.action("Settings…", icon: "gearshape") { AssistantInspector.shared.show(id, tab: .details) })
     items.append(.action("Copy chat", icon: "doc.on.doc") { copyChat(relay, profile) })
     if id != relay.team.main?.id {

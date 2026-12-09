@@ -254,26 +254,10 @@ extension CALayer {
   }
 }
 
-/// Brok's app icon (Icons/brok-app-icon.svg and its light variant), cut to a circle as the
-/// boards show it: the main assistant's face. The petal stands in when the file is missing.
+/// The main bot's face where the app icon used to stand: Babbage, still when drawn small.
 struct BrokAppIconImage: View {
   var size: CGFloat
-  @Environment(\.palette) private var p
-  private static func load(_ name: String) -> NSImage? {
-    guard let url = Bundle.assets.url(forResource: name, withExtension: "svg", subdirectory: "Icons") else { return nil }
-    return NSImage(contentsOf: url)
-  }
-  private static let dark = load("brok-app-icon")
-  private static let light = load("brok-app-icon-light")
   var body: some View {
-    let image: NSImage? = p.isDark ? Self.dark : (Self.light ?? Self.dark)
-    Group {
-      if let image {
-        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-          .frame(width: size, height: size).clipShape(Circle())
-      } else {
-        BrokMark(size: size)
-      }
-    }.frame(width: size, height: size).accessibilityHidden(true)
+    BabbageAvatar(size: size, animated: size >= 24).frame(width: size, height: size).accessibilityHidden(true)
   }
 }

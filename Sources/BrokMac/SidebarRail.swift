@@ -18,26 +18,9 @@ struct BrokHologramMark: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.brokReducedEffects) private var previewReducedEffects
   var body: some View {
-    let ring = max(1, size / 30)
-    let moves = turning && !reduceMotion && !previewReducedEffects && !RunMode.previewing
-    ZStack {
-      if glows {
-        Circle().fill(RadialGradient(
-          colors: [p.accent.opacity(p.isDark ? 0.42 : 0.2), p.accent.opacity(0)],
-          center: .center, startRadius: 0, endRadius: size / 2))
-      }
-      TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moves)) { context in
-        let angle = moves ? context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 14) / 14 * 360 : 0
-        ZStack {
-          ForEach(0..<5) { i in
-            Ellipse().stroke(tint ?? p.hologramLine, lineWidth: ring).frame(width: size * 0.4, height: size * 0.86)
-              .rotationEffect(.degrees(Double(i) * 36))
-          }
-        }.rotationEffect(.degrees(angle))
-      }.shadow(color: glows ? p.accent.opacity(p.isDark ? 0.75 : 0.35) : .clear, radius: size / 18)
-      Circle().fill(tint ?? p.hologramCore).frame(width: max(3, size * 0.1), height: max(3, size * 0.1))
-        .shadow(color: glows ? p.accent : .clear, radius: size / 12)
-    }.frame(width: size, height: size).accessibilityHidden(true)
+    // Babbage: working while the orbits used to turn; the tint of a hologram look is retired.
+    BabbageAvatar(size: size, mood: turning ? .working : .awake, glows: glows)
+      .frame(width: size, height: size).accessibilityHidden(true)
   }
 }
 
@@ -86,6 +69,9 @@ struct BrokCallButton: View {
   static let go = Notification.Name("BrokSidebarGo")
   /// Shows Brok with its assistants.
   static func show(_ mode: SidebarMode, browser: BrowserModel) {
+    // The main bot's chat shows in place of Settings and the Marketplace.
+    if browser.showSettings { browser.showSettings = false }
+    if browser.showMarketplace { browser.showMarketplace = false }
     switch mode {
     case .assistants, .brok:
       // Brok's own chat: another assistant answering there gives way first (refused mid-reply).
@@ -523,7 +509,7 @@ private struct BrokContactRow: View {
     // The rail draws the face alone, at the faces' size; the list centres a large one over its name.
     let face: CGFloat = rail ? AssistantMetrics.railFace : AssistantMetrics.heroFace
     let dotSide: CGFloat = max(8, face * 0.2)
-    let mark = MainBotFace(size: face, working: status.spins)
+    let mark = MainBotAvatar(relay: relay, board: browser.agentTabs, status: status, size: face)
       .overlay(alignment: .bottomTrailing) {
         if let dot = faceDot(status, unread: marked) {
           Circle().fill(dot).frame(width: dotSide, height: dotSide)
@@ -675,5 +661,26 @@ private struct MainBotButtonStyle: ViewModifier {
     } else {
       content.buttonStyle(.plain)
     }
+  }
+}
+
+/// Babbage at the head of the sidebar: its mood from the main bot's state, and the newspaper
+/// while its turn works in a web page (a working agent tab of its own, or a step on the web).
+private struct MainBotAvatar: View {
+  @ObservedObject var relay: RelayOrchestrator
+  @ObservedObject var board: AgentTabBoard
+  let status: BrokStatus
+  let size: CGFloat
+  private var browsing: Bool {
+    let main: String? = relay.team.main?.id
+    let onPage: Bool = board.entries.contains { entry in
+      board.isWorking(entry.id) && (board.runs[entry.taskID]?.assistant ?? main) == main
+    }
+    if onPage { return true }
+    guard let main, let phase = relay.assistantPhase(main, hub: relay.agent.hub)?.lowercased() else { return false }
+    return ["page", "web", "site", "search", "brows", "reading", "news"].contains { phase.contains($0) }
+  }
+  var body: some View {
+    BabbageAvatar(size: size, mood: BabbageMood.of(status, browsing: browsing))
   }
 }

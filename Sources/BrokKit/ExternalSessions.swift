@@ -160,7 +160,7 @@ public enum HarnessProcessDiscovery {
       var pid = candidate.pid
       var seen = Set<Int32>()
       while seen.insert(pid).inserted, let (parent, path) = all[pid] {
-        if pid == getpid() || URL(fileURLWithPath: path).lastPathComponent == "Brok" { return false }
+        if pid == getpid() || ["Brok", "Brok Bot"].contains(URL(fileURLWithPath: path).lastPathComponent) { return false }
         pid = parent
       }
       return true

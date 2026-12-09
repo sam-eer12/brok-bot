@@ -4,39 +4,6 @@ import SwiftUI
 // The sidebar's look: the main bot (Babbage) as a large face centred at the top, the bots the
 // person made under it as two-line rows (face, name, last words), and round chrome buttons.
 
-/// The main bot's face: a round head with two slanted eyes looking up and to the right. Light
-/// on the dark sidebar, ink on the light one. Placeholder art until the brand pack lands.
-struct MainBotFace: View {
-  var size: CGFloat
-  /// Turns are running: the head bobs a little (still under Reduce Motion).
-  var working = false
-  @Environment(\.palette) private var p
-  @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-  @Environment(\.brokReducedEffects) private var previewReducedEffects
-  @State private var lifted = false
-  private var moves: Bool { working && !systemReduceMotion && !previewReducedEffects }
-
-  var body: some View {
-    let head: Color = p.isDark ? Color(hex: 0xF7F7F5) : p.ink
-    let eye: Color = p.isDark ? Color(hex: 0x111111) : p.sidebar
-    ZStack {
-      Circle().fill(head)
-      eyeShape(eye).position(x: size * 0.52, y: size * 0.33)
-      eyeShape(eye).position(x: size * 0.73, y: size * 0.28)
-    }
-    .frame(width: size, height: size)
-    .offset(y: moves && lifted ? -size * 0.04 : 0)
-    .animation(moves ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true) : .default, value: lifted)
-    .onAppear { lifted = moves }
-    .onChange(of: moves) { _, now in lifted = now }
-    .accessibilityHidden(true)
-  }
-
-  private func eyeShape(_ colour: Color) -> some View {
-    Capsule().fill(colour).frame(width: size * 0.095, height: size * 0.22).rotationEffect(.degrees(-28))
-  }
-}
-
 /// A round chrome button (the sidebar's search, + and Marketplace): a filled circle that lifts
 /// on hover and darkens while pressed.
 struct SidebarCircleButtonStyle: ButtonStyle {

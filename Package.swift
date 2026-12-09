@@ -12,7 +12,8 @@ let package = Package(
     .library(name: "BrokCore", targets: ["BrokCore"]),
     .library(name: "BrokEngines", targets: ["BrokEngines"]),
     .library(name: "BrokProviders", targets: ["BrokProviders"]),
-    .executable(name: "Brok", targets: ["BrokMac"]),
+    // A run from a build folder is named after this file in the menu bar and the Dock.
+    .executable(name: "Brok Bot", targets: ["BrokMac"]),
     .executable(name: "brok-browser-mcp", targets: ["BrokBrowserMCP"]),
     .executable(name: "brok-process-host", targets: ["BrokProcessHost"]),
     .executable(name: "brok-agent", targets: ["BrokAgent"]),
@@ -67,10 +68,17 @@ let package = Package(
       resources: [
         .copy("PageKit.js"), .copy("PageNav.js"), .copy("KeptPassages.js"), .copy("DarkPages.js"),
         .copy("PasswordCapture.js"), .copy("PagePoint.js"), .copy("PiBrowser.js"), .copy("ClaudeModels.json"),
-        .copy("Fonts"), .copy("Icons"), .copy("Quirks"), .copy("Wallpapers"), .copy("Skills"),
+        .copy("Fonts"), .copy("Icons"), .copy("Mascot"), .copy("Quirks"), .copy("Wallpapers"), .copy("Skills"),
         .copy("Computer"), .copy("Catalog"),
       ],
-      swiftSettings: swift5
+      swiftSettings: swift5,
+      // The app's name and identity for a run from a build folder (scripts/BrokMac-Info.plist).
+      linkerSettings: [
+        .unsafeFlags([
+          "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+          "-Xlinker", Context.packageDirectory + "/scripts/BrokMac-Info.plist",
+        ]),
+      ]
     ),
     .executableTarget(name: "BrokBrowserMCP", dependencies: ["BrokKit"], swiftSettings: swift5),
     .executableTarget(name: "BrokProcessHost", swiftSettings: swift5),

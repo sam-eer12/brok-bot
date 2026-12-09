@@ -625,9 +625,9 @@ struct SetupArt: View {
       ZStack {
         RadialGradient(
           colors: [Color(hex: 0x1B1D3A), Color(hex: 0x0B0B12)], center: .center, startRadius: 6, endRadius: 250)
-        HStack(spacing: 12) {
-          BrokGlowMark(size: 54)
-          Text("Brok").font(.custom("Geist-Medium", size: 28)).tracking(-0.7).foregroundStyle(Color.white)
+        HStack(spacing: 22) {
+          BabbageAvatar(size: 96, glows: true)
+          Text("Brok Bot").font(.custom("Geist-Medium", size: 34)).tracking(-0.8).foregroundStyle(Color.white)
         }.padding(.trailing, 14)
       }
     }

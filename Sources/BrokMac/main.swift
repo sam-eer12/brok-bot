@@ -56,6 +56,9 @@ import SwiftUI
       exit(2)
     }
     AppearanceController.shared.start(override: preview?.appearance)
+    // A run from a build folder has no icon file: the Dock shows the Brok Bot logo all the same.
+    if Bundle.main.bundleURL.pathExtension != "app" { BrokDockIcon.install() }
+    KeyboardModality.start()
     UserDefaults.standard.register(defaults: ["brok.sleepMinutes": 30])
     if let fonts = Bundle.assets.url(forResource: "Fonts", withExtension: nil),
       let urls = try? FileManager.default.contentsOfDirectory(
@@ -217,7 +220,7 @@ import SwiftUI
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered, defer: false)
     window.backgroundColor = Palette.dynamic(\.background)
-    window.title = "Brok"
+    window.title = "Brok Bot"
     // Closing the window can keep Brok running (⌥Space, the menu bar switch, or work still
     // going); the window opens again from the Dock or the menu bar, so it must outlive its close.
     window.isReleasedWhenClosed = false
@@ -646,7 +649,7 @@ import SwiftUI
     bar.addItem(appItem)
     let appMenu = NSMenu()
     appItem.submenu = appMenu
-    appMenu.addItem(withTitle: "About Brok", action: #selector(about), keyEquivalent: "").target =
+    appMenu.addItem(withTitle: "About Brok Bot", action: #selector(about), keyEquivalent: "").target =
       self
     appMenu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",")
       .target = self
@@ -655,7 +658,7 @@ import SwiftUI
     ).target = self
     appMenu.addItem(.separator())
     appMenu.addItem(
-      withTitle: "Quit Brok", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+      withTitle: "Quit Brok Bot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let fileItem = NSMenuItem()
     bar.addItem(fileItem)
     let file = NSMenu(title: "File")
@@ -687,7 +690,7 @@ import SwiftUI
   }
   @objc func about() {
     NSApp.orderFrontStandardAboutPanel(options: [
-      .applicationName: "Brok", .applicationVersion: Updates.version,
+      .applicationName: "Brok Bot", .applicationVersion: Updates.version,
       .credits: NSAttributedString(
         string: "A personal assistant for your Mac.\nIndependent implementation. Local development build."
       ),
@@ -1350,6 +1353,12 @@ if CommandLine.arguments.contains("--verify-popups") {
   }
   app.run()
   exit(1)
+}
+#endif
+#if DEBUG
+if let index = CommandLine.arguments.firstIndex(of: "--render-babbage"), CommandLine.arguments.indices.contains(index + 1) {
+  MainActor.assumeIsolated { BabbageRenders.run(into: CommandLine.arguments[index + 1]) }
+  exit(0)
 }
 #endif
 if !libraryAllowed { refuseLibrary() }
