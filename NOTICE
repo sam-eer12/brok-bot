@@ -1,0 +1,27 @@
+Brok Bot
+Copyright 2026 Brok Bot Contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+See the LICENSE file in the repository root for the full license text.
+
+This software incorporates architectural patterns, domain concepts, and ported
+implementations from the following open-source projects:
+
+1. Nod (n8n-io/nod)
+   License: Apache License, Version 2.0
+   Attribution: 5-area curated memory taxonomy, Memory Curator provenance
+   invariants, pre-turn evidence selection, monotonic turn-lease fencing,
+   idempotent usage cost ledger, Smart Trust action-bound approval gate,
+   untrusted data fencing, timezone annotation, 150-tool lazy MCP catalog,
+   and proactivity observer design.
+
+2. Serein (Serein-Bot)
+   Copyright (c) 2026 Serein contributors
+   License: MIT License
+   Attribution: Multi-agent swarm coordination, WorkLedger state machine,
+   ACP JSON-RPC session framing, StopLadder process-group termination,
+   OpenCode driver configuration isolation, and native macOS execution seams.
+
+See docs/THIRD_PARTY_NOTICES.md for complete third-party license texts and
+attributions.

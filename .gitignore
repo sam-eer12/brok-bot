@@ -1,2 +1,8 @@
 nod/
 Serein-Bot/
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+.DS_Store
+dist/
