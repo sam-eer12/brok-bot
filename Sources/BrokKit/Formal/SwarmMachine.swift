@@ -93,7 +93,7 @@ struct SwarmWorld: Codable, Equatable {
           step("swarm starts on registry \(r)") { n in
             n.registry = r
             let routes = Swarm.routes(registry, need: .init(tools: true), width: Swarm.cap)
-            var lead = AssistantHandoff(id: lead, from: "brok", to: "brok", task: "t", threadID: "seat-L", askedIn: "chat",
+            var lead = AssistantHandoff(id: SwarmWorld.lead, from: "brok", to: "brok", task: "t", threadID: "seat-L", askedIn: "chat",
                                         team: "", teamName: "", createdAt: t0, state: .running)
             lead.side = .swarmLead
             lead.mention = .byPerson(message: "m")
@@ -139,7 +139,7 @@ struct SwarmWorld: Codable, Equatable {
       // deliverChainResults: every result under the lead, in one turn, once no seat is open.
       let due = w.seats.filter { !$0.isOpen && $0.reported != true }.map(\.id)
       if !due.isEmpty {
-        let lead = w.ledger.records[w.index(lead)]
+        let lead = w.ledger.records[w.index(SwarmWorld.lead)]
         if lead.state != .running {
           step("results drop, the lead closed") { n in for id in due { n.claim(id) } }
         } else if !w.merging, !w.ledger.swarmWaits(lead.id) {
@@ -157,7 +157,7 @@ struct SwarmWorld: Codable, Equatable {
         }
         step("lead's merged turn crashes") { $0.merging = false }
       }
-      let lead = w.ledger.records[w.index(lead)]
+      let lead = w.ledger.records[w.index(SwarmWorld.lead)]
       if lead.state == .running, !w.merging, w.ledger.closable(lead.id) {
         step("sweep closes the lead, its run gone") { n in
           n.close(SwarmWorld.lead, .failed)
