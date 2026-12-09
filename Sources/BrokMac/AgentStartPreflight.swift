@@ -178,7 +178,7 @@ extension BrowserModel {
       if behaviorHistoryPreparing { behaviorHistoryPreparing = false }
     }
     guard let store = behaviorHistory else {
-      throw BrokError.invalid("Agent history is unavailable. Open Settings › AI apps to review or clear it.")
+      throw BrokError.invalid("Agent history is unavailable. Open Settings › Engines & models to review or clear it.")
     }
     return store
   }

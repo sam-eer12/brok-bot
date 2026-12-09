@@ -2,7 +2,7 @@ import BrokKit
 import SwiftUI
 
 /// Brok's first message on the first launch and its choices (SPEC.md 2.1, the welcome board):
-/// "Hey, welcome to Brok. Which AI app should I use?" (`Welcome.firstMessage`) with one
+/// "Hey, welcome to Brok. Which model should I think with?" (`Welcome.firstMessage`) with one
 /// row per AI app Brok supports (`Welcome.choices`: the app's logo, its name, and Ready, Sign in
 /// or Install). A click runs `Welcome.step`: an install or a sign-in goes through the existing
 /// harness actions (`BrokConnect`), and a finished install starts the sign-in, a finished
@@ -65,8 +65,8 @@ struct WelcomeFlowView: View {
 
   // MARK: the choices
 
-  /// The two accounts most people already pay for (Claude, ChatGPT), as big tiles that say which
-  /// account each one uses. The first is marked Recommended.
+  /// Brok Native (a provider key or a local model) as the big tile, marked Recommended; the
+  /// coding engines are one click away.
   private var featured: [WelcomeChoice] {
     BrokChatSetup.accounts.compactMap { driver in choices.first { $0.driver == driver } }
   }
@@ -76,7 +76,7 @@ struct WelcomeFlowView: View {
         HStack(spacing: 6) {
           Text("Step 1 of 2").font(AssistantType.meta).foregroundStyle(p.onSolid)
             .padding(.horizontal, 8).frame(height: 20).background(p.solid, in: Capsule())
-          Text("Pick the account you already have").font(AssistantType.name).foregroundStyle(p.ink)
+          Text("Connect a model").font(AssistantType.name).foregroundStyle(p.ink)
         }.accessibilityElement(children: .combine)
         ViewThatFits(in: .horizontal) {
           HStack(alignment: .top, spacing: 10) { featuredTiles }
@@ -84,7 +84,7 @@ struct WelcomeFlowView: View {
         }
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           InterfaceIcon(systemName: "lock", size: 11).foregroundStyle(p.secondary).accessibilityHidden(true)
-          Text("You sign in on the app's own website. Brok never sees your password, and it takes about a minute.")
+          Text("Your key is saved in your Mac's Keychain and never enters a prompt. Requests go straight from this Mac to the provider.")
             .font(AssistantType.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }.frame(maxWidth: AssistantMetrics.cardWide, alignment: .leading)
@@ -95,7 +95,7 @@ struct WelcomeFlowView: View {
   /// main assistant's route; the first message downloads it (5 GB, once) and starts it.
   @ViewBuilder private var builtInCard: some View {
     if !probing, AgentModel.builtInUsable,
-      let route = relay.agent.routes(.opencode, models: [BuiltInModel.modelID]).first, route.selectable
+      let route = relay.agent.routes(.brok, models: [BuiltInModel.modelID]).first, route.selectable
     {
       let on = relay.assistantEngine(relay.team.main).model == BuiltInModel.modelID
       Button {
@@ -129,6 +129,9 @@ struct WelcomeFlowView: View {
   }
   private func featuredTile(_ choice: WelcomeChoice, recommended: Bool) -> some View {
     let account: String = BrokConnect.account(choice.driver) ?? choice.name
+    let native = choice.driver.inProcess
+    let title = native ? "Use my own API key" : "Use my \(account) account"
+    let detail = native ? "Brok Native · Anthropic, OpenAI, xAI Grok, Gemini, OpenRouter, Ollama and more" : "Connects \(choice.name)"
     return Button { choose(choice) } label: {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .top) {
@@ -139,14 +142,14 @@ struct WelcomeFlowView: View {
           }
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "Use my \(account) account").font(AssistantType.name).foregroundStyle(p.ink)
-          Text(verbatim: "Connects \(choice.name)").font(AssistantType.meta).foregroundStyle(p.secondary)
+          Text(verbatim: title).font(AssistantType.name).foregroundStyle(p.ink)
+          Text(verbatim: detail).font(AssistantType.meta).foregroundStyle(p.secondary)
         }
         HStack {
           if working(choice.driver) || connect.flow?.driver == choice.driver && chosen == choice.driver {
             state(choice)
           } else {
-            Text(Self.action(choice.next)).font(AssistantType.meta).foregroundStyle(recommended ? p.onSolid : p.ink)
+            Text(native && choice.next != .ready ? "Add a key" : Self.action(choice.next)).font(AssistantType.meta).foregroundStyle(recommended ? p.onSolid : p.ink)
               .padding(.horizontal, 14).frame(height: 28)
               .background(recommended ? p.solid : p.track, in: Capsule())
           }
@@ -159,7 +162,7 @@ struct WelcomeFlowView: View {
     }
     .buttonStyle(AssistantPressStyle())
     .disabled(working(choice.driver))
-    .accessibilityLabel("Use my \(account) account. \(Self.action(choice.next))\(recommended ? ". Recommended" : "")")
+    .accessibilityLabel("\(title). \(Self.action(choice.next))\(recommended ? ". Recommended" : "")")
   }
   /// A choice's button in words anyone knows.
   static func action(_ next: WelcomeChoice.Next) -> String {
@@ -188,7 +191,7 @@ struct WelcomeFlowView: View {
         if more > 0 {
           if !shown.isEmpty { divider }
           Button { showAll = true } label: {
-            Text(featured.isEmpty ? "Show \(more) more" : "I use a different AI app (\(more) more)").font(AssistantType.meta).foregroundStyle(p.accent)
+            Text(featured.isEmpty ? "Show \(more) more" : "Use a coding engine instead (\(more) more)").font(AssistantType.meta).foregroundStyle(p.accent)
               .frame(maxWidth: .infinity, alignment: .leading).frame(height: 40).contentShape(Rectangle())
           }.buttonStyle(AssistantPressStyle()).padding(.horizontal, 4)
         }
@@ -359,7 +362,7 @@ struct WelcomeHero: View {
       Text(firstMessage ? "Welcome to Brok" : BrokGreeting.text().replacingOccurrences(of: ".", with: ""))
         .font(UIStyle.font(24, weight: .semibold)).tracking(-0.4).foregroundStyle(p.ink)
         .accessibilityAddTraits(.isHeader)
-      Text("Brok thinks with an AI app you already use. Connect one below and you can start chatting.")
+      Text("Brok thinks with your own provider key or a local model. Connect one below and you can start chatting.")
         .font(AssistantType.body).foregroundStyle(p.secondary).multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 380)
     }.frame(maxWidth: .infinity).padding(.top, 12).padding(.bottom, 4)

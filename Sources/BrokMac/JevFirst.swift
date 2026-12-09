@@ -20,7 +20,7 @@ struct WebJob: Decodable {
 @MainActor enum JevFirst {
   static func plan(_ request: String, agent: AgentModel) async throws -> WebJob {
     guard let executable = agent.helperExecutable else {
-      throw BrokError.invalid("Jev first needs Claude Code, Codex or OpenCode for its plan.")
+      throw BrokError.invalid("Jev first needs a Brok Native or OpenCode model for its plan.")
     }
     let prompt = """
       Turn the user's browser request into one job for a fast step-by-step executor that clicks, types, selects and scrolls on one site but cannot read long text, compare pages or judge. Return JSON only: {"fit":"steps|agent","url":"https://...","goal":"...","inputs":{"name":"value"},"checks":["..."],"report":"..."}.

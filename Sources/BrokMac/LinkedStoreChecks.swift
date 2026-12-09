@@ -447,7 +447,7 @@ import BrokKit
       if let file = files.first(where: { $0.contains("/" + SessionHistory.cursorSlug(folder.path) + "/") }) {
         link = SessionLink(driver: driver.rawValue, nativeID: URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent, file: file)
       }
-    case .claude, .codex, .gemini, .antigravity: break
+    case .brok, .claude, .codex, .gemini, .antigravity: break
     }
     guard let link else {
       report("FAIL: \(name) answered, but Brok did not find the chat in its store")

@@ -52,7 +52,7 @@ struct ComposerControls: View {
       if expanded { Spacer(minLength: 8) }
       DropdownPill(kind: .modelAndTraits, owner: owner, help: "Model and reasoning: \(modelAndEffort)\(signedIn ? "" : " · not signed in")") {
         // Brok's own model wears Brok's mark, not the app whose route it borrows.
-        if agent.provider == .opencode, BuiltInModel.model(agent.model) != nil {
+        if agent.provider == .brok, BuiltInModel.model(agent.model) != nil {
           BrokMark(size: 15)
         } else {
           HarnessGlyph(provider: agent.provider, size: 16, tinted: true)

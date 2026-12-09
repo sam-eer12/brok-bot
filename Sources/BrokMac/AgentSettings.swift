@@ -123,7 +123,7 @@ import SwiftUI
         "Unknown agent \(name). Agents: " + HarnessDriver.allCases.map(\.displayName).joined(separator: ", ") + ".")
     }
     guard HarnessRegistry.shared.snapshots[driver]?.installed == true else {
-      throw BrokError.invalid("\(driver.displayName) is not installed on this Mac. Settings › AI apps can install it.")
+      throw BrokError.invalid("\(driver.displayName) is not installed on this Mac. Settings › Engines & models can install it.")
     }
     guard HarnessActions.shared.run(HarnessCommands.signIn(driver), driver: driver) != nil else {
       throw BrokError.invalid("Brok could not start the sign-in of \(driver.displayName).")

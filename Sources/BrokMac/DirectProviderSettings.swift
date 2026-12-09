@@ -1,28 +1,96 @@
 import SwiftUI
 import BrokKit
 
-/// The transport choice belongs to a connection; an API key never replaces a CLI subscription.
+/// Brok Native's model providers (Settings › Engines & models): every BYOK connection runs in
+/// Brok's own process, on the OpenAI-compatible or the native Anthropic wire. Keys live only in
+/// Keychain; an API key never replaces an engine's own subscription.
 struct DirectProviderSettings: View {
   @ObservedObject private var store = ProviderStore.shared
-  @State private var connecting: ProviderEntry?
-  @State private var directory = false
+  @State private var connecting = false
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Model providers").font(AssistantType.name)
+      Text("Brok Native · Model providers").font(AssistantType.name)
+      Text("Paste a key from Anthropic, OpenAI, xAI Grok, Google Gemini, OpenRouter and 40 more, or use a local model through Ollama or LM Studio. Brok sends requests straight from this Mac.")
+        .font(UIStyle.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       ForEach(store.connections.connections) { connection in
         DirectConnectionRow(connection: connection, store: store)
       }
-      Button("Connect a provider") { directory = true }
+      HStack {
+        Button("Connect a provider") { connecting = true }
+        Button("Find local models") { Task { await store.probeLocal(connect: true) } }
+          .help("Connects Ollama, LM Studio and other local servers running on this Mac")
+      }
     }
-    .sheet(isPresented: $directory) {
-      VStack(alignment: .leading) {
-        if let connecting {
-          ProviderConnectionForm(store: store, entry: connecting)
-        } else {
-          ProviderDirectory(store: store) { connecting = $0 }
+    .sheet(isPresented: $connecting) { ProviderConnectSheet() }
+  }
+}
+
+/// Pick a provider, then paste its key: the one flow Settings, onboarding and the chat's connect
+/// card share.
+struct ProviderConnectSheet: View {
+  var preselected: ProviderEntry?
+  var done: (ProviderConnection) -> Void = { _ in }
+  @ObservedObject private var store = ProviderStore.shared
+  @State private var connecting: ProviderEntry?
+  var body: some View {
+    VStack(alignment: .leading) {
+      if let entry = connecting ?? preselected {
+        ProviderConnectionForm(store: store, entry: entry, back: preselected == nil ? { connecting = nil } : nil, done: done)
+      } else {
+        ProviderDirectory(store: store) { connecting = $0 }
+      }
+    }
+  }
+}
+
+/// Brok Native's row on the first-run connect page: what is connected, and the two ways to add
+/// a model (a key, or a local server).
+struct BrokNativeConnect: View {
+  @ObservedObject private var store = ProviderStore.shared
+  @State private var connecting = false
+  @State private var preselected: ProviderEntry?
+  @State private var finding = false
+  @Environment(\.palette) private var p
+  /// The providers most people already have a key for, one click each.
+  static let quick = ["anthropic", "openai", "xai", "google", "openrouter"]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if !store.enabled.isEmpty {
+        Text("Connected: " + store.enabled.map(\.name).joined(separator: ", "))
+          .font(UIStyle.meta).foregroundStyle(p.success).fixedSize(horizontal: false, vertical: true)
+      }
+      HStack(spacing: 6) {
+        ForEach(Self.quick.compactMap { id in ProviderTable.entries.first { $0.id == id } }) { entry in
+          Button(entry.name) {
+            preselected = entry
+            connecting = true
+          }
+          .buttonStyle(QuietButton())
         }
       }
-    }.onChange(of: directory) { _, open in if !open { connecting = nil } }
+      HStack(spacing: 8) {
+        Button("Other providers…") {
+          preselected = nil
+          connecting = true
+        }
+        .buttonStyle(PrimaryButton())
+        Button(finding ? "Looking…" : "Use a local model") {
+          finding = true
+          Task {
+            await store.probeLocal(connect: true)
+            finding = false
+          }
+        }
+        .buttonStyle(QuietButton()).disabled(finding)
+        .help("Connects Ollama, LM Studio, llama.cpp or vLLM running on this Mac")
+      }
+      Text("Keys are saved in your Mac's Keychain. Requests go straight from this Mac to the provider.")
+        .font(UIStyle.micro).foregroundStyle(p.faint).fixedSize(horizontal: false, vertical: true)
+    }
+    .sheet(isPresented: $connecting) {
+      ProviderConnectSheet(preselected: preselected) { _ in connecting = false }
+    }
   }
 }
 
@@ -48,6 +116,7 @@ private struct ProviderDirectory: View {
                   Button { select(row) } label: {
                     HStack {
                       Text(row.name)
+                      if row.wire == .anthropic { Text("Anthropic API").font(.caption).foregroundStyle(.secondary) }
                       Spacer()
                       if store.connection(row.id) != nil { Text("Connected") }
                       if row.localPort != nil { Text(store.running.contains(row.id) ? "Running" : "Not running") }
@@ -78,14 +147,9 @@ private struct DirectConnectionRow: View {
         do { try store.setEnabled(connection.id, value); status = "" }
         catch { status = error.localizedDescription }
       })).font(.headline)
-      if connection.wire == .openai {
-        Toggle("Use direct HTTP for " + connection.name, isOn: Binding(get: { connection.directHTTP == true },
-        set: { value in
-          do { try store.setDirectHTTP(connection.id, enabled: value); status = "" }
-          catch { status = error.localizedDescription }
-        }))
-      }
-      if connection.enabled, connection.directHTTP == true, let first = connection.models.first {
+      Text(connection.wire == .anthropic ? "Anthropic Messages API · in-process" : "OpenAI-compatible API · in-process")
+        .font(.caption).foregroundStyle(.secondary)
+      if connection.enabled, let first = connection.models.first {
         let selected = connection.models.contains(model) ? model : first
         HStack {
           SettingsPopUp(
@@ -131,9 +195,10 @@ private struct ProviderConnectionForm: View {
   @ObservedObject var store: ProviderStore
   @Environment(\.dismiss) private var dismiss
   let entry: ProviderEntry
+  var back: (() -> Void)?
+  var done: (ProviderConnection) -> Void = { _ in }
   @State private var fields: [ProviderField: String] = [:]
   @State private var secret = ""
-  @State private var direct = true
   @State private var modelID = ""
   @State private var busy = false
   @State private var error = ""
@@ -147,23 +212,24 @@ private struct ProviderConnectionForm: View {
         }
         if !entry.keyless { SecureField("API key", text: $secret) }
         TextField("Model ID (optional)", text: $modelID)
-        if entry.wire == .openai { Toggle("Send requests directly from this Mac", isOn: $direct) }
         if let note = entry.note { Text(note).font(.caption) }
         if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
         HStack {
+          if let back { Button("Back", action: back) }
           Button("Cancel") { dismiss() }
           Button(busy ? "Connecting…" : "Connect") {
             busy = true
             Task { @MainActor in
               defer { busy = false }
               do {
-                _ = try await store.connect(entry, fields: fields, key: secret, directHTTP: direct, modelID: modelID)
+                let connection = try await store.connect(entry, fields: fields, key: secret, directHTTP: true, modelID: modelID)
                 secret = ""
+                done(connection)
                 dismiss()
               } catch { self.error = error.localizedDescription }
             }
           }.keyboardShortcut(.defaultAction)
         }
-    }.onAppear { direct = store.connection(entry.id).map { $0.directHTTP == true } ?? true }.disabled(busy).padding(24).frame(width: 420)
+    }.disabled(busy).padding(24).frame(width: 420)
   }
 }

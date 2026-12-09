@@ -227,7 +227,7 @@ struct BrokAttachment: Identifiable, Equatable {
       needsYou: waiting, connected: connected(agent), checking: checking(agent), online: online, paused: relay.state.paused,
       replying: relay.replyingHere, working: hub.slotted.count, unread: unread)
   }
-  /// Three-state startup connection readiness so the UI never flashes "Connect an AI app"
+  /// Three-state startup connection readiness so the UI never flashes "Connect a model"
   /// while the initial CLI probe is still running.
   static func readiness(_ agent: AgentModel) -> ConnectionReadiness {
     ConnectionReadiness.resolve(
@@ -390,11 +390,11 @@ struct BrokFullHeader: View {
   /// A choice, never an install by itself: it lists the AI apps to connect. It takes the model
   /// pill's shape and place, so one control says what's missing and fixes it.
   private var connectPill: some View {
-    BrokMenuButton("Connect an AI app", help: "Choose an AI app to connect", leading: true,
+    BrokMenuButton("Connect a model", help: "Choose a model or engine to connect", leading: true,
                      previewNotification: Self.connectMenuPreview) {
       BrokConnect.menuItems()
     } label: {
-      Text(side ? "Connect" : "Connect an AI app").font(UIStyle.font(12)).foregroundStyle(p.ink)
+      Text(side ? "Connect" : "Connect a model").font(UIStyle.font(12)).foregroundStyle(p.ink)
         .padding(.horizontal, 12).frame(height: side ? 26 : 30)
         .background(p.pill, in: Capsule())
         .contentShape(Capsule())

@@ -68,10 +68,12 @@ final class StructuredAgent: @unchecked Sendable {
           if let problem = await MainActor.run(body: { Self.configProblem(cli) }) { throw BrokError.invalid(problem) }
           var model = model
           // With no model OpenCode answers on its own default, which may be paid: the one it lists runs instead.
-          if cli == .opencode, model.split(separator: "/", maxSplits: 1).count != 2 {
+          if cli == .opencode || cli == .brok, model.split(separator: "/", maxSplits: 1).count != 2, BuiltInModel.model(model) == nil {
             let listed = await MainActor.run { HarnessRegistry.shared.models(provider) }
             guard let pick = listed.first(where: \.isDefault) ?? listed.first else {
-              throw BrokError.invalid("OpenCode lists no model yet. Connect a provider in OpenCode, for example your free DeepSeek model.")
+              throw BrokError.invalid(cli == .brok
+                ? "Brok Native has no model yet. Connect a model provider in Settings › Engines & models."
+                : "OpenCode lists no model yet. Connect a provider in OpenCode, for example your free DeepSeek model.")
             }
             model = pick.id
           }

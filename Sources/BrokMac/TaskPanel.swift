@@ -482,7 +482,6 @@ struct HarnessGlyph: View {
   }
   /// The coloured logo for a harness whose company has one (Icons/logo-*.svg).
   static func colourBrand(_ provider: Provider) -> Brand? {
-    // Antigravity is read only, so it has no `driver` (HarnessDriver.allCases leaves it out).
     if provider.rawValue == HarnessDriver.antigravity.instanceID { return .antigravity }
     switch provider.driver {
     case .claude?: return .claude
@@ -493,7 +492,10 @@ struct HarnessGlyph: View {
   }
   var body: some View {
     Group {
-      if let provider, logo, let brand = Self.colourBrand(provider) {
+      if let provider, provider.driver == .brok {
+        // Brok Native wears Brok's own mark (the brand pack replaces BrokMark's drawing).
+        BrokMark(size: size)
+      } else if let provider, logo, let brand = Self.colourBrand(provider) {
         BrandLogo(brand, size: size)
       } else if let provider, logo, provider.driver != nil {
         HarnessTile(provider: provider, size: size)
@@ -514,8 +516,14 @@ struct HarnessTile: View {
   @Environment(\.palette) private var p
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-    InterfaceIcon(systemName: HarnessGlyph.symbol(provider), size: size * 0.62)
-      .foregroundStyle(Color.white)
+    Group {
+      if provider.driver == .brok {
+        BrokMark(size: size * 0.7, color: .white)
+      } else {
+        InterfaceIcon(systemName: HarnessGlyph.symbol(provider), size: size * 0.62)
+          .foregroundStyle(Color.white)
+      }
+    }
       .frame(width: size, height: size)
       .background(Color.black, in: shape)
       .accessibilityHidden(true)

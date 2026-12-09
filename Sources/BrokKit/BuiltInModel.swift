@@ -35,9 +35,9 @@ public enum BuiltInModel {
     }
     /// Why this Mac cannot run it, or nil. Intel Macs get no bundled server; small ones not enough RAM.
     public func refusal(arm64: Bool, memory: UInt64) -> String? {
-      if !arm64 { return "Brok's built-in model needs a Mac with Apple silicon. Connect an AI app in Settings › AI apps." }
+      if !arm64 { return "Brok's built-in model needs a Mac with Apple silicon. Connect an AI app in Settings › Engines & models." }
       if memory < minimumMemory {
-        return "\(displayName) needs at least \(minimumMemory >> 30) GB of memory. Connect an AI app in Settings › AI apps."
+        return "\(displayName) needs at least \(minimumMemory >> 30) GB of memory. Connect a provider key in Settings › Engines & models."
       }
       return nil
     }

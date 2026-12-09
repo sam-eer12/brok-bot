@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Setup step
 
-/// First-run "Connect an AI app" (and Brok's “Other AI apps…”): every AI app on this Mac in one list, each with its live
+/// First-run "Connect a model" (and Brok's “Other AI apps…”): every AI app on this Mac in one list, each with its live
 /// state and one action (Install, Sign in, Update, Ready). Actions run the tool's own command in
 /// the embedded terminal below; Continue is always available.
 struct AgentSetupStep: View {
@@ -21,7 +21,7 @@ struct AgentSetupStep: View {
   @Environment(\.palette) private var p
 
   static let intro =
-    "You need one AI app. Claude Code or Codex is easiest. Brok installs it and opens a sign-in page in your browser. Brok never asks for your password."
+    "You need one model. Paste a provider key for Brok Native, or use a local model through Ollama or LM Studio. Keys stay in your Keychain."
   /// Brok's “Other AI apps…”: you passed Claude Code and Codex to get here, so the list leads.
   static let otherIntro =
     "Brok can think with any of these AI apps, using your own account. Choose Install or Sign in next to one. Brok never asks for your password."
@@ -104,7 +104,7 @@ struct AgentSetupStep: View {
         }
         if !fromBrok {
           VStack(alignment: .leading, spacing: 4) {
-            Text("Without an AI app").role(.micro)
+            Text("Without a model").role(.micro)
             Text(AgentSetup.withoutAgent).role(.meta)
           }
         }

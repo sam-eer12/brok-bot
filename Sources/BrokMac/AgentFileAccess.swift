@@ -6,7 +6,7 @@ import SwiftUI
 /// Agent CLIs are child processes of Brok and inherit its macOS privacy access. Brok never
 /// asks for Full Disk Access, but the user may have given it anyway. When an agent starts, Brok
 /// checks whether it can open files that only Full Disk Access unlocks and, if so, warns once in
-/// Settings › AI apps and the at-work popover.
+/// Settings › Engines & models and the at-work popover.
 @MainActor final class FullDiskAccessNotice: ObservableObject {
   static let shared = FullDiskAccessNotice()
   static let dismissedKey = "brok.fullDiskAccessWarningDismissed"

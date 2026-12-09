@@ -341,7 +341,7 @@ extension BrowserModel {
   }
 }
 
-/// Settings › AI apps › Fast steps (beta): page steps work the same without it; a Jev
+/// Settings › Engines & models › Fast steps (beta): page steps work the same without it; a Jev
 /// key makes simple page steps faster.
 struct FastStepsSettings: View {
   @AppStorage(FastSteps.switchKey) private var on = false

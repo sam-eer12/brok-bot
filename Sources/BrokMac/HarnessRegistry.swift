@@ -86,7 +86,7 @@ import BrokHarness
   /// for one's models probes it (`models`), and setup probes them all.
   private var deferred: Set<HarnessDriver> = []
   /// Probes the given AI apps left unprobed at launch (all of them by default), once, after the
-  /// login-shell PATH is in. For the model picker and Settings › AI apps to call when they open.
+  /// login-shell PATH is in. For the model picker and Settings › Engines & models to call when they open.
   func probeDeferred(_ only: Set<HarnessDriver>? = nil) {
     let drivers = only.map { $0.intersection(deferred) } ?? deferred
     guard !drivers.isEmpty else { return }
@@ -182,7 +182,7 @@ import BrokHarness
 
   // MARK: API keys
 
-  /// Instances whose API key item may exist in Keychain (Settings › AI apps › API key): the model
+  /// Instances whose API key item may exist in Keychain (Settings › Engines & models › API key): the model
   /// list's "your key". Only the item's presence is kept; the key is read only when a CLI starts.
   @Published private(set) var keyed: Set<HarnessDriver> = []
   /// Distinct per library, as ProviderStore's, so checks and previews with their own library
@@ -327,7 +327,8 @@ import BrokHarness
   /// Instances checked and found missing are left out (they stay in Settings and setup).
   var enabledProviders: [Provider] {
     settings.instances.filter { instance in
-      if instance.driver == .opencode, ProviderStore.shared.enabled.contains(where: { $0.directHTTP == true }) { return true }
+      guard HarnessDriver.allCases.contains(instance.driver) else { return false }
+      if instance.driver == .brok { return instance.enabled && (!ProviderStore.shared.enabled.isEmpty || AgentModel.builtInUsable) }
       guard instance.enabled else { return false }
       guard let s = snapshots[instance.driver], s.checkedAt != nil else { return true }
       return s.installed
@@ -335,6 +336,7 @@ import BrokHarness
   }
   /// The executable for an enabled, installed instance.
   func executable(_ provider: Provider) -> String? {
+    if provider.driver == .brok { return Bundle.main.executableURL?.path }
     guard let driver = provider.driver, instance(driver).enabled, let s = snapshots[driver], s.installed else {
       return nil
     }
@@ -359,12 +361,10 @@ import BrokHarness
       listed = snapshots[driver]?.models ?? []
     }
     var all = listed
-    if driver == .opencode {
-      let known = Set(listed.map(\.id))
-      for c in ProviderStore.shared.enabled where c.directHTTP == true && c.wire == .openai {
-        for model in c.models where !known.contains(c.openCodeID + "/" + model) {
-          all.append(HarnessModel(id: c.openCodeID + "/" + model, name: model))
-        }
+    if driver == .brok {
+      // Every connected provider, on either wire, runs in-process (ProviderStore.run).
+      for c in ProviderStore.shared.enabled {
+        for model in c.models { all.append(HarnessModel(id: c.openCodeID + "/" + model, name: model)) }
       }
       // Listed before its download: picking it downloads and starts it on the first send.
       // Only the ones this Mac has the memory for.
@@ -610,6 +610,10 @@ import BrokHarness
     defer { refreshing.remove(driver) }
     var snapshot = snapshots[driver] ?? HarnessSnapshot(instance: instance)
     snapshot.enabled = instance.enabled
+    if driver.inProcess {
+      refreshBrokNative(&snapshot, instance: instance)
+      return
+    }
     let shellPath = shellPath
     let found = await Task.detached(priority: .utility) {
       Self.locate(driver, override: instance.binaryPath, shellPath: shellPath)
@@ -672,16 +676,39 @@ import BrokHarness
   }
 }
 
+extension HarnessRegistry {
+  /// Brok Native runs in Brok's own process: it is always installed, at Brok's own version, and
+  /// ready once a provider is connected or the built-in model can run on this Mac.
+  fileprivate func refreshBrokNative(_ snapshot: inout HarnessSnapshot, instance: HarnessInstance) {
+    let connected = !ProviderStore.shared.enabled.isEmpty
+    snapshot.path = Bundle.main.executableURL?.path
+    snapshot.installed = true
+    snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    snapshot.signedIn = connected || AgentModel.builtInUsable
+    snapshot.signInProblem = snapshot.signedIn == true ? nil : "Connect a model provider in Settings › Engines & models."
+    snapshot.account = connected ? ProviderStore.shared.enabled.map(\.name).joined(separator: ", ") : nil
+    snapshot.needsUpdate = false
+    snapshot.models = []
+    snapshot.capabilities = .base(.brok)
+    let (status, message) = HarnessSnapshot.summarize(snapshot, name: instance.name)
+    snapshot.status = status
+    snapshot.message = message
+    snapshot.checkedAt = Date()
+    snapshots[.brok] = snapshot
+    onChange?()
+    noteModels(Provider(.brok))
+  }
+}
+
 /// Which AI apps launch probes: the one new chats start with and the one Brok thinks with.
 /// With no thinking app chosen, Brok falls back to Claude Code, then Codex
 /// (RelayOrchestrator.provider), and helpers do the same for an app that answers none
 /// (AgentModel.helperProvider): those two come too. Nothing chosen (a first launch): every app.
 enum HarnessLaunchProbes {
   static func drivers(newChats: Provider?, relay: Provider?, helpers: Set<HarnessDriver>) -> Set<HarnessDriver> {
-    let chosen = Set([newChats, relay].compactMap { $0?.driver })
-    guard !chosen.isEmpty else { return Set(HarnessDriver.allCases) }
-    guard relay?.driver == nil || !chosen.isSubset(of: helpers) else { return chosen }
-    return chosen.union([.claude, .codex])
+    let chosen = Set([newChats, relay].compactMap { $0?.driver }).union([.brok])
+    guard chosen.count > 1 else { return Set(HarnessDriver.allCases) }
+    return chosen
   }
 }
 
@@ -838,7 +865,7 @@ enum HarnessProbe {
       let listed = runSync(executable, q + api.modelArguments, environment: listEnv, timeout: 25)
       p.models = api.models(listed.output)
       // Free models make it ready with no account; the label is set only when one is connected,
-      // and Settings › AI apps offers Sign in while it is not (HarnessSettings).
+      // and Settings › Engines & models offers Sign in while it is not (HarnessSettings).
       let accounts = HarnessParse.openCodeAccounts(run(api.accountArguments).output) ?? []
       let console = api.consoleArguments.map { HarnessParse.openCodeConsoleSignedIn(run($0).output) } ?? false
       let account = HarnessParse.openCodeAccountLabel(credentials: accounts, console: console)
@@ -873,8 +900,14 @@ enum HarnessProbe {
       {
         p.models = HarnessParse.grokEfforts(p.models, reply: reply)
       }
-    // Never probed: it is not in `allCases`, and Brok runs none of its commands.
+    // `agy` shares the Antigravity app's Google sign-in, which it reports only inside a session:
+    // an installed CLI counts as signed in, and its first turn says otherwise (markSignedOut).
     case .antigravity:
+      let versionRun = run(["--version"], 6)
+      p.version = HarnessParse.version(versionRun.output)
+      p.auth = HarnessParse.Auth(signedIn: versionRun.code == 0 ? true : nil)
+    // In-process: `refresh` answers for it without running anything (refreshBrokNative).
+    case .brok:
       break
     case .gemini:
       p.version = HarnessParse.version(run(["--version"], 6).output)

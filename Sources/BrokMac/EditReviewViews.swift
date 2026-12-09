@@ -412,7 +412,7 @@ struct TurnUndoToast: View {
   }
 }
 
-/// Settings › AI apps: projects where edits are always allowed, each revocable.
+/// Settings › Engines & models: projects where edits are always allowed, each revocable.
 struct EditApprovalSettings: View {
   @ObservedObject var browser: BrowserModel
   @State private var allowed = ProjectEditApprovals.all()

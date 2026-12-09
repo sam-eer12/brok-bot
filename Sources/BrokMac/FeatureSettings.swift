@@ -23,7 +23,7 @@ struct FeatureSettings: View {
   var body: some View {
     SettingsGroup("What runs in the background") {
       HStack(spacing: 6) {
-        Text("Text helpers use your selected Claude Code, Codex or OpenCode model. Other harnesses use an available Claude Code or Codex helper. Journal file search requires Claude Code or Codex.").role(.meta)
+        Text("Text helpers use your selected Brok Native or OpenCode model. Other engines use an available Brok Native model.").role(.meta)
         InfoPopoverButton(
           text: "Private pages and pages with password or card fields are never sent. Each switch takes effect right away.",
           label: "What is never sent")

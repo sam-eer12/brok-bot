@@ -74,7 +74,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCameraUsageDescription</key><string>Allow camera access only for a website you approve.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Share your approximate location only with a website you approve.</string>
-<key>NSAppleEventsUsageDescription</key><string>Brok does the Mac app tasks you ask for, such as reading your calendar or adding a reminder. It asks you first unless you chose Only risky steps in Settings › Assistants, and always asks before sending or deleting. Brok also reads the open tabs of your other browser when you ask it to bring them.</string>
+<key>NSAppleEventsUsageDescription</key><string>Brok does the Mac app tasks you ask for, such as reading your calendar or adding a reminder. It asks you first unless you chose Smart Trust or Allow all in Settings › Assistants, and always asks before sending or deleting. Brok also reads the open tabs of your other browser when you ask it to bring them.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>When you turn on Calendar in Settings › Connections, Brok reads your events to answer you. It adds, changes or deletes an event only after you allow it on a card.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>When you turn on Reminders in Settings › Connections, Brok reads your reminders to answer you. It adds one only after you allow it on a card.</string>
 <key>NSContactsUsageDescription</key><string>When you turn on Contacts in Settings › Connections, Brok looks up names, email addresses and phone numbers for you. It never changes your contacts.</string>

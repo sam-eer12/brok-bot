@@ -236,7 +236,7 @@ struct ModelPickerView: View {
   @ObservedObject var agent: AgentModel
   /// The chat a pick switches (a chat header's pill); nil is the selected thread (the composer).
   var chat: String? = nil
-  /// Settings › AI apps › New chats start with: a pick sets the engine new chats start on
+  /// Settings › Engines & models › New chats start with: a pick sets the engine new chats start on
   /// (AgentModel.taskDefault) and no chat changes.
   var setsDefault = false
   /// The inspector's model pill: a pick sets this assistant's own route
@@ -344,9 +344,9 @@ struct ModelPickerView: View {
     }
     return out
   }
-  /// Brok's own models: the built-in one (it runs on OpenCode's direct route, with no OpenCode).
-  var brokRows: [Row] { models(.opencode).filter(Self.isBroks) }
-  static func isBroks(_ row: Row) -> Bool { row.provider == .opencode && BuiltInModel.model(row.model.id) != nil }
+  /// Brok's own models: the built-in one (it runs on Brok Native's in-process route).
+  var brokRows: [Row] { models(.brok).filter(Self.isBroks) }
+  static func isBroks(_ row: Row) -> Bool { row.provider == .brok && BuiltInModel.model(row.model.id) != nil }
   /// Brok's rail tab shows while this Mac can run its model, or a chat already uses it.
   var showsBrok: Bool { AgentModel.builtInUsable || BuiltInModel.model(engine.model) != nil }
   func isSelected(_ row: Row) -> Bool {
@@ -406,9 +406,9 @@ struct ModelPickerView: View {
       .onChange(of: viewed) { _, _ in active = items.firstIndex(where: isSelected) ?? 0 }
       .onAppear {
         let current = engine.provider
-        viewed = providers.contains(current) ? current : providers.first ?? .codex
+        viewed = providers.contains(current) ? current : providers.first ?? .brok
         rail = favorites.keys.isEmpty ? .harness : .favorites
-        if engine.provider == .opencode, BuiltInModel.model(engine.model) != nil { rail = .brok }
+        if engine.provider == .brok, BuiltInModel.model(engine.model) != nil { rail = .brok }
         active = items.firstIndex(where: isSelected) ?? 0
         focused = true
       }
@@ -941,27 +941,33 @@ extension AgentModel {
       hasKey: registry.hasKey(driver), models: models
     ).map { route in
       var route = route
-      if driver == .opencode, let builtIn = BuiltInModel.model(route.model), Self.builtInUsable(builtIn) {
+      // Brok Native has no CLI: it is installed whenever Brok runs (HarnessRegistry.refreshBrokNative).
+      if driver == .brok {
+        route.installed = true
+        route.reason = nil
+      }
+      if driver == .brok, let builtIn = BuiltInModel.model(route.model), Self.builtInUsable(builtIn) {
         route.installed = true
         route.costClass = .free
         route.reason = project ? "\(BuiltInModel.name) has no file or shell tools, so it cannot run a project task." : nil
         return route
       }
-      guard driver == .claude || driver == .opencode,
-        let c = ProviderRun.connection(forModel: route.model, wire: driver == .claude ? .anthropic : .openai, in: connections)
+      guard driver == .brok || driver == .opencode,
+        let c = driver == .brok ? ProviderStore.nativeConnection(forModel: route.model, in: connections)
+          : ProviderRun.connection(forModel: route.model, wire: .openai, in: connections)
       else {
         if driver == .opencode, let note = ProviderStore.shared.unmovedNote(model: route.model) { route.reason = note }
         return route
       }
       route.costClass = c.keyless ? .free : .yourKey
-      if c.directHTTP == true, driver == .opencode {
+      if driver == .brok {
+        // In-process, with Brok's own task tools (files through the task's grants).
         route.installed = true
-        route.reason = project ? "\(c.name) is a direct connection with no file or shell tools, so it cannot run a project task." : nil
         return route
       }
       // A saved Local model route reads as OpenCode now.
       if driver == .opencode, !found, registry.snapshot(provider)?.checkedAt != nil {
-        route.reason = "\(c.name) runs through OpenCode, which is not installed. Settings › AI apps can install it."
+        route.reason = "\(c.name) runs through OpenCode, which is not installed. Settings › Engines & models can install it, or pick it under Brok Native."
       }
       return route
     }

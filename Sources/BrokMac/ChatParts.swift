@@ -775,7 +775,7 @@ struct HeldBubbles: View {
           // A pick there sends this message to it (`RelayOrchestrator.resumeLimitedHolds`).
           chooseElsewhere(item)
         } else {
-          action("Use another AI app") { relay.continueElsewhere(item.id, byPerson: true) }
+          action("Use another model") { relay.continueElsewhere(item.id, byPerson: true) }
         }
       case .wait(.noAI):
         // The card under the held messages asks for the sign-in (AIAppConnectCard).

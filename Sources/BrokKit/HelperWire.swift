@@ -10,7 +10,7 @@ public enum HelperWire {
   /// Harnesses that can answer a helper request. The answer policy decides for the six that run
   /// tasks; Grok (which runs only web, page, answer and Mac tasks) answers helper requests with
   /// the switches below. Gemini CLI has no helper switches yet, so it answers none.
-  public static let drivers: [HarnessDriver] = [.claude, .codex, .opencode, .cursor, .pi, .ohMyPi, .grok]
+  public static let drivers: [HarnessDriver] = [.brok, .opencode, .claude, .codex, .cursor, .pi, .ohMyPi, .grok]
 
   // MARK: Grok
 

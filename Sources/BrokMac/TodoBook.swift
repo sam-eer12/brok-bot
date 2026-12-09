@@ -173,7 +173,7 @@ import SwiftUI
       throw BrokError.invalid(refusal)
     }
     guard relay.agent.available[provider] != nil || HarnessRegistry.shared.executable(provider) != nil else {
-      throw BrokError.invalid("Brok needs an AI app for this. Connect one in Settings › AI apps.")
+      throw BrokError.invalid("Brok needs a model for this. Connect a provider key or a local model in Settings › Engines & models.")
     }
   }
 

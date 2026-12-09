@@ -2,7 +2,7 @@ import BrokKit
 import SwiftUI
 
 /// Outside agents (Grok Bot, Claude Code, Codex and others) use Brok's browser through the
-/// `brok-agent` command (Sources/BrokAgent). The user pairs each one in Settings › AI apps.
+/// `brok-agent` command (Sources/BrokAgent). The user pairs each one in Settings › Engines & models.
 /// A pairing gets one browser task at a time, through `BrowserModel.handle` and all its guards.
 /// The task ends on finish, on Revoke, when the user takes over its tab, or after 10 minutes
 /// with no call. Every call is written to agents/audit.jsonl in the library. Settings calls
@@ -97,16 +97,16 @@ import SwiftUI
     let op = request["op"] as? String ?? ""
     if op == "pair" { return pair(request["code"] as? String ?? "") }
     guard let token = request["token"] as? String else {
-      return ["error": "This agent is not paired with Brok, or the user removed the pairing. Ask the user for a code from Brok › Settings › AI apps, then run: brok-agent pair <code>"]
+      return ["error": "This agent is not paired with Brok, or the user removed the pairing. Ask the user for a code from Brok › Settings › Engines & models, then run: brok-agent pair <code>"]
     }
     var matched: AgentGrant?
     for grant in grants where AgentAccess.tokensEqual(grant.token, token) { matched = grant }
     guard let grant = matched else {
-      return ["error": "This agent is not paired with Brok, or the user removed the pairing. Ask the user for a code from Brok › Settings › AI apps, then run: brok-agent pair <code>"]
+      return ["error": "This agent is not paired with Brok, or the user removed the pairing. Ask the user for a code from Brok › Settings › Engines & models, then run: brok-agent pair <code>"]
     }
     if grant.expired() {
       revoke(grant.id)
-      return ["error": "This pairing has ended. Ask the user for a new code from Brok › Settings › AI apps."]
+      return ["error": "This pairing has ended. Ask the user for a new code from Brok › Settings › Engines & models."]
     }
     switch op {
     case "status": return status(grant)
@@ -134,9 +134,9 @@ import SwiftUI
   private func relay(_ grant: AgentGrant, _ op: String, _ request: [String: Any]) async -> [String: Any] {
     guard grant.mayAskRelay else {
       if grant.relayCleared == true {
-        return ["error": "This pairing may no longer ask Brok. The user can turn on “May ask Brok” for \(grant.name) again in Brok › Settings › AI apps › Other agents that use Brok.", "needs_user": true]
+        return ["error": "This pairing may no longer ask Brok. The user can turn on “May ask Brok” for \(grant.name) again in Brok › Settings › Engines & models › Other agents that use Brok.", "needs_user": true]
       }
-      return ["error": "This pairing may not ask Brok. The user can allow it when pairing in Brok › Settings › AI apps.", "needs_user": true]
+      return ["error": "This pairing may not ask Brok. The user can allow it when pairing in Brok › Settings › Engines & models.", "needs_user": true]
     }
     // The pairing's permission is the only gate: Brok's assistant is always on in its window.
     guard let relay = RelayOrchestrator.shared else {
@@ -363,7 +363,7 @@ import SwiftUI
   private func pair(_ code: String) -> [String: Any] {
     guard let offer, offer.expires > Date() else {
       self.offer = nil
-      return ["error": "No pairing code is waiting. Ask the user to make one in Brok › Settings › AI apps › Other agents that use Brok."]
+      return ["error": "No pairing code is waiting. Ask the user to make one in Brok › Settings › Engines & models › Other agents that use Brok."]
     }
     guard AgentAccess.normalizedCode(code) == AgentAccess.normalizedCode(offer.code) else {
       wrongCodes += 1
@@ -436,7 +436,7 @@ import SwiftUI
   }
 }
 
-/// Settings › AI apps › Other agents that use Brok: the paired agents with Revoke, and Add.
+/// Settings › Engines & models › Other agents that use Brok: the paired agents with Revoke, and Add.
 struct OutsideAgentsSettings: View {
   @ObservedObject var access: OutsideAgents
   @Environment(\.palette) private var p

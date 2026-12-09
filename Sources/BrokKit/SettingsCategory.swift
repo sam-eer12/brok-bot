@@ -39,7 +39,9 @@ public struct SettingsCategory: Equatable, Sendable, Identifiable {
     SettingsCategory("Talking", label: "Voice", icon: "mic", aliases: ["Talking"]),
     SettingsCategory("Relay", label: "Assistants", icon: "person.2", aliases: ["Brok"]),
     // The outside agents' MCP setup is a group on AI apps (`/mcp`).
-    SettingsCategory("Agents", label: "AI apps", icon: "terminal", aliases: ["AI apps", "MCP connection"]),
+    SettingsCategory("Agents", label: "Engines & models", icon: "terminal",
+                     aliases: ["AI apps", "MCP connection", "Models", "Providers", "Engines"],
+                     summary: "Brok Native runs your provider keys and local models; OpenCode and Antigravity are optional."),
     SettingsCategory("Computer", label: "Brok's computer", icon: "desktopcomputer"),
     SettingsCategory("Privacy", icon: "hand.raised", aliases: ["History"]),
     SettingsCategory("Passwords", label: "Vault", icon: "key", aliases: ["Passwords", "Import"],

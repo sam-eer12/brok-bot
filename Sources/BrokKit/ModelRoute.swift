@@ -93,7 +93,7 @@ public enum ModelRoutes {
         reason = nil
       }
     } else if !instance.enabled {
-      reason = "\(name) is off. Turn it on in Settings › AI apps."
+      reason = "\(name) is off. Turn it on in Settings › Engines & models."
     } else if snapshot?.checkedAt == nil {
       reason = "Checking \(name)…"
     } else {

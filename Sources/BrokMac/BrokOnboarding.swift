@@ -99,7 +99,7 @@ private struct BrokOnboardingPageView: View {
   private var title: String {
     switch page {
     case .welcome: return "Welcome to Brok"
-    case .aiApp: return "Connect an AI app"
+    case .aiApp: return "Connect a model"
     case .loop: return "Stay in the loop"
     case .talk: return "Talk and plan"
     case .mac: return "Use your Mac's apps"
@@ -109,7 +109,7 @@ private struct BrokOnboardingPageView: View {
   private var lead: String {
     switch page {
     case .welcome: return "A personal assistant on your Mac. Ask for anything, track your goals and keep an eye on sites. Setup takes about two minutes."
-    case .aiApp: return "Brok thinks with an AI app you already pay for. You sign in on its own website; Brok never sees your password."
+    case .aiApp: return "Brok thinks with your own provider key or a local model. Keys stay in your Mac's Keychain; the AI never sees them."
     case .loop: return "So Brok can tell you when something finishes or needs you."
     case .talk: return "Optional. Turn on what you'd like Brok to help with. You can change these any time in Settings."
     case .mac: return "Allow these once and Brok works in your apps without macOS asking again mid-task. Passwords go to a secure card you fill; the AI never sees them."
@@ -170,14 +170,15 @@ private struct OnboardingAIApps: View {
         ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
           if index > 0 { Divider().overlay(p.line) }
           OnboardingRow(symbol: nil, logo: Provider(choice.driver),
-                        title: "Use my \(BrokConnect.account(choice.driver) ?? choice.name) account",
-                        detail: index == 0 ? "Recommended · connects \(choice.name)" : "Connects \(choice.name)",
+                        title: choice.driver.inProcess ? "Use my own API key" : "Use my \(BrokConnect.account(choice.driver) ?? choice.name) account",
+                        detail: choice.driver.inProcess ? "Recommended · Brok Native, nothing to install"
+                          : index == 0 ? "Recommended · connects \(choice.name)" : "Connects \(choice.name)",
                         status: status(choice), action: action(choice)) {
             BrokConnect.shared.start(choice.driver)
           }
         }
       }
-      Button("I use a different AI app") { BrokConnect.shared.showOtherApps() }
+      Button("Use a coding engine instead") { BrokConnect.shared.showOtherApps() }
         .buttonStyle(.plain).font(UIStyle.meta).foregroundStyle(p.accent)
     }
     .task { if registry.snapshots.isEmpty { await registry.refreshAll(includeDisabled: true) } }
@@ -357,10 +358,10 @@ private struct OnboardingApprovals: View {
       Text("On your Mac, Brok asks before").font(UIStyle.font(11.5, weight: .medium)).foregroundStyle(p.secondary)
         .padding(.leading, 4)
       OnboardingCard {
-        choice(.riskyOnly, title: "Only risky steps",
+        choice(.riskyOnly, title: "Smart Trust (recommended)",
                detail: "Routine clicks and typing go ahead. It asks before it sends, posts, buys, deletes or signs out.")
         Divider().overlay(p.line)
-        choice(.everyStep, title: "Every step", detail: "You approve each click and each task it starts.")
+        choice(.everyStep, title: "Ask every step", detail: "You approve each click and each task it starts.")
       }
     }
   }

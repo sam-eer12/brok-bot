@@ -392,9 +392,13 @@ public actor Engines {
   private func open(_ thread: ThreadKey, _ generation: Int) async -> Result<Void, StopReason> {
     if let slot = slots[thread], let route = slot.request.directHTTP {
       guard slot.generation == generation, !slot.stopAsked, !shutDown else { return .failure(.stopped) }
-      let session = DirectHTTPSession(route: route) { [weak self] id, name, arguments in
+      let begin: @Sendable (String, String, String) async -> Bool = { [weak self] id, name, arguments in
         await self?.beginDirectTool(thread, generation, id, name, arguments) ?? false
       }
+      // Brok Native: the connection's wire picks the session. Neither starts a process.
+      let session: any EngineSession = route.connection.wire == .anthropic
+        ? AnthropicDirectSession(route: route, beginTool: begin)
+        : DirectHTTPSession(route: route, beginTool: begin)
       slot.session = session
       slot.opening = false
       watchWire(thread, generation, session)

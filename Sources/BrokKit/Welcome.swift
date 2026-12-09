@@ -64,7 +64,7 @@ public enum WelcomeStep: Equatable, Sendable {
 /// choices, and runs each step.
 public enum Welcome {
   /// Exactly these words.
-  public static let firstMessage = "Hey, welcome to Brok. Which AI app should I use?"
+  public static let firstMessage = "Hey, welcome to Brok. Which model should I think with?"
 
   /// One choice per AI app Brok supports (`HarnessDriver.allCases`), installed apps first, then
   /// the others; in each group the apps keep Brok's own order. A local model endpoint is not a

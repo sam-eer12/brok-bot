@@ -5,7 +5,15 @@ import Foundation
 /// A harness implementation Brok knows how to detect and drive. An instance (below) is one
 /// configured copy of a driver; Brok keeps one instance per driver, whose id is the driver's
 /// raw value except for Claude Code and Codex, which keep their historic ids.
+///
+/// Brok Bot runs three engines (docs/PRD.md §4.3): `brok` (Brok Native, the in-process BYOK
+/// engine: OpenAI-compatible and native Anthropic wires, no CLI), `opencode` (`opencode acp`)
+/// and `antigravity` (`agy acp`). The other cases stay only so threads, run records and imported
+/// history that name them still decode; Brok never offers, probes or starts them.
 public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
+  /// Brok Native: BYOK provider connections run in-process (DirectHTTPSession and
+  /// AnthropicDirectSession). Always installed; "signed in" once a provider is connected.
+  case brok
   case claude
   case codex
   case cursor
@@ -14,20 +22,22 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   case ohMyPi = "omp"
   case grok
   case gemini
-  /// Google Antigravity, a desktop app with no agent CLI Brok can drive: Brok only reads its
-  /// chats (past ones for the Agents list, running ones as live sessions). It is left out of
-  /// `allCases`, so nothing offers to set it up, sign in to it, or start a turn in it.
+  /// Google Antigravity's agent CLI (`agy acp --stdio --sandbox`). Brok drives it over ACP and
+  /// also reads the desktop app's chats from ~/.gemini/antigravity.
   case antigravity
 
-  /// The agents Brok can set up and run. Antigravity is read only, so it is not one of them.
-  public static var allCases: [HarnessDriver] { [.claude, .codex, .cursor, .opencode, .pi, .ohMyPi, .grok, .gemini] }
-  /// Every agent whose chats Brok reads, the read-only ones too.
-  public static var watched: [HarnessDriver] { allCases + [.antigravity] }
-  /// Brok reads its chats but cannot start or continue one.
-  public var readOnly: Bool { self == .antigravity }
+  /// The engines Brok can set up and run, Brok Native first (the default for new assistants).
+  public static var allCases: [HarnessDriver] { [.brok, .opencode, .antigravity] }
+  /// Every agent whose chats Brok reads.
+  public static var watched: [HarnessDriver] { allCases }
+  /// Brok reads its chats but cannot start or continue one. No engine is read only now.
+  public var readOnly: Bool { false }
+  /// Runs in Brok's own process: no executable to find, install or sign in to.
+  public var inProcess: Bool { self == .brok }
 
   public var displayName: String {
     switch self {
+    case .brok: return "Brok Native"
     case .claude: return "Claude Code"
     case .codex: return "Codex"
     case .cursor: return "Cursor Agent"
@@ -36,7 +46,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return "Oh My Pi"
     case .grok: return "Grok"
     case .gemini: return "Gemini CLI"
-    case .antigravity: return "Antigravity"
+    case .antigravity: return "Antigravity CLI"
     }
   }
   /// The id stored in threads and run records. Claude Code and Codex keep their old values.
@@ -57,6 +67,8 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   /// Executable names looked up on the login-shell PATH, in order.
   public var binaries: [String] {
     switch self {
+    // In-process: the probe never looks this up (HarnessRegistry.refresh answers for it).
+    case .brok: return ["brok"]
     case .claude: return ["claude"]
     case .codex: return ["codex"]
     case .cursor: return ["cursor-agent", "agent"]
@@ -65,9 +77,8 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return ["omp"]
     case .grok: return ["grok"]
     case .gemini: return ["gemini"]
-    // The desktop app's optional shell command. Never looked up (it is not in `allCases`): its
-    // running chats are found from its own database.
-    case .antigravity: return ["antigravity"]
+    // The Antigravity CLI (`agy`); the desktop app's own shell command comes second.
+    case .antigravity: return ["agy", "antigravity"]
     }
   }
   public enum Wire: String, Codable, Sendable {
@@ -77,9 +88,9 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     switch self {
     case .claude: return .claudeStream
     case .codex: return .codexAppServer
-    case .cursor, .opencode, .grok, .gemini: return .acp
-    // Never used: Brok does not start Antigravity (`readOnly`).
-    case .antigravity: return .acp
+    case .cursor, .opencode, .grok, .gemini, .antigravity: return .acp
+    // Never spawned: a Brok Native turn always carries its direct route.
+    case .brok: return .acp
     case .pi, .ohMyPi: return .piJSON
     }
   }
@@ -99,6 +110,8 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   /// writes there). nil when it keeps none Brok knows of.
   public var sessionStore: HarnessSessionStore? {
     switch self {
+    // Its chats are Brok's own threads.
+    case .brok: return nil
     case .claude:
       return HarnessSessionStore(root: "~/.claude/projects", pattern: "*/*.jsonl", format: .jsonl, note: "One JSON-lines transcript per session, grouped by project folder.", verifiedLocally: true)
     case .codex:
@@ -171,6 +184,9 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .grok:
       return CapabilitySources(
         mcp: [MCPFile((env("GROK_HOME") ?? home + "/.grok") + "/config.toml", .tomlTables)], verified: false)
+    case .brok:
+      // Brok's own skills and connections live in its Library (Settings › Skills, Connections).
+      return CapabilitySources(verified: true)
     case .gemini, .antigravity:
       // Its commands, extensions and MCP servers live under ~/.gemini, beside its sign-in: nothing
       // is listed for it. (Oh My Pi's opt-in listing reads only the server names in settings.json.)
@@ -263,13 +279,15 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   /// development Mac (no model call). Pi and Oh My Pi follow their published documentation.
   public var verifiedLocally: Bool {
     switch self {
-    case .claude, .codex, .cursor, .opencode, .grok: return true
+    case .brok, .claude, .codex, .cursor, .opencode, .grok: return true
     case .pi, .ohMyPi, .gemini: return false
-    case .antigravity: return true
+    // `agy acp` follows Antigravity's published CLI; not yet run against a live copy here.
+    case .antigravity: return false
     }
   }
   public var installHint: String {
     switch self {
+    case .brok: return "Built in. Connect a provider key in Settings › Engines & models."
     case .claude: return "curl -fsSL https://claude.ai/install.sh | bash"
     case .codex: return "npm install -g @openai/codex"
     case .cursor: return "curl https://cursor.com/install -fsS | bash"
@@ -279,15 +297,19 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return "npm install -g @oh-my-pi/pi-coding-agent"
     case .grok: return "See xAI's Grok CLI instructions"
     case .gemini: return "npm install -g @google/gemini-cli"
-    case .antigravity: return "Download Antigravity from https://antigravity.google"
+    case .antigravity: return "Install Antigravity from https://antigravity.google, then make sure `agy` is on your PATH"
     }
   }
   /// One line for places without the setup sheet (the picker's empty state).
   public var signInHint: String {
-    "Sign in from Settings › AI apps."
+    "Sign in from Settings › Engines & models."
   }
   /// The sign-in command shown before it runs (HarnessCommands has the argv).
-  public var signInCommand: String? { readOnly ? nil : HarnessCommands.signIn(self).display }
+  /// Nil for Brok Native (provider keys, Settings › Engines & models) and Antigravity (signs in inside its
+  /// own app, which `agy` shares).
+  public var signInCommand: String? {
+    readOnly || self == .brok || self == .antigravity ? nil : HarnessCommands.signIn(self).display
+  }
   /// What the picker, Settings and a refused send say when the CLI reports it is signed out, for a
   /// CLI that signs in only from its own interactive start; nil for the generic wording.
   public var signedOutReason: String? {
@@ -296,6 +318,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   /// Official install and update instructions.
   public var docsURL: String {
     switch self {
+    case .brok: return "https://github.com/sam-eer12/brok-bot#readme"
     case .claude: return "https://docs.anthropic.com/en/docs/claude-code/setup"
     case .codex: return "https://github.com/openai/codex"
     case .cursor: return "https://cursor.com/docs/cli/overview"
@@ -312,6 +335,8 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
   /// click, in its terminal.
   public var updateCommand: String {
     switch self {
+    // Updates with Brok itself.
+    case .brok: return ""
     case .claude: return "claude update"
     case .codex: return "codex update"
     case .cursor: return "cursor-agent update"
@@ -321,7 +346,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .grok: return "grok update"
     // No update subcommand: npm (or Homebrew, HarnessCommands.update) installs the new release.
     case .gemini: return "npm install -g @google/gemini-cli@latest"
-    // The app updates itself; opening it starts that.
+    // The CLI ships with the app, which updates itself; opening it starts that.
     case .antigravity: return "open -b com.google.antigravity"
     }
   }
@@ -383,7 +408,7 @@ public struct HarnessInstance: Codable, Equatable, Identifiable, Sendable {
   /// answer, library and project turns load the agent's own MCP servers, connectors and login-shell
   /// keys (OwnSetup.applies decides which turns; the user's choices of 2026-10-18).
   public var ownSetup: Bool? = nil
-  /// The variable the instance's API key is given to the CLI as (Settings › AI apps › API key).
+  /// The variable the instance's API key is given to the CLI as (Settings › Engines & models › API key).
   /// Only the name is kept here; the key itself is in Keychain.
   public var keyName: String? = nil
   public var usesOwnSetup: Bool { ownSetup == true }
@@ -467,7 +492,7 @@ public enum HarnessEnvironment {
   }
 }
 
-/// Settings › AI apps, saved in the library.
+/// Settings › Engines & models, saved in the library.
 public struct HarnessSettings: Codable, Equatable, Sendable {
   public static let path = "agents/harnesses.json"
   public var instances: [HarnessInstance]
@@ -637,6 +662,15 @@ public struct HarnessCapabilities: Codable, Equatable, Sendable {
   public static func base(_ driver: HarnessDriver) -> HarnessCapabilities {
     var c = HarnessCapabilities()
     switch driver {
+    case .brok:
+      // Brok's own tool host: every tool is Brok's, offered per task by the task's grant.
+      c.canInjectMCP = true
+      c.canRestrictToReadOnly = true
+      c.canBlockShell = true
+      c.canDisableOwnWeb = true
+      c.canIsolateUserConfig = true
+      c.supportsInterrupt = true
+      c.supportsImages = true
     case .claude, .codex:
       c.canInjectMCP = true
       c.canRestrictToReadOnly = true
@@ -694,8 +728,11 @@ public struct HarnessCapabilities: Codable, Equatable, Sendable {
       c.notes.append(
         "Gemini CLI loads your ~/.gemini settings, extensions and connected tools, and keeps its own Google web search, and Brok cannot turn them off. Brok offers it for web, page, answer and Mac tasks, with Brok's web tools. Brok starts it in its default approval mode, so it asks before each command, file edit and web fetch, and Brok declines all but its own web tools, which count only when Gemini names them as tools of Brok's server (otherwise they are declined too); a tool your Gemini settings allow without asking still runs. It reads files, lists folders and searches the web without asking, but macOS walls it off from your mail, messages, browser data, keys, keychains, Brok's own website data and library, and other agents' sign-ins. Brok never reads its sign-in: sign in by running gemini once in Terminal. Checked against its documentation, not yet against a running copy.")
     case .antigravity:
+      c.canInjectMCP = true
+      c.supportsResume = true
+      c.supportsInterrupt = true
       c.notes.append(
-        "Antigravity has no agent command Brok can start: Brok only reads its chats' titles, folders and status from ~/.gemini/antigravity, read only, and opens a chat in Antigravity itself.")
+        "Brok starts Antigravity as `agy acp --stdio --sandbox --disable-telemetry`, with only the task's folders added and Brok's browser tools as its connected server. It asks before commands and edits, and Brok's grant answers. Brok also reads the Antigravity app's chats from ~/.gemini/antigravity, read only.")
     }
     return c
   }
@@ -738,7 +775,7 @@ public struct HarnessSnapshot: Codable, Equatable, Sendable {
     self.message =
       message
       ?? (instance.enabled
-        ? "Not checked yet." : "\(instance.name) is off. Turn it on in Settings › AI apps.")
+        ? "Not checked yet." : "\(instance.name) is off. Turn it on in Settings › Engines & models.")
     capabilities = .base(instance.driver)
   }
   public static let noACPMode = "This Gemini CLI is too old for Brok. Update it."
@@ -757,7 +794,7 @@ public struct HarnessSnapshot: Codable, Equatable, Sendable {
     if s.lacksACPMode { return (.needsUpdate, noACPMode) }
     if s.signedIn == false { return (.needsSignIn, s.driver.signedOutReason ?? "Not signed in") }
     // The floor applies to every request, so the probe surfaces it with the answer-mode wording.
-    // Shown beside the app's Update button (Settings › AI apps, the model picker), so it names
+    // Shown beside the app's Update button (Settings › Engines & models, the model picker), so it names
     // no place to go.
     if s.tooOld, let version = s.version, let minimum = s.driver.minimumCLIVersion {
       return (.needsUpdate, "\(name) \(version) is too old for Brok, which needs \(minimum) or later. Choose Update.")
@@ -782,15 +819,15 @@ public enum HarnessVersionGate {
     guard let minimum = driver.minimumCLIVersion else { return nil }
     let fileMode = ["project", "library"].contains(mode)
     if fileMode, driver == .claude, version == nil {
-      return "Refresh Claude Code in Settings › AI apps before allowing file access."
+      return "Refresh Claude Code in Settings › Engines & models before allowing file access."
     }
     guard let version, HarnessParse.isOlder(version, than: minimum) else { return nil }
     // Only Claude Code's floor covers the credential scrub (AgentFileGuard).
-    // Plain words and the place to act: Settings › AI apps has the Update button
+    // Plain words and the place to act: Settings › Engines & models has the Update button
     // (HarnessPrimaryAction), so nobody is sent to a terminal.
     return fileMode && driver == .claude
-      ? "Update \(driver.displayName) to \(minimum) or later before it works on your files, so Brok can keep your passwords and keys out of its reach. Choose Update in Settings › AI apps."
-      : "\(driver.displayName) \(version) is too old for Brok, which needs \(minimum) or later. Choose Update in Settings › AI apps."
+      ? "Update \(driver.displayName) to \(minimum) or later before it works on your files, so Brok can keep your passwords and keys out of its reach. Choose Update in Settings › Engines & models."
+      : "\(driver.displayName) \(version) is too old for Brok, which needs \(minimum) or later. Choose Update in Settings › Engines & models."
   }
 }
 
@@ -891,9 +928,9 @@ public enum HarnessPolicy {
   public static let concreteModes = ["answer", "library", "anywhere", "research", "page", "project"]
 
   /// The harnesses that may run Project and Library tasks: Brok enforces its private-file and
-  /// credential exclusions only for these (OpenCode through its file guard, EngineChecks+ACPGuard).
-  /// The model picker offers no other for those tasks.
-  public static let fileDrivers: Set<HarnessDriver> = [.claude, .codex, .opencode]
+  /// credential exclusions only for these (Brok Native through its own tool host, OpenCode and
+  /// Antigravity through the file guard, EngineChecks+ACPGuard). The picker offers no other.
+  public static let fileDrivers: Set<HarnessDriver> = [.brok, .opencode, .antigravity]
   /// The harness a Project or Library task moves to when `current` cannot work on files: the one
   /// the project used last if it is set up, else the first that is set up, else Claude Code (the
   /// send then says how to set it up). Nil when `current` can.
@@ -901,7 +938,7 @@ public enum HarnessPolicy {
     current: HarnessDriver?, lastUsed: HarnessDriver?, available: Set<HarnessDriver>
   ) -> HarnessDriver? {
     fit(current: current, lastUsed: lastUsed, available: HarnessDriver.allCases.filter(available.contains),
-      allows: fileDrivers.contains) ?? (current.map(fileDrivers.contains) == false ? .claude : nil)
+      allows: fileDrivers.contains) ?? (current.map(fileDrivers.contains) == false ? .brok : nil)
   }
   /// The harness a task moves to when `current` cannot run its place (`allows`): `lastUsed` when it
   /// can and is set up, else the first of `available`, in order, that can. Nil when `current` can

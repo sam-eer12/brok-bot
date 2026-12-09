@@ -8,7 +8,7 @@ extension BrowserModel {
   func beginBehaviorHistory(_ run: AgentRun) throws {
     guard behaviorHistory != nil, run.spec.provider.driver != nil,
       let id = UUID(uuidString: run.id), let mode = AgentHistoryRun.Mode(rawValue: run.spec.mode.runKey)
-    else { throw BrokError.invalid("Agent history is unavailable. Open Settings › AI apps to review or clear it.") }
+    else { throw BrokError.invalid("Agent history is unavailable. Open Settings › Engines & models to review or clear it.") }
     do { try behaviorHistory?.checkIntegrity() }
     catch {
       behaviorHistoryIssue = "Agent history is incomplete or unreadable. Its files have been preserved."

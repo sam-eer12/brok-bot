@@ -325,7 +325,7 @@ extension RelayOrchestrator {
   }
   /// The harness, model and effort an assistant thinks with: its own route while that harness can
   /// think for Brok on this Mac (the model kept only when the AI app lists it,
-  /// `RelayToolHost.modelAndEffort`); else Brok's own (Settings › AI apps › Brok thinks with) at its
+  /// `RelayToolHost.modelAndEffort`); else Brok's own (Settings › Engines & models › Brok thinks with) at its
   /// default model. Its Main chat, hand-offs to it, its turns of speaking first and the tasks it
   /// starts without naming an AI app all use this.
   /// `route`: a swarm seat's own, picked from the registry, in place of the assistant's.
@@ -336,7 +336,7 @@ extension RelayOrchestrator {
       let chosen = Provider(rawValue: route.provider)
       // A route refused now (signed out, a version gate) stays: its turn fails closed at send with
       // that reason, never moved silently onto Brok's engine, which could change who pays.
-      let builtIn = chosen == .opencode && BuiltInModel.model(route.model).map(AgentModel.builtInUsable) == true
+      let builtIn = chosen == .brok && BuiltInModel.model(route.model).map(AgentModel.builtInUsable) == true
       if chosen.thinksForBrok, agent.available[chosen] != nil || builtIn {
         let pick = RelayToolHost.modelAndEffort(
           ["model": route.model, "effort": route.effort ?? ""], models: HarnessRegistry.shared.models(chosen))

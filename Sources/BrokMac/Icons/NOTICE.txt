@@ -34,13 +34,13 @@ Harness product marks (harness-*.svg): each identifies the coding agent a task r
   copyright (c) 2025 Mario Zechner and (c) 2025-2026 Can Bölük. The full license is included
   in OhMyPi-MIT.txt.
 Brok renders these marks as template images in the interface color (Claude Code's may be
-tinted orange). In Settings › AI apps and the model picker, a mark whose company has no colour
+tinted orange). In Settings › Engines & models and the model picker, a mark whose company has no colour
 logo is drawn in white on a black plate: the colours Lobe Icons gives these brands
 (@lobehub/icons, COLOR_PRIMARY #000 with a white avatar mark). The SVG files are unchanged. The product names and marks remain their owners' trademarks; no affiliation
 or endorsement is implied.
 
 Company logos (logo-*.svg and place-daytona.svg): each identifies a company Settings names
-(the Marketplace, Settings › AI apps and Brok's computer), in its own colours.
+(the Marketplace, Settings › Engines & models and Brok's computer), in its own colours.
 - logo-gmail (google-gmail.svg), logo-slack (slack-icon.svg), logo-notion (notion-icon.svg),
   logo-github (github-icon.svg), logo-docker (docker-icon.svg), logo-composio
   (composio-icon.svg) and logo-googlecalendar (google-calendar.svg): from SVG Logos by

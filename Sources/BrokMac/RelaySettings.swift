@@ -479,7 +479,7 @@ struct RelayAsksSettings: View {
   }
 }
 
-/// Settings › AI apps, its first card (it was AI apps › Brok thinks with): the app Brok, and every
+/// Settings › Engines & models, its first card (it was AI apps › Brok thinks with): the app Brok, and every
 /// assistant without an AI app of its own, thinks with ("Brok thinks with"), each with its logo.
 struct RelayDefaultAppSettings: View {
   @ObservedObject var relay: RelayOrchestrator
@@ -492,7 +492,7 @@ struct RelayDefaultAppSettings: View {
       info: "Brok uses this AI app's sign-in, like any task. The tasks it starts use it too unless Brok picks another. An assistant with its own AI app keeps it; choose one on its page."
     ) {
       if providers.isEmpty {
-        SettingsEmptyRow(glyph: "terminal", text: "No AI app on this Mac can think for Brok yet. Set one up below.")
+        SettingsEmptyRow(glyph: "terminal", text: "Nothing can think for Brok yet. Connect a provider key or a local model below.")
       }
       ForEach(providers) { provider in providerRow(provider) }
     }

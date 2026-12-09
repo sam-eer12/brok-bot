@@ -2,16 +2,13 @@ import Foundation
 import OSLog
 import BrokKit
 
-/// Every CLI driver. Add one line per driver file in this folder.
+/// Every engine driver. Brok Bot ships Brok Native (in-process BYOK), OpenCode (`opencode acp`)
+/// and Antigravity (`agy acp`) only (docs/PRD.md §4.3).
 enum DriverRegistry {
   static let builtIn: [any Driver] = [
-    ClaudeDriver(),
-    CodexDriver(),
-    PiDriver(cli: .pi), PiDriver(cli: .ohMyPi),
-    CursorDriver(),
-    GrokDriver(),
-    GeminiDriver(),
+    BrokNativeDriver(),
     OpenCodeDriver(),
+    AntigravityDriver(),
   ]
 
   /// The built-ins, with each ACP agent in the data folder's `acp-agents.json` in place of its

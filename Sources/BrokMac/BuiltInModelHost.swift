@@ -58,7 +58,7 @@ import BrokKit
     let arm64 = false
     #endif
     if let refused = model.refusal(arm64: arm64, memory: ProcessInfo.processInfo.physicalMemory) { return refused }
-    if serverExecutable == nil { return "This build of Brok has no built-in model. Connect an AI app in Settings › AI apps." }
+    if serverExecutable == nil { return "This build of Brok has no built-in model. Connect an AI app in Settings › Engines & models." }
     return nil
   }
   /// The built-in models this Mac can run, in the picker's order.

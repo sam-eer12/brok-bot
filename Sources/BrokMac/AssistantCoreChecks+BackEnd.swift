@@ -56,7 +56,7 @@ extension AssistantCoreChecks {
 
   private static func backEndFailures(_ check: Check) throws {
     typealias F = TurnFailure
-    try check(F.plainReason("Brok needs an AI app for this. Connect one in Settings › AI apps.") == "Brok needs an AI app for this.",
+    try check(F.plainReason("Brok needs a model for this. Connect a provider key or a local model in Settings › Engines & models.") == "Brok needs an AI app for this.",
               "A plain reason keeps its first sentence")
     try check(F.plainReason("the model is overloaded right now") == "The model is overloaded right now.",
               "A reason gets a capital and a full stop")

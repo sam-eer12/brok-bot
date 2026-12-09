@@ -157,7 +157,7 @@ extension TeamSheets {
     case .computer: return ("Computer", "Settings › Brok's computer")
     case .mail, .messages, .calendar, .contacts: return ("On this Mac", "Marketplace › On this Mac")
     case .connectedApps: return ("Connected apps", "Marketplace › Your apps")
-    default: return ("Agents", "Settings › AI apps")
+    default: return ("Agents", "Settings › Engines & models")
     }
   }
   /// The same, from a place's label (a proposal's dropped places are labels).

@@ -2,7 +2,7 @@ import AppKit
 import BrokKit
 import SwiftUI
 
-/// Settings › AI apps: one row per AI app (its logo, status and its one action or Use switch;
+/// Settings › Engines & models: one row per AI app (its logo, status and its one action or Use switch;
 /// `HarnessCard`), whose chevron opens that app's own page (`HarnessAppSettings`), so no app is
 /// drawn twice. Status and setup actions stay on the row.
 struct HarnessSettingsSection: View {
@@ -18,7 +18,7 @@ struct HarnessSettingsSection: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       SettingsRowList(
-        "AI apps on this Mac",
+        "Engines",
         info: "Brok uses the AI apps on your Mac and your own accounts. Turn off any app you do not want it to use.",
         note: "Install, Sign in and Update use each app’s own setup. Brok never asks for your account password."
       ) {
@@ -76,7 +76,7 @@ private struct HarnessCard: View {
   var instance: HarnessInstance
   var projects: [Project] = []
   var advanced = false
-  /// The row on Settings › AI apps: its chevron opens the app's own page.
+  /// The row on Settings › Engines & models: its chevron opens the app's own page.
   var open: (() -> Void)?
   @ObservedObject private var registry = HarnessRegistry.shared
   @Environment(\.palette) var p
@@ -157,7 +157,7 @@ private struct HarnessCard: View {
           let said: Bool = statusLine.hasPrefix("Update available")
           let available: String = said ? "" : "Update available\(s.latestVersion.map { " (\($0))" } ?? ""). "
           HStack(spacing: 8) {
-            Text(available + "Brok updates an AI app only when you choose Update.")
+            Text(available + "Brok updates an engine only when you choose Update.")
               .role(.meta)
           }
         }

@@ -19,8 +19,9 @@ extension RelayOrchestrator {
 
   /// Who counts a route's usage: the provider connection its model belongs to, else the engine.
   static func usageProvider(_ engine: Provider, model: String) -> String {
-    guard let driver = engine.driver, driver == .claude || driver == .opencode,
-      let c = ProviderRun.connection(forModel: model, wire: driver == .claude ? .anthropic : .openai, in: ProviderStore.shared.enabled)
+    guard let driver = engine.driver, driver == .brok || driver == .opencode,
+      let c = driver == .brok ? ProviderStore.nativeConnection(forModel: model, in: ProviderStore.shared.enabled)
+        : ProviderRun.connection(forModel: model, wire: .openai, in: ProviderStore.shared.enabled)
     else { return engine.rawValue }
     return c.id
   }

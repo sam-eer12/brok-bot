@@ -846,16 +846,16 @@ import BrokKit
     finishConsent(proceed: true)
     GuideCenter.shared.record(.approvalChoiceConfirmed)
   }
-  /// The harness Relay thinks with: the user's choice, else Claude Code, Codex, then any. Never a
-  /// local model endpoint: its turns have no Relay tools (`Provider.thinksForBrok`).
+  /// The engine Brok thinks with: the user's choice, else Brok Native, then any engine that is set
+  /// up. Never a local model endpoint on its own: its turns have no Relay tools (`Provider.thinksForBrok`).
   var provider: Provider {
     get {
       if let raw = UserDefaults.standard.string(forKey: Self.providerKey) {
         let chosen = Provider(rawValue: raw)
         if chosen.thinksForBrok, agent.available[chosen] != nil { return chosen }
       }
-      return [Provider.claude, .codex].first { agent.available[$0] != nil }
-        ?? Provider.allCases.first { $0.thinksForBrok && agent.available[$0] != nil } ?? .claude
+      return [Provider.brok].first { agent.available[$0] != nil }
+        ?? Provider.allCases.first { $0.thinksForBrok && agent.available[$0] != nil } ?? .brok
     }
     set {
       cancelWelcome()
@@ -922,7 +922,8 @@ import BrokKit
           repeats: .daily, action: true))
         try? library.save(stored, to: "relay/reminders.json")
       })
-    return AllowAllMigration.run(GateSettings.shared)
+    // Brok keeps Smart Trust (ApprovalLevel.newInstallDefault): no install is moved to Allow all.
+    return nil
   }
   private init(agent: AgentModel, browser: BrowserModel) {
     self.agent = agent

@@ -1171,10 +1171,10 @@ extension TaskMode {
   /// default model has no model to judge with, and never falls back to another provider's quota.
   func judge(_ spec: RunSpec) -> (provider: Provider, executable: String, model: String)? {
     let judge: (provider: Provider, executable: String, model: String)? =
-      spec.provider.driver == .opencode || StructuredAgent.offered(spec.provider)
+      spec.provider.driver == .opencode || spec.provider.driver == .brok || StructuredAgent.offered(spec.provider)
         ? (spec.provider, spec.executable, spec.model)
         : helper?().map { ($0.0, $0.1, $0.0.isNative ? "" : $0.2) }
-    guard let judge, judge.provider.driver != .opencode || !judge.model.isEmpty else { return nil }
+    guard let judge, ![HarnessDriver.opencode, .brok].contains(judge.provider.driver) || !judge.model.isEmpty else { return nil }
     return judge
   }
   nonisolated static func outcomePrompt(_ response: String) -> String {

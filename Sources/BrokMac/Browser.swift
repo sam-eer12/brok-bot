@@ -2615,7 +2615,7 @@ struct BrowserTask {
     try SiteRules.check(url.absoluteString)
     if let allows = task.allows, !allows(url) {
       throw BrokError.invalid(
-        "This agent may not open \(url.host ?? "this address"). The user sets its sites in Brok › Settings › AI apps.")
+        "This agent may not open \(url.host ?? "this address"). The user sets its sites in Brok › Settings › Engines & models.")
     }
   }
 }

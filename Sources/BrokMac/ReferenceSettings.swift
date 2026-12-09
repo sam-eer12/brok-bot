@@ -266,7 +266,7 @@ struct ReferenceSettings: View {
   }
   /// Settings › General (GeneralSettings.swift).
   var general: some View { GeneralSettings(browser: browser) }
-  /// Settings › AI apps (AIAppsSettings.swift).
+  /// Settings › Engines & models (AIAppsSettings.swift).
   var agents: some View { AIAppsSettings(browser: browser, agent: agent) }
   var talking: some View { TalkingSettings() }
   /// Settings › Privacy (PrivacySettings.swift).

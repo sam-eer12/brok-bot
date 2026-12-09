@@ -57,7 +57,8 @@ public enum HarnessCommands {
     case .opencode: args = OpenCodeAPI(version: version) == .v2 ? ["auth", "login"] : ["console", "login"]
     case .pi, .ohMyPi: args = []
     case .grok: args = ["login"]
-    case .gemini, .antigravity: args = []
+    // Brok Native signs in with provider keys (Settings › Engines & models); Antigravity in its own app.
+    case .brok, .gemini, .antigravity: args = []
     }
     // The display is exactly what runs, including the no-update switches, so the Terminal
     // fallback behaves the same.
@@ -117,7 +118,7 @@ public enum HarnessCommands {
       args = ["--session", file]
     // Brok lists no Gemini CLI sessions (it does not read its store). Antigravity's chats open
     // in its app (`antigravity://`), not in a terminal.
-    case .gemini, .antigravity: return nil
+    case .brok, .gemini, .antigravity: return nil
     }
     let display = ([d.binaries[0]] + args).map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
     return HarnessCommand(
@@ -177,7 +178,7 @@ public enum HarnessCommands {
     case .cursor:
       guard fork == nil else { return nil }
       return (["--resume", id] + (named.map { ["--model", $0] } ?? []) + ["-p", text], nil)
-    case .claude, .codex, .gemini, .antigravity: return nil
+    case .brok, .claude, .codex, .gemini, .antigravity: return nil
     }
   }
 

@@ -125,7 +125,7 @@ private struct FleetDemo: View {
 private struct StepsDemo: View {
   @State private var done: Set<String> = ["1", "2"]
   @Environment(\.palette) private var p
-  private static let titles = ["Create your account", "Connect an AI app", "Connect your calendar", "Add an assistant", "Send your first message"]
+  private static let titles = ["Create your account", "Connect a model", "Connect your calendar", "Add an assistant", "Send your first message"]
   var body: some View {
     StepTracker(title: "Getting started", steps: Self.titles.enumerated().map { index, title in
       StepTracker.Step(id: "\(index + 1)", title: title, done: done.contains("\(index + 1)"))

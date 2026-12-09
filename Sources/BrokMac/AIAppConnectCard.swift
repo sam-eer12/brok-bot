@@ -68,7 +68,7 @@ struct AIAppConnectCard: View {
   }
 
   private func start() {
-    if let driver = provider.driver { BrokConnect.shared.start(driver) } else { TeamSheets.openSettings(("Agents", "Settings › AI apps")) }
+    if let driver = provider.driver { BrokConnect.shared.start(driver) } else { TeamSheets.openSettings(("Agents", "Settings › Engines & models")) }
   }
 
   // MARK: the app's row: the step, the wait, a failure
@@ -171,7 +171,7 @@ struct AIAppConnectCard: View {
     }
     .buttonStyle(.pressable).fixedSize()
     .padding(.leading, 4)
-    .accessibilityLabel("Use another AI app")
+    .accessibilityLabel("Use another model")
     // Above the link: the card sits on the composer, and a picker opening down runs off the window.
     .popover(isPresented: $picking, arrowEdge: .top) {
       ModelPickerView(agent: agent, chat: nil, assistant: assistant) { picking = false }

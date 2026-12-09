@@ -97,8 +97,8 @@ import SwiftUI
   /// An OpenCode turn on a provider connection at this Mac or the local network needs no internet,
   /// so its sends are never held as offline.
   private var sendsLocally: Bool {
-    guard let agent, agent.provider.driver == .opencode,
-      let c = ProviderRun.connection(forModel: agent.model, wire: .openai, in: ProviderStore.shared.enabled)
+    guard let agent, agent.provider.driver == .opencode || agent.provider.driver == .brok,
+      let c = ProviderStore.nativeConnection(forModel: agent.model, in: ProviderStore.shared.enabled)
     else { return false }
     return ProviderAddress.isHere(c.baseURL)
   }
@@ -923,7 +923,7 @@ struct ThreadActionsBar: View {
   }
 }
 
-/// Settings › AI apps: choose threads to delete.
+/// Settings › Engines & models: choose threads to delete.
 struct ThreadDeletionSettings: View {
   @ObservedObject var agent: AgentModel
   @State private var open = false

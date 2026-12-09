@@ -150,7 +150,7 @@ enum CodexAppServerProbe {
   }
 
   /// Reads the effective config layers once; any override `codex exec --ignore-user-config`
-  /// would have dropped sends Codex to exec, with the reason shown in Settings › AI apps.
+  /// would have dropped sends Codex to exec, with the reason shown in Settings › Engines & models.
   func preflight() async {
     do {
       try await ensureStarted()

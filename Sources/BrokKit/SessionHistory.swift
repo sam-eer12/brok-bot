@@ -267,7 +267,7 @@ public struct SessionHistory: Codable, Equatable, Sendable {
     case .pi, .ohMyPi: return piFormat(source, driver: driver).map { [$0] } ?? []
     case .grok: return grok(source).map { [$0] } ?? []
     // No source: Brok does not read Gemini CLI's store (HarnessDriver.sessionStore).
-    case .gemini: return []
+    case .gemini, .brok: return []
     case .antigravity: return antigravity(source)
     case .cursor:
       return (source.hasSuffix("store.db") ? cursorChat(source, cursor: cursor) : cursorTranscript(source, cursor: cursor))

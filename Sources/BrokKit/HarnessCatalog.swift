@@ -13,7 +13,7 @@ public enum CapabilityScope: String, Codable, Sendable {
 /// What a paired harness has installed: its skills, its slash commands and the MCP servers it is
 /// configured to talk to, for the user's setup and, when asked, one project — including what the
 /// harness's own plugins or packages add. Brok only lists names, short descriptions and whether
-/// each is on, so Relay (and Settings › AI apps) can answer "what can Claude Code do here?"; it
+/// each is on, so Relay (and Settings › Engines & models) can answer "what can Claude Code do here?"; it
 /// never reads a server's command, arguments, URL, headers or environment, and never runs
 /// anything. Everything parsed is untrusted text: names and details are length-capped and counts
 /// are bounded.

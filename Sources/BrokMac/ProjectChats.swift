@@ -182,7 +182,7 @@ struct ProjectChatIndex {
       return
     }
     guard HarnessRegistry.shared.executable(Provider(driver)) != nil else {
-      agent.error = "\(driver.displayName) is not installed or is turned off in Settings › AI apps."
+      agent.error = "\(driver.displayName) is not installed or is turned off in Settings › Engines & models."
       return
     }
     HarnessActions.shared.run(command, driver: driver)

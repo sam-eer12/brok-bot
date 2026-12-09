@@ -1,15 +1,20 @@
 import Foundation
 import BrokKit
 
-/// A single selected, OpenAI-compatible endpoint. Credentials never enter the CLI environment.
+/// A single selected provider endpoint for a Brok Native turn: OpenAI-compatible
+/// (`DirectHTTPSession`) or Anthropic Messages (`AnthropicDirectSession`), by the connection's
+/// wire. Credentials never enter a CLI environment.
 public struct DirectHTTPRoute: Sendable {
   public let connection: ProviderConnection
   let key: String
   let isCurrent: @Sendable () async -> Bool
-  public init(connection: ProviderConnection, key: String, isCurrent: @escaping @Sendable () async -> Bool) {
+  /// The catalog says the turn's model reasons: an Anthropic turn may ask for extended thinking.
+  public var reasoning: Bool
+  public init(connection: ProviderConnection, key: String, reasoning: Bool = false, isCurrent: @escaping @Sendable () async -> Bool) {
     self.isCurrent = isCurrent
     self.connection = connection
     self.key = key
+    self.reasoning = reasoning
   }
 }
 

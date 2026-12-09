@@ -12,10 +12,10 @@ public enum ApprovalLevel: String, CaseIterable, Sendable {
   case proactive
   /// The levels the person can choose for Brok's own chat.
   public static let chatChoices: [ApprovalLevel] = [.everyStep, .riskyOnly, .proactive]
-  /// Allow all (owner 2026-11-25): Brok and its teams go ahead without asking; paying and
-  /// passwords still go to the secure card (`ApprovalDoor.answer`). Existing installs move to
-  /// it once (`AllowAllMigration`), and the person changes it by saying so.
-  public static let newInstallDefault: ApprovalLevel = .proactive
+  /// Smart Trust (docs/PRD.md §4.8): safe reads, research and sandboxed steps go ahead; anything
+  /// that commits outside the Mac or touches sensitive state asks first. Brok does not run the
+  /// one-time move to Allow all (`AllowAllMigration`); the person raises the level by choice.
+  public static let newInstallDefault: ApprovalLevel = .riskyOnly
   /// Set on every change the user makes, so a later default never overrides their choice.
   public static let userSetKey = "brok.approvals.userSet"
   /// Set once after the one-time Allow all upgrade runs, with an Undo receipt back to the prior level.
@@ -38,16 +38,16 @@ public enum ApprovalLevel: String, CaseIterable, Sendable {
   /// Sentence case, for Settings and the popover.
   public var title: String {
     switch self {
-    case .everyStep: return "Every step"
-    case .riskyOnly: return "Only risky steps"
+    case .everyStep: return "Ask every step"
+    case .riskyOnly: return "Smart Trust"
     case .proactive: return "Allow all"
     }
   }
   /// Title case, for menus.
   public var menuTitle: String {
     switch self {
-    case .everyStep: return "Every Step"
-    case .riskyOnly: return "Only Risky Steps"
+    case .everyStep: return "Ask Every Step"
+    case .riskyOnly: return "Smart Trust"
     case .proactive: return "Allow All"
     }
   }
@@ -55,7 +55,7 @@ public enum ApprovalLevel: String, CaseIterable, Sendable {
     switch self {
     case .everyStep: return "Brok asks before each action on your Mac and before starting a task."
     case .riskyOnly:
-      return "Brok asks before it sends, posts, buys, deletes, signs out, or uses Terminal or System Settings. Routine steps go ahead."
+      return "Recommended. Brok asks before it sends, posts, buys, deletes, signs out, or uses Terminal or System Settings. Reads, research and routine steps go ahead."
     case .proactive:
       return "Brok and its tasks go ahead without asking. It fills what you saved on its own site and pays sites you named."
     }

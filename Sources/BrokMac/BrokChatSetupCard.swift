@@ -97,7 +97,7 @@ struct BrokChatSetupCard: View {
 
   @ViewBuilder private var harnessListButton: some View {
     if setup.harnesses.count > BrokChatSetup.accounts.count {
-      Button(allHarnesses ? "Fewer AI apps" : "Other AI apps") { allHarnesses.toggle() }
+      Button(allHarnesses ? "Fewer AI apps" : "Other engines") { allHarnesses.toggle() }
         .buttonStyle(QuietButton())
     }
   }

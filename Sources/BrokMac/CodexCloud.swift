@@ -44,7 +44,7 @@ import SwiftUI
 
   func load() async {
     guard let codex = HarnessRegistry.shared.executable(.codex) else {
-      problem = "Set up Codex in Settings › AI apps to see this task's changes."
+      problem = "Set up Codex in Settings › Engines & models to see this task's changes."
       return
     }
     let env = HarnessRegistry.shared.environment(.codex, executable: codex)

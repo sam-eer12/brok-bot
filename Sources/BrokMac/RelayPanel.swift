@@ -2501,7 +2501,7 @@ struct RelayPanelView: View {
   private var placeholder: String {
     // The first question comes before any AI app, and what is typed here answers it.
     if chatSetup.isActive(in: relay), chatSetup.state.phase == .name { return "Your name" }
-    if needsAgent { return "Set up an AI app to start" }
+    if needsAgent { return "Connect a model to start" }
     let does = TurnActivity.returnDoes(
       question: relay.composerQuestion != nil, working: relay.working, cardWaits: relay.waitsOnPerson(in: relay.threadID),
       replyingHere: relay.replyingHere, attached: !surface.attachments.isEmpty)

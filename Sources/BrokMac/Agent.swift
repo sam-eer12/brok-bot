@@ -170,6 +170,8 @@ struct Provider: RawRepresentable, Codable, Hashable, Identifiable {
   static let codex = Provider(.codex)
   static let claude = Provider(.claude)
   static let opencode = Provider(.opencode)
+  /// Brok Native, the in-process BYOK engine: the default for new chats and assistants.
+  static let brok = Provider(.brok)
   /// Every harness Brok knows, in driver order.
   static var allCases: [Provider] { HarnessDriver.allCases.map(Provider.init) }
   /// Every app whose chats the Agents and Projects lists show: also Antigravity, which Brok reads
@@ -202,7 +204,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
   /// Why a dispatch cannot go yet: Brok is still choosing where the last message goes. The
   /// task view shows it (and `--ui-task-held --ui-task-idle` draws it).
   static let choosingWords = "Brok is choosing where to send this. Try again in a moment."
-  @Published var provider: Provider = .codex
+  @Published var provider: Provider = .brok
   @Published var mode: TaskMode = .auto {
     didSet {
       // An approval for the user's sign-ins covers a research task in this thread only.
@@ -214,7 +216,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
   @Published var model = ""
   @Published var effort = "medium"
   static let taskDefaultKey = "brok.taskDefault"
-  /// The engine a new chat starts on (Settings › AI apps › New chats start with); a chat's own pick never
+  /// The engine a new chat starts on (Settings › Engines & models › New chats start with); a chat's own pick never
   /// changes it.
   @Published var taskDefault = RoutedChoice(provider: .codex, model: "", effort: "medium") {
     didSet { Self.saveTaskDefault(taskDefault) }
@@ -501,7 +503,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
   func canThink(_ p: Provider) -> Bool {
     if p == provider, ProviderStore.shared.directConnection(p.driver, model: model) != nil { return true }
     // The built-in model can always answer here; its first turn downloads and starts it.
-    if p == .opencode, Self.builtInUsable { return true }
+    if p == .brok, Self.builtInUsable { return true }
     guard available[p] != nil else { return false }
     if pinned.contains(p) { return true }
     // Signed out, by its last check or its own answer (HarnessRegistry.markSignedOut), in every
@@ -531,7 +533,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
       } else if s.signedIn == true {
         auth[p] = "Signed in"
       } else if s.signedIn == false {
-        auth[p] = "Not signed in. Sign in from Settings › AI apps."
+        auth[p] = "Not signed in. Sign in from Settings › Engines & models."
       } else {
         auth[p] = s.checkedAt == nil ? "Checking sign-in…" : "Installed"
       }
@@ -559,15 +561,15 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
     guard let levels = chosen.option("effort")?.choices.map(\.id), !levels.isEmpty, !levels.contains(effort) else { return effort }
     return chosen.option("effort")?.defaultValue ?? levels[0]
   }
-  /// The harness for helper requests: the selected one when it can answer them, then Claude
-  /// Code, Codex, then any other that can. OpenCode helpers keep the selected model and never
-  /// fall back to another provider's quota (nor stand in without a model).
+  /// The harness for helper requests: the selected one when it can answer them, then Brok
+  /// Native, then any other that can. Brok Native and OpenCode helpers keep the selected model
+  /// and never fall back to another provider's quota (nor stand in without a model).
   var helperProvider: Provider {
-    if provider.driver == .opencode { return provider }
+    if provider.driver == .brok || provider.driver == .opencode { return provider }
     if available[provider] != nil, StructuredAgent.offered(provider) { return provider }
-    return [Provider.claude, .codex].first(where: helperReady)
+    return [Provider.brok].first(where: helperReady)
       ?? Provider.allCases.first { $0.driver != .opencode && helperReady($0) && StructuredAgent.offered($0) }
-      ?? (provider.isNative ? provider : .claude)
+      ?? .brok
   }
   /// Installed and not known to be signed out: a fallback helper never starts a CLI that cannot answer.
   private func helperReady(_ provider: Provider) -> Bool {
@@ -732,7 +734,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
     // A session command belongs to its own app; any other task the app cannot run moves.
     let direct = ProviderStore.shared.directConnection(provider.driver, model: model)
     // The built-in model, picked or fallen back to, gets ready (download, server) first.
-    if provider == .opencode, let builtIn = BuiltInModel.model(model), Self.builtInUsable(builtIn),
+    if provider == .brok, let builtIn = BuiltInModel.model(model), Self.builtInUsable(builtIn),
       !BuiltInModelHost.shared.serving(builtIn) {
       waitForBuiltIn(builtIn) {
         self.send(
@@ -787,7 +789,7 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
       }
       error =
         snapshot?.installed == true && snapshot?.enabled == false
-        ? "\(provider.name) is off. Turn it on in Settings › AI apps."
+        ? "\(provider.name) is off. Turn it on in Settings › Engines & models."
         : ConnectNeed.noAIApp
       return
     }
@@ -1844,10 +1846,10 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
     return BuiltInModelHost.refusal == nil && store.connection(BuiltInModel.connectionID)?.enabled != false
       && store.connections.removed?.contains(BuiltInModel.connectionID) != true
   }
-  /// A turn on the built-in model stays on it while it can run here (`dispatch`): no set-up AI
-  /// app stands in for it, though OpenCode, whose route it borrows, is not set up.
+  /// A turn on the built-in model stays on it while it can run here (`dispatch`): no other engine
+  /// stands in for it. It runs on Brok Native's in-process route.
   nonisolated static func keepsBuiltIn(_ provider: Provider, _ model: String, usable: Bool) -> Bool {
-    usable && provider == .opencode && BuiltInModel.model(model) != nil
+    usable && provider == .brok && BuiltInModel.model(model) != nil
   }
   /// This built-in model may run here: this Mac has the memory for it and the person has not
   /// turned the built-in connection off or removed it.
@@ -1855,12 +1857,12 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
     builtInUsable && BuiltInModelHost.refusal(model) == nil
   }
   static var builtInFailure: String {
-    if case .failed(let why) = BuiltInModelHost.shared.state { return why + " Or connect an AI app in Settings › AI apps." }
+    if case .failed(let why) = BuiltInModelHost.shared.state { return why + " Or connect a model provider in Settings › Engines & models." }
     return ConnectNeed.noAIApp
   }
   /// This thread runs on the built-in model (its download and server start when the turn goes).
   private func useBuiltIn() {
-    provider = .opencode
+    provider = .brok
     model = BuiltInModel.modelID
   }
   /// Gets the built-in model ready, showing its progress as the status, then runs `then`.
@@ -2264,10 +2266,10 @@ extension AgentModel {
     if directTarget == nil, HarnessRegistry.shared.executable(target.provider) == nil, available[target.provider] == nil,
       Self.builtInUsable
     {
-      target.provider = .opencode
+      target.provider = .brok
       target.model = BuiltInModel.modelID
     }
-    if target.provider == .opencode, let builtIn = BuiltInModel.model(target.model) {
+    if target.provider == .brok, let builtIn = BuiltInModel.model(target.model) {
       guard await BuiltInModelHost.shared.ensure(builtIn) else {
         throw BrokError.invalid(Self.builtInFailure)
       }

@@ -4,7 +4,7 @@ import Foundation
 /// Outside agents (Grok Bot, Claude Code, Codex and others) drive Brok through the
 /// `brok-agent` command. The socket, the pairings and the audit log live in the library's
 /// agents folder (0700). A pairing exists only after the user made a code in
-/// Settings › AI apps and the agent sent that code back.
+/// Settings › Engines & models and the agent sent that code back.
 public enum AgentAccess {
   public static func directory(root: URL) -> URL {
     root.appendingPathComponent("agents", isDirectory: true)

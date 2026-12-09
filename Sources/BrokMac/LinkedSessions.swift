@@ -622,7 +622,7 @@ extension AgentModel {
     let codex = available[.codex] ?? HarnessRegistry.shared.executable(.codex)
     // A Codex chat with its session file opens without Codex; replying still needs it.
     guard let browser, driver != .codex || codex != nil || LinkedSessionMonitor.codexRollout(id) != nil else {
-      ToastCenter.shared.show("Connect \(link.name) in Settings › AI apps to open this chat.")
+      ToastCenter.shared.show("Connect \(link.name) in Settings › Engines & models to open this chat.")
       return
     }
     // Failures here go to a toast only: the open thread is not the chat being opened.
@@ -728,7 +728,7 @@ extension AgentModel {
     // Brok does not read Gemini CLI's store, so it lists none of its chats. Antigravity's chats
     // are listed but open in Antigravity (`ExternalApps.openAntigravity`): Brok follows none of
     // them; it reads a finished chat's last turn only for its finish report (SessionStatusTexts).
-    case .gemini, .antigravity:
+    case .gemini, .antigravity, .brok:
       return nil
     }
   }

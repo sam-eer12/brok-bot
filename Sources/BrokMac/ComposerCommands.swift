@@ -187,7 +187,7 @@ import SwiftUI
     guard choice != .alertSecondButtonReturn else { return }
     if choice == .alertFirstButtonReturn {
       guard HarnessRegistry.shared.executable(agent.provider) != nil else {
-        agent.error = "Set up \(driver.displayName) in Settings › AI apps first."; return
+        agent.error = "Set up \(driver.displayName) in Settings › Engines & models first."; return
       }
       if HarnessActions.shared.job?.session.running == true {
         agent.error = "A harness terminal is already running. Close it before opening another."; return

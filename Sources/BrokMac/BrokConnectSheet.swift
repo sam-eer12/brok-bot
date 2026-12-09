@@ -56,10 +56,19 @@ import SwiftUI
     return flow.phase == .connected || flow.phase.failed
   }
 
-  /// Connect Claude Code, Connect Codex, and the header's connect pill.
+  /// Connect a model provider (Brok Native), an engine, and the header's connect pill.
   func start(_ driver: HarnessDriver, inline: Bool = false) {
     // A preview never installs, signs in or updates an AI app: its flows come from `previewInline`.
     guard !RunMode.previewing else { return }
+    if driver.inProcess {
+      // Brok Native has nothing to install or sign in to: the sheet asks for a provider key.
+      requestID = nil
+      jobWatch = nil
+      self.inline = inline
+      showOthers = false
+      flow = Flow(driver: driver, phase: ProviderStore.shared.enabled.isEmpty ? .signingIn : .connected)
+      return
+    }
     let request = UUID()
     requestID = request
     jobWatch = nil
@@ -157,9 +166,17 @@ import SwiftUI
     showOthers = false
     inline = false
     release()
-    // Connected another way while the sheet was up (Settings › AI apps, a terminal): what was
+    // Connected another way while the sheet was up (Settings › Engines & models, a terminal): what was
     // held goes now.
     DispatchQueue.main.async { RelayOrchestrator.shared?.releaseHeld() }
+  }
+  /// A provider was connected or removed: a Brok Native flow is connected once one is there, and
+  /// what was held goes.
+  func providersChanged() {
+    guard let current = flow, current.driver.inProcess else { return }
+    let ready = !ProviderStore.shared.enabled.isEmpty
+    flow?.phase = ready ? .connected : .signingIn
+    if ready { DispatchQueue.main.async { RelayOrchestrator.shared?.releaseHeld() } }
   }
   func showOtherApps() {
     requestID = nil
@@ -322,7 +339,40 @@ struct BrokConnectSheet: View {
     }.environment(\.palette, p)
   }
 
-  private func connecting(_ flow: BrokConnect.Flow) -> some View {
+  @ViewBuilder private func connecting(_ flow: BrokConnect.Flow) -> some View {
+    if flow.driver.inProcess {
+      brokNative(flow)
+    } else {
+      connectingEngine(flow)
+    }
+  }
+
+  /// Brok Native: connect a provider key or a local model in place.
+  private func brokNative(_ flow: BrokConnect.Flow) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 10) {
+        BrokMark(size: 18).frame(width: 22, height: 22)
+        Text(flow.phase == .connected ? "Brok Native" : "Connect a model provider").role(.section)
+          .accessibilityAddTraits(.isHeader)
+      }
+      Text("Brok Native runs in Brok itself on your own provider key or a local model. Nothing else to install.")
+        .font(UIStyle.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
+      BrokNativeConnect()
+      if !inline {
+        HStack {
+          Spacer()
+          if flow.phase == .connected {
+            Button("Done") { connect.dismiss() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+          } else {
+            Button("Not now") { connect.dismiss() }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
+          }
+        }
+      }
+    }
+    .padding(inline ? 0 : 24).frame(width: inline ? nil : 460, alignment: .leading)
+  }
+
+  private func connectingEngine(_ flow: BrokConnect.Flow) -> some View {
     let name = flow.driver.displayName
     return VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 10) {
@@ -354,14 +404,9 @@ struct BrokConnectSheet: View {
           if flow.installs && step != .install { line(BrokConnect.installed(name), state: .done) }
           if flow.updates && step != .update { line(BrokConnect.updated(name), state: .done) }
           line(BrokConnect.failure(name, step: step, missing: missing, reason: flow.reason), state: .failed)
-          // The ways forward: Codex also comes with the ChatGPT app (found by itself once it is
-          // installed), and Claude Code installs with curl, which every Mac has.
-          if !missing.isEmpty && flow.driver == .codex {
-            Text("The latest ChatGPT app for Mac includes Codex. Install it, then choose Connect Codex again.")
-              .role(.meta).fixedSize(horizontal: false, vertical: true).padding(.leading, 24)
-          }
-          if !missing.isEmpty && flow.driver != .claude {
-            Text("Claude Code needs nothing extra. Connect it instead, with your Claude account.")
+          // The way forward: Brok Native installs nothing.
+          if !missing.isEmpty {
+            Text("Brok Native needs nothing extra. Use it instead with a provider key or a local model.")
               .role(.meta).fixedSize(horizontal: false, vertical: true).padding(.leading, 24)
           }
         }
@@ -385,12 +430,13 @@ struct BrokConnectSheet: View {
         switch flow.phase {
         case .connected:
           Button("Done") { connect.dismiss() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
-        case .failed where !inline && Self.missing(flow.phase) && flow.driver != .claude:
-          // Try again would fail the same way until npm or Homebrew is installed.
+        case .failed where !inline && Self.missing(flow.phase) && flow.driver != .brok:
+          // Try again would fail the same way until npm or Homebrew is installed. Brok Native
+          // needs neither.
           Button("Close") { connect.dismiss() }.buttonStyle(QuietButton())
-          Button("Connect Claude Code") { connect.start(.claude) }.buttonStyle(PrimaryButton())
+          Button("Use Brok Native") { connect.start(.brok) }.buttonStyle(PrimaryButton())
             .keyboardShortcut(.defaultAction)
-            .help("Install Claude Code if it is missing, then sign in with your Claude account")
+            .help("Paste a provider key or use a local model, with nothing to install")
         case .failed:
           Button("Close") { connect.dismiss() }.buttonStyle(QuietButton())
           Button("Try again") { connect.start(flow.driver, inline: inline) }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
@@ -444,7 +490,7 @@ struct BrokConnectSheet: View {
   /// reads Cancel; Done once nothing runs.
   private var others: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Other AI apps").role(.title).accessibilityAddTraits(.isHeader)
+      Text("Other engines").role(.title).accessibilityAddTraits(.isHeader)
         .padding(.horizontal, 24).padding(.top, 22)
       AgentSetupStep(agent: agent, fromBrok: true, listCap: details && actions.job != nil ? 240 : 560)
       // An app that signs in inside its own terminal shows it while that runs: nothing opens
@@ -533,6 +579,6 @@ extension BrokConnect {
     items += menu.here.map { choice in .app(choice, detail: nextStep(choice)) { shared.start(choice.driver) } }
     if menu.probed, !menu.other.isEmpty { items.append(.header("Not on this Mac")) }
     items += menu.other.map { choice in .app(choice, detail: nextStep(choice)) { shared.start(choice.driver) } }
-    return items + [.divider, .action("Other AI Apps…") { shared.showOtherApps() }]
+    return items + [.divider, .action("Other Engines…") { shared.showOtherApps() }]
   }
 }

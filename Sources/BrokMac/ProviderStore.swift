@@ -115,7 +115,7 @@ import BrokHarness
   func connect(_ entry: ProviderEntry, fields: [ProviderField: String] = [:], key: String, directHTTP: Bool? = nil, modelID: String? = nil) async throws -> ProviderConnection {
     guard let library else { throw BrokError.invalid("Brok's library is unavailable.") }
     guard var address = entry.address(fields) else { throw BrokError.invalid("Fill in every field with letters, digits, dots or dashes.") }
-    // Claude Code adds /v1 itself.
+    // The Anthropic wire adds /v1/messages itself (AnthropicWire).
     if entry.wire == .anthropic, address.hasSuffix("/v1") { address.removeLast(3) }
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
     guard entry.keyless || !key.isEmpty else { throw BrokError.invalid("Enter the key.") }
@@ -144,8 +144,10 @@ import BrokHarness
       connection.directHTTP = before.directHTTP
       (connection.tools, connection.images, connection.localModel) = (before.tools, before.images, before.localModel)
     }
-    if let directHTTP { connection.directHTTP = entry.wire == .openai && directHTTP }
-    else if self.connection(entry.id) == nil { connection.directHTTP = entry.wire == .openai }
+    // Brok Native runs every connection in-process, on either wire (AnthropicDirectSession for
+    // Anthropic). OpenCode reads the same connections from its own config.
+    if let directHTTP { connection.directHTTP = directHTTP }
+    else if self.connection(entry.id) == nil { connection.directHTTP = true }
     let previous = connections
     let oldKey = entry.keyless ? nil : keyItem(entry.id).read()
     if !entry.keyless {
@@ -222,8 +224,13 @@ import BrokHarness
                                             attributes: [.posixPermissions: 0o700])
     try library.save(connections, to: ProviderConnections.path)
     let registry = HarnessRegistry.shared
-    Task { await registry.refresh(.opencode, force: true) }
+    // Brok Native is ready once a provider is connected; OpenCode reads the same table.
+    Task {
+      await registry.refresh(.brok, force: true)
+      await registry.refresh(.opencode, force: true)
+    }
     registry.objectWillChange.send()
+    BrokConnect.shared.providersChanged()
   }
 
   /// Probes every local row's fixed port; with `connect`, a keyless server found running and not
@@ -251,24 +258,29 @@ import BrokHarness
   /// that model's connection alone, its key only. Nil when the model is no connection's (the
   /// harness's own sign-in and variables). Throws while the address has no fresh full check.
   func directConnection(_ driver: HarnessDriver?, model: String?) -> ProviderConnection? {
-    guard driver == .opencode, let model,
-      let c = ProviderRun.connection(forModel: model, wire: .openai, in: enabled),
-      c.directHTTP == true else { return nil }
-    return c
+    guard driver == .brok, let model else { return nil }
+    return Self.nativeConnection(forModel: model, in: enabled)
   }
 
-  private func directRoute(_ c: ProviderConnection, key: String) -> DirectHTTPRoute {
-    DirectHTTPRoute(connection: c, key: key) { @MainActor [weak self] in self?.connection(c.id) == c }
+  /// The connection a Brok Native model id belongs to, on either wire.
+  static func nativeConnection(forModel model: String, in connections: [ProviderConnection]) -> ProviderConnection? {
+    ProviderRun.connection(forModel: model, wire: .openai, in: connections)
+      ?? ProviderRun.connection(forModel: model, wire: .anthropic, in: connections)
+  }
+
+  private func directRoute(_ c: ProviderConnection, key: String, model: String? = nil) -> DirectHTTPRoute {
+    let reasoning = model.flatMap { catalog.facts(provider: c.catalogID, model: $0)?.reasoning } ?? false
+    return DirectHTTPRoute(connection: c, key: key, reasoning: reasoning) { @MainActor [weak self] in self?.connection(c.id) == c }
   }
 
   func testDirectHTTP(_ c: ProviderConnection, model: String) async throws {
-    guard c.enabled, c.directHTTP == true, connection(c.id) == c, c.models.contains(model),
+    guard c.enabled, connection(c.id) == c, c.models.contains(model),
       let key = key(c) else { throw BrokError.invalid("Select a connected model first.") }
-    var request = TurnRequest(thread: ThreadKey("provider-check:" + UUID().uuidString), cli: .opencode,
+    var request = TurnRequest(thread: ThreadKey("provider-check:" + UUID().uuidString), cli: .brok,
       executable: Bundle.main.executableURL!, access: .answer,
       prompt: TurnPrompt(stable: "", volatile: "", message: "Reply with OK.", recovery: nil),
       model: model, effort: nil, resume: nil, browser: nil, taskID: "")
-    request.directHTTP = directRoute(c, key: key)
+    request.directHTTP = directRoute(c, key: key, model: model)
     do { _ = try await Engines.shared.ask(request) }
     catch StopReason.failed(let message) { throw BrokError.invalid(message) }
   }
@@ -293,13 +305,17 @@ import BrokHarness
   }
 
   func run(_ driver: HarnessDriver, model: String?) throws -> (model: String, environment: [String: String], direct: DirectHTTPRoute?)? {
-    let wire: ProviderWire
+    let c: ProviderConnection
     switch driver {
-    case .opencode: wire = .openai
-    case .claude: wire = .anthropic
+    case .brok:
+      guard let model, let found = Self.nativeConnection(forModel: model, in: enabled) else { return nil }
+      c = found
+    case .opencode:
+      guard let model, let found = ProviderRun.connection(forModel: model, wire: .openai, in: enabled) else { return nil }
+      c = found
     default: return nil
     }
-    guard let model, let c = ProviderRun.connection(forModel: model, wire: wire, in: enabled) else { return nil }
+    let wire = c.wire
     guard let verdict = verdicts[c.id] else {
       Task { await recheck() }
       throw BrokError.invalid("Brok is checking \(c.name)'s address. Send again in a moment.")
@@ -313,12 +329,14 @@ import BrokHarness
     }
     if let refused = verdict.refused { throw BrokError.invalid("\(c.name): \(refused)") }
     guard let key = key(c) else { throw BrokError.invalid("\(c.name)'s key is not in Keychain. Connect it again.") }
-    if c.directHTTP == true, wire == .openai {
+    let model = model ?? ""
+    if driver == .brok {
+      // Brok Native: the provider's own model id, in-process on the connection's wire.
       let prefix = c.openCodeID + "/"
       let nativeID = model.hasPrefix(prefix) ? String(model.dropFirst(prefix.count)) : model
-      return (nativeID, [:], directRoute(c, key: key))
+      return (nativeID, [:], directRoute(c, key: key, model: nativeID))
     }
-    if wire == .anthropic { return (ProviderRun.cliModel(model, of: c), ProviderRun.claudeEnvironment(c, key: key), nil) }
+    guard wire == .openai else { return nil }
     guard let config = ProviderRun.openCodeConfig([c]) else { return nil }
     return (ProviderRun.cliModel(model, of: c), ["OPENCODE_CONFIG_CONTENT": config, c.keyVariable: key], nil)
   }
@@ -339,8 +357,9 @@ import BrokHarness
   func decorate(_ models: [HarnessModel], driver: HarnessDriver) -> [HarnessModel] {
     models.map { model in
       var model = model
-      guard driver == .claude || driver == .opencode,
-        let c = ProviderRun.connection(forModel: model.id, wire: driver == .claude ? .anthropic : .openai, in: enabled)
+      guard driver == .brok || driver == .opencode,
+        let c = driver == .brok ? Self.nativeConnection(forModel: model.id, in: enabled)
+          : ProviderRun.connection(forModel: model.id, wire: .openai, in: enabled)
       else { return model }
       let id = String(model.id.drop { $0 != "/" }.dropFirst())
       model.subProvider = c.name

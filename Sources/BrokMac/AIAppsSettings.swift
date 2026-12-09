@@ -1,8 +1,8 @@
 import BrokKit
 import SwiftUI
 
-/// Settings › AI apps (id "Agents"; docs/demos/simple-settings.decision.md): the app Brok thinks
-/// with, then one row per AI app (`HarnessSettingsSection`), each opening its own page
+/// Settings › Engines & models (id "Agents"): the engine Brok thinks with, Brok Native's model
+/// providers, then one row per engine (`HarnessSettingsSection`), each opening its own page
 /// (`HarnessAppSettings`). Everything else folds under Advanced: New chats (what new chats start
 /// with, the effort, Asks before, all three also in the message box), Model providers, Background
 /// helpers, Other agents that use Brok, Delete threads, Fast steps · Beta, the projects always
@@ -47,11 +47,12 @@ enum AIAppsKey {
   static let newChats = "new-chats"
   static let helpers = "helpers"
   static let outside = "outside"
+  static let providers = "providers"
   /// The headed sections inside Advanced, in page order.
   static let order = [helpers, outside]
   /// Every part a request scrolls to, by key.
   static let titles: [String: String] = [
-    defaultApp: "Brok thinks with", newChats: "New chats", helpers: "Background helpers",
+    defaultApp: "Brok thinks with", newChats: "New chats", helpers: "Background helpers", providers: "Model providers",
     outside: "Other agents that use Brok",
   ]
 }
@@ -68,14 +69,15 @@ private struct AIAppsPage: View {
       if let controller = RelayController.shared {
         RelayDefaultAppSettings(relay: controller.relay, agent: agent).id(AIAppsKey.defaultApp)
       }
+      // Brok Native's providers first: they are what most people connect (docs/PRD.md §7.2).
+      DirectProviderSettings().id(AIAppsKey.providers)
       HarnessSettingsSection(agent: agent)
-      SettingsAdvanced(page: "Agents", count: 9) {
+      SettingsAdvanced(page: "Agents", count: 8) {
         SettingsRowList("New chats") {
           startsWith
           if !effortLevels.isEmpty { effortRow }
           permissionsRow
         }.id(AIAppsKey.newChats)
-        DirectProviderSettings()
         ForEach(AIAppsKey.order, id: \.self) { key in section(key) }
         ThreadDeletionSettings(agent: agent)
         FastStepsSettings()

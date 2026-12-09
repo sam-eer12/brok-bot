@@ -154,7 +154,7 @@ import BrokKit
     // “Hi Ziwen, I’m Brok.” once the person's name is known; “Hi, I’m Brok.” before.
     let hi = person.map { "Hi \($0), I’m \(name)." } ?? "Hi, I’m \(name)."
     if !connected {
-      return "\(hi) What would you like help with? Connect an AI app below, and we can start here."
+      return "\(hi) What would you like help with? Connect a model below, and we can start here."
     }
     if !online {
       return "\(hi) What would you like to work on? Leave me a message here, and I’ll pick it up when you’re back online."

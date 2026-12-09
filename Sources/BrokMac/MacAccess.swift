@@ -10,7 +10,7 @@ import SwiftUI
   enum Grant: String, CaseIterable, Identifiable {
     case accessibility, screen, automation, fullDisk
     var id: String { rawValue }
-    /// The three behind Mac actions: the setup step and Settings › AI apps list these.
+    /// The three behind Mac actions: the setup step and Settings › Engines & models list these.
     static let macActions: [Grant] = [.accessibility, .screen, .automation]
     /// Panes whose list takes Brok's icon by drag; Automation has no list to drop into.
     var drags: Bool { self != .automation }
@@ -370,7 +370,7 @@ struct BrokDragArea: NSViewRepresentable {
 }
 
 /// The grants' rows with live state (the three behind Mac actions unless told); used by the first run and
-/// Settings › AI apps.
+/// Settings › Engines & models.
 struct MacAccessRows: View {
   var grants: [MacAccess.Grant] = MacAccess.Grant.macActions
   @State private var states: [MacAccess.Grant: MacAccess.State] = [:]
@@ -460,7 +460,7 @@ struct MacAccessStep: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text("Optional. Lets Brok and its tasks see and use your Mac apps, such as Calendar or Notes. They ask you first unless you chose Only risky steps in Settings › Assistants › Asks first. macOS needs three permissions; this walks you through each one.")
+      Text("Optional. Lets Brok and its tasks see and use your Mac apps, such as Calendar or Notes. They ask you first unless you chose Smart Trust or Allow all in Settings › Assistants › Asks first. macOS needs three permissions; this walks you through each one.")
         .role(.reading).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         ForEach(Array(grants.enumerated()), id: \.element) { index, grant in stepRow(index, grant) }

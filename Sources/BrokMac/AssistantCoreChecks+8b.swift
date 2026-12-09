@@ -295,7 +295,7 @@ extension AssistantCoreChecks {
   // MARK: welcome
 
   static func welcome(_ check: Check) throws {
-    try check(Welcome.firstMessage == "Hey, welcome to Brok. Which AI app should I use?", "Brok's first message is exact")
+    try check(Welcome.firstMessage == "Hey, welcome to Brok. Which model should I think with?", "Brok's first message is exact")
     let none = Welcome.choices(snapshots: [:])
     try check(none.map(\.driver) == HarnessDriver.allCases, "There is one choice per AI app Brok supports, in Brok's order")
     try check(none.allSatisfy { $0.next == .install && !$0.installed && !$0.signedIn }, "Before any probe, every choice says install")

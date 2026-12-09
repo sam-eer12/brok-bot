@@ -89,8 +89,8 @@ import BrokKit
     _ = relay.recordSetupQuestion(question)
   }
 
-  /// The two accounts most people already have, offered first; the rest stay one click away.
-  static let accounts: [HarnessDriver] = [.claude, .codex]
+  /// Offered first: Brok Native (a provider key or a local model); the engines stay one click away.
+  static let accounts: [HarnessDriver] = [.brok]
   /// An account's button: the plan people know (“Continue with ChatGPT”), not the app's name.
   func accountTitle(_ driver: HarnessDriver) -> String {
     Self.accounts.contains(driver) ? "Continue with \(BrokConnect.account(driver) ?? driver.displayName)"
@@ -199,7 +199,7 @@ import BrokKit
     if awaitsProbe(relay) { return }
     if quickStart(relay) { return }
     if Self.preview, state.phase == .connecting, BrokConnect.shared.flow == nil {
-      BrokConnect.shared.previewInline(state.selectedHarness ?? .claude)
+      BrokConnect.shared.previewInline(state.selectedHarness ?? .brok)
     }
     // Sign-in can finish while its browser window or another tab hides this chat. Reconcile
     // the current job on return, even when this view missed the connection's change event.
@@ -532,7 +532,7 @@ import BrokKit
     load(relay)
     let answer = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     // Only while setup is unfinished: once it's done these are ordinary words to the AI app, and
-    // restarting would erase the choices already made. Settings › AI apps changes them.
+    // restarting would erase the choices already made. Settings › Engines & models changes them.
     if state.phase != .complete,
       ["set up brok", "help me set up brok", "choose an ai app", "change ai app", "change harness", "choose a model", "change model"].contains(answer) {
       restart(relay)

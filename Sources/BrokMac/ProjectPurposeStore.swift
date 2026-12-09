@@ -55,11 +55,11 @@ import SwiftUI
   }
   private func ready(_ browser: BrowserModel, agent: AgentModel) -> Bool {
     guard FeaturePolicy.isEnabled(.projectGrouping) else {
-      status = "Sorting by purpose is off in Settings › AI apps."
+      status = "Sorting by purpose is off in Settings › Engines & models."
       return false
     }
     guard agent.helperExecutable != nil else {
-      status = "Connect Claude Code, Codex or OpenCode to sort by purpose."
+      status = "Connect a Brok Native model or OpenCode to sort by purpose."
       return false
     }
     return !busy(browser)

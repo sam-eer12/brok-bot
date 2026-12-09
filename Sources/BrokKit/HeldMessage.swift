@@ -90,7 +90,7 @@ public struct HeldMessage: Equatable, Sendable, Identifiable, Codable {
     case .noAI: return "I cannot think yet. Connect an AI app and I will answer this."
     case .offline: return "You are offline. Brok sends this when you are back."
     // The chat names the app and the reset time instead (`UsageLimit.line`).
-    case .usageLimit: return "Your AI app reached its usage limit."
+    case .usageLimit: return "Your model provider reached its usage limit."
     }
   }
   /// The line when what held it clears in time and the message goes.
@@ -112,7 +112,7 @@ public struct HeldMessage: Equatable, Sendable, Identifiable, Codable {
     switch reason {
     case .noAI: return "Brok needs an AI app to think with."
     case .offline: return "You are offline. Brok sends this when you are back."
-    case .usageLimit: return "Your AI app reached its usage limit. Open Brok's chat to continue."
+    case .usageLimit: return "Your model provider reached its usage limit. Open Brok's chat to continue."
     }
   }
 }

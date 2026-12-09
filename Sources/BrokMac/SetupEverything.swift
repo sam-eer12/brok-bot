@@ -332,7 +332,7 @@ import SwiftUI
       let leftOut = left.isEmpty
         ? "" : " Left out (not signed in, or out of date): \(left.joined(separator: ", "))."
       return ready.isEmpty
-        ? .skipped("No agent on this Mac is signed in. Connect one in Settings › AI apps." + leftOut)
+        ? .skipped("No agent on this Mac is signed in. Connect one in Settings › Engines & models." + leftOut)
         : .done(ready.joined(separator: ", ") + (ready.count == 1 ? " is ready." : " are ready.") + leftOut)
     }
     set("library", .running)

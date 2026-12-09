@@ -1,6 +1,6 @@
 import Foundation
 
-/// Three-state startup connection readiness so the UI never flashes "Connect an AI app"
+/// Three-state startup connection readiness so the UI never flashes "Connect a model"
 /// or holds messages as `.noAI` while the initial CLI probe is still running.
 public enum ConnectionReadiness: String, Codable, Equatable, Sendable {
   case checking

@@ -1,27 +1,27 @@
 import BrokKit
 import SwiftUI
 
-/// Brok's empty chat with no AI app connected (F10): what Brok needs, and one button per AI
-/// app that starts its install or sign-in right away (`BrokConnect`). Full: centred under the
-/// title, as the examples are; beside: flush left in the column.
+/// Brok's empty chat with nothing to think with yet: what Brok needs, and the one-click ways to
+/// get there. Brok Native (a provider key or a local model) comes first; OpenCode and Antigravity
+/// are under Other engines. Full: centred under the title, as the examples are; beside: flush left.
 struct BrokConnectCard: View {
   let full: Bool
   @Environment(\.palette) private var p
+  @State private var finding = false
   var body: some View {
     VStack(alignment: full ? .center : .leading, spacing: 10) {
-      Text("Connect an AI app to get started").font(UIStyle.font(16, weight: .medium)).accessibilityAddTraits(.isHeader)
-      // The accounts people already have, not just the tools' names: Codex is ChatGPT's.
-      Text("Brok thinks with an AI app on your Mac. Claude Code uses your Claude account, and Codex your ChatGPT account. It takes about a minute.")
+      Text("Connect a model to get started").font(UIStyle.font(16, weight: .medium)).accessibilityAddTraits(.isHeader)
+      Text("Brok thinks with your own provider key (Anthropic, OpenAI, xAI Grok, Gemini, OpenRouter and more) or a local model through Ollama or LM Studio. It takes a few seconds.")
         .font(UIStyle.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) { buttons }
         VStack(alignment: full ? .center : .leading, spacing: 8) { buttons }
       }.padding(.top, 4)
       Button { BrokConnect.shared.showOtherApps() } label: {
-        Text("Other AI apps…").font(UIStyle.meta).foregroundStyle(p.accent)
+        Text("Other engines…").font(UIStyle.meta).foregroundStyle(p.accent)
       }.buttonStyle(.pressable).fixedSize()
-        .help("Every AI app Brok can think with")
-      Text("Brok installs it and opens a sign-in page in your browser. You never type a password into Brok.")
+        .help("OpenCode and Antigravity coding engines")
+      Text("Keys stay in your Mac's Keychain and never enter a prompt. Brok sends requests straight to the provider.")
         .font(UIStyle.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
     }.multilineTextAlignment(full ? .center : .leading)
       .frame(maxWidth: full ? 520 : nil).frame(maxWidth: full ? .infinity : nil)
@@ -29,22 +29,29 @@ struct BrokConnectCard: View {
       .accessibilityElement(children: .contain)
   }
   @ViewBuilder private var buttons: some View {
-    // Each app's mark in the button's own ink, as sign-in buttons carry theirs.
-    Button { BrokConnect.shared.start(.claude) } label: { Self.label("Connect Claude Code", .claude) }
+    Button { BrokConnect.shared.start(.brok) } label: {
+      HStack(spacing: 6) {
+        InterfaceIcon(systemName: "key", size: 12).accessibilityHidden(true)
+        Text("Connect a provider key")
+      }
+    }
       .buttonStyle(PrimaryButton()).fixedSize()
-      .help("Install Claude Code if it is missing, then sign in with your Claude account")
-    Button { BrokConnect.shared.start(.codex) } label: {
-      Self.label("Connect Codex", .codex).font(UIStyle.font(12, weight: .medium)).padding(.horizontal, 6).padding(.vertical, 2)
-    }.buttonStyle(QuietButton())
+      .help("Paste an API key; Brok Native runs it in-process")
+    Button {
+      finding = true
+      Task {
+        await ProviderStore.shared.probeLocal(connect: true)
+        finding = false
+      }
+    } label: {
+      HStack(spacing: 6) {
+        InterfaceIcon(systemName: "desktopcomputer", size: 12).accessibilityHidden(true)
+        Text(finding ? "Looking…" : "Use a local model")
+      }.font(UIStyle.font(12, weight: .medium)).padding(.horizontal, 6).padding(.vertical, 2)
+    }.buttonStyle(QuietButton()).disabled(finding)
       .overlay(RoundedRectangle(cornerRadius: UIStyle.controlRadius).strokeBorder(p.borderStrong, lineWidth: UIStyle.hairline))
       .fixedSize()
-      .help("Install Codex if it is missing, then sign in with your ChatGPT account")
-  }
-  private static func label(_ title: String, _ provider: Provider) -> some View {
-    HStack(spacing: 6) {
-      InterfaceIcon(systemName: HarnessGlyph.symbol(provider), size: 12).accessibilityHidden(true)
-      Text(title)
-    }
+      .help("Connect Ollama, LM Studio, llama.cpp or vLLM running on this Mac")
   }
 }
 
@@ -106,7 +113,7 @@ struct BrokHeldRows: View {
         }
       } + [
         .divider,
-        .action("Other AI Apps…") { BrokConnect.shared.showOtherApps() },
+        .action("Other Engines…") { BrokConnect.shared.showOtherApps() },
       ]
     } label: {
       Text(label).font(UIStyle.metaStrong).foregroundStyle(p.accent)
@@ -130,9 +137,9 @@ struct BrokHeldRows: View {
         Text("·").font(UIStyle.meta).foregroundStyle(p.secondary).accessibilityHidden(true)
         if relay.elsewhereOffered[item.id] == "" {
           // Nothing else can answer: connecting one moves this message to it (`releaseHeld`).
-          connectMenu(label: "Connect another AI app", help: "Connect another AI app or model to continue now")
+          connectMenu(label: "Connect another model", help: "Connect another model or engine to continue now")
         } else {
-          action("Use another AI app…", help: "Continue on another AI app. A move that could cost you asks first") {
+          action("Use another model…", help: "Continue on another AI app. A move that could cost you asks first") {
             relay.continueElsewhere(item.id, byPerson: true)
           }
         }
@@ -143,7 +150,7 @@ struct BrokHeldRows: View {
       // Connect is a choice, as the header's connect pill is: never an install by itself.
       systemLine(HeldMessage.waitingLine(reason)) {
         if reason == .noAI {
-          connectMenu(label: "Connect", help: "Choose an AI app to connect")
+          connectMenu(label: "Connect", help: "Choose a model or engine to connect")
         }
       }
     case .send:

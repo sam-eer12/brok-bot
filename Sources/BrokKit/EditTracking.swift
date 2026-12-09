@@ -260,7 +260,7 @@ public enum ApprovalReplies {
   }
 }
 
-/// Projects where the user chose "Always allow". Revocable in Settings › AI apps.
+/// Projects where the user chose "Always allow". Revocable in Settings › Engines & models.
 public enum ProjectEditApprovals {
   public static let key = "brok.projectsAlwaysAllowEdits"
   public static func all(defaults: any SettingsStore = GateSettings.shared) -> [String] {

@@ -23,7 +23,7 @@ enum ConnectNeed: Hashable {
   /// An MCP server connected by address (its package id and name) that is off or held for review.
   case server(id: String, name: String)
   /// The dispatch refusal when the assistant's AI app is missing (AgentModel.dispatch).
-  static let noAIApp = "Brok needs an AI app for this. Connect one in Settings › AI apps."
+  static let noAIApp = "Brok needs a model for this. Connect a provider key or a local model in Settings › Engines & models."
   /// The dispatch refusal when the assistant's AI app is signed out (AgentModel.dispatch).
   @MainActor static func signedOut(_ provider: Provider) -> String {
     "\(provider.name) is signed out. Sign in to \(provider.name) to continue."
@@ -94,7 +94,7 @@ enum ConnectNeed: Hashable {
     switch self {
     case .aiApp(let provider):
       return provider.driver == nil
-        ? "Turn it on in Settings › AI apps." : "Brok opens \(provider.name)'s own sign-in. It never sees your password."
+        ? "Turn it on in Settings › Engines & models." : "Brok opens \(provider.name)'s own sign-in. It never sees your password."
     case .fullDisk: return "Drag Brok into Full Disk Access in System Settings."
     case .automation(let connection):
       return "macOS is not letting Brok control \(connection.app). Turn on \(connection.app) under Brok in Privacy & Security › Automation."
@@ -147,7 +147,7 @@ enum ConnectNeed: Hashable {
     switch self {
     case .aiApp(let provider):
       // Any harness: its own Connect job (install, sign-in or update). A local model has none.
-      if let driver = provider.driver { BrokConnect.shared.start(driver) } else { TeamSheets.openSettings(("Agents", "Settings › AI apps")) }
+      if let driver = provider.driver { BrokConnect.shared.start(driver) } else { TeamSheets.openSettings(("Agents", "Settings › Engines & models")) }
     case .fullDisk: MacAccess.openSettings(.fullDisk)
     case .automation: MacAccess.openSettings(.automation)
     case .native(let connection, true):

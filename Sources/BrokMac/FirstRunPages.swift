@@ -127,10 +127,10 @@ private struct FirstRunConnect: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      FirstRunHeading(title: "Connect an AI app",
-        words: "Choose the AI app Brok should use, or set it up later. If you need to sign in, you’ll do that with the provider.")
+      FirstRunHeading(title: "Choose how Brok thinks",
+        words: "Brok Native runs on your own provider key or a local model, with nothing else to install. OpenCode and Antigravity are optional coding engines.")
       HStack {
-        Text("AI apps on this Mac").font(UIStyle.metaStrong).foregroundStyle(p.secondary)
+        Text("Engines").font(UIStyle.metaStrong).foregroundStyle(p.secondary)
         Spacer()
         Button("Check again") { Task { await registry.refreshAll(includeDisabled: true) } }.buttonStyle(QuietButton())
       }
@@ -141,7 +141,7 @@ private struct FirstRunConnect: View {
           row(choice)
         }
       }
-      Button("More AI apps") { more = true }.buttonStyle(QuietButton()).frame(maxWidth: .infinity, alignment: .leading)
+      Button("All engines") { more = true }.buttonStyle(QuietButton()).frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
       if offline {
         Text("I cannot reach the internet. I will look again when you are back online.")
@@ -200,7 +200,7 @@ private struct FirstRunConnect: View {
             if !detail.isEmpty { Text(detail).font(UIStyle.meta).foregroundStyle(p.secondary).lineLimit(1) }
           }
           Spacer(minLength: 12)
-          AppStatePill(state: HarnessPrimaryAction.of(registry.snapshots[driver]), busy: working(driver))
+          AppStatePill(state: HarnessPrimaryAction.of(registry.snapshots[driver]), busy: working(driver), inProcess: driver.inProcess)
         }
         .contentShape(Rectangle())
       }
@@ -217,7 +217,10 @@ private struct FirstRunConnect: View {
   /// Under the picked row: its connect flow, or the one step it needs.
   @ViewBuilder private func action(_ driver: HarnessDriver) -> some View {
     let state = HarnessPrimaryAction.of(registry.snapshots[driver])
-    if connect.flow?.driver == driver, connect.inline {
+    if driver == .brok {
+      // Brok Native: a provider key or a local model, connected in place.
+      BrokNativeConnect()
+    } else if connect.flow?.driver == driver, connect.inline {
       BrokConnectSheet(agent: relay.agent, inline: true)
     } else if [.install, .signIn, .update].contains(state) {
       Button(state.label) { connect.start(driver, inline: true) }.buttonStyle(PrimaryButton()).disabled(offline)
@@ -263,8 +266,10 @@ private struct FirstRunConnect: View {
     guard let driver = current, !pinning else { return }
     // A preview never changes a setting.
     guard !RunMode.previewing else { return next() }
+    // Brok Native needs a concrete model: the first one its providers list.
+    let models = driver == .brok ? HarnessRegistry.shared.models(Provider(.brok)).prefix(1).map(\.id) : [""]
     guard let main = relay.team.mainProfileID,
-      let route = relay.agent.routes(Provider(driver), models: [""]).first(where: \.selectable) else { return }
+      let route = relay.agent.routes(Provider(driver), models: models.isEmpty ? [""] : models).first(where: \.selectable) else { return }
     pinning = true
     Task {
       let pinned = await relay.switchRoute(route, for: main)
@@ -278,6 +283,8 @@ private struct FirstRunConnect: View {
 private struct AppStatePill: View {
   let state: HarnessPrimaryAction
   var busy = false
+  /// Brok Native: nothing to install or sign in to, only a key to add.
+  var inProcess = false
   @Environment(\.palette) private var p
 
   var body: some View {
@@ -285,8 +292,8 @@ private struct AppStatePill: View {
       ProgressView().controlSize(.small)
     } else {
       let words = switch state {
-      case .install: "Not installed"
-      case .signIn: "Signed out"
+      case .install: inProcess ? "Built in" : "Not installed"
+      case .signIn: inProcess ? "Add a key" : "Signed out"
       case .update: "Update available"
       case .ready, .checking: "Connected"
       }
@@ -317,12 +324,12 @@ private struct MoreAIApps: View {
   var body: some View {
     ZStack(alignment: .topTrailing) {
       VStack(alignment: .leading, spacing: 12) {
-        Text("More AI apps").font(UIStyle.font(17, weight: .semibold)).foregroundStyle(p.ink)
+        Text("All engines").font(UIStyle.font(17, weight: .semibold)).foregroundStyle(p.ink)
         TextField("Search", text: $search).textFieldStyle(.plain).font(UIStyle.reading)
           .padding(.horizontal, 12).frame(height: UIStyle.wide(36))
           .background(p.card, in: RoundedRectangle(cornerRadius: UIStyle.rowRadius, style: .continuous))
           .overlay(RoundedRectangle(cornerRadius: UIStyle.rowRadius, style: .continuous).strokeBorder(p.borderStrong, lineWidth: 1))
-          .accessibilityLabel("Search AI apps").focused($searching).onAppear { searching = true }
+          .accessibilityLabel("Search engines").focused($searching).onAppear { searching = true }
         ScrollView {
           VStack(spacing: 0) {
             ForEach(shown) { choice in

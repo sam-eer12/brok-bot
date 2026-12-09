@@ -89,5 +89,11 @@ let package = Package(
       name: "BrokIntegrationTests",
       dependencies: ["BrokCore", "BrokEngines", "BrokProviders"]
     ),
+    // Brok Native wiring in the forked harness: engine set, Anthropic stream, Smart Trust default.
+    .testTarget(
+      name: "BrokHarnessTests",
+      dependencies: ["BrokHarness", "BrokKit"],
+      swiftSettings: swift5
+    ),
   ]
 )
