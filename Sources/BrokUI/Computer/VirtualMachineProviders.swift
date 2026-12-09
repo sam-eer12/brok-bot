@@ -53,9 +53,32 @@ public actor BuiltInLinuxVMProvider: ComputerProviderPort {
     networkMediated: true
   )
 
+  private final class VMBox: @unchecked Sendable {
+    let vm: VZVirtualMachine
+
+    init(vm: VZVirtualMachine) {
+      self.vm = vm
+    }
+
+    @MainActor
+    func start() async throws {
+      try await vm.start()
+    }
+
+    @MainActor
+    func pause() async throws {
+      try await vm.pause()
+    }
+
+    @MainActor
+    func stop() async throws {
+      try await vm.stop()
+    }
+  }
+
   private let storageDirectory: URL
   public private(set) var egressPolicy: NetworkEgressPolicy
-  private var activeVMs: [String: VZVirtualMachine] = [:]
+  private var activeVMs: [String: VMBox] = [:]
 
   public init(
     storageDirectory: URL = BrokPaths.defaultPaths.vmStorageDirectory.appendingPathComponent("linux", isDirectory: true),
@@ -86,9 +109,9 @@ public actor BuiltInLinuxVMProvider: ComputerProviderPort {
     if activeVMs[agentID] == nil {
       let config = try buildConfiguration(kernelURL: kernelURL, initrdURL: initrdURL, diskURL: diskURL)
       try config.validate()
-      let vm = VZVirtualMachine(configuration: config)
-      try await vm.start()
-      activeVMs[agentID] = vm
+      let box = VMBox(vm: VZVirtualMachine(configuration: config))
+      try await box.start()
+      activeVMs[agentID] = box
     }
 
     return ComputerHandle(handleID: "linux-vm-\(agentID)", agentID: agentID, place: .builtInLinuxVM)
@@ -105,8 +128,8 @@ public actor BuiltInLinuxVMProvider: ComputerProviderPort {
   }
 
   public func pause(_ handle: ComputerHandle) async throws {
-    guard let vm = activeVMs[handle.agentID] else { return }
-    try await vm.pause()
+    guard let box = activeVMs[handle.agentID] else { return }
+    try await box.pause()
   }
 
   public func saveCheckpoint(for agentID: String) throws -> URL {
@@ -125,8 +148,8 @@ public actor BuiltInLinuxVMProvider: ComputerProviderPort {
   }
 
   public func resetToCheckpoint(_ handle: ComputerHandle) async throws {
-    if let vm = activeVMs.removeValue(forKey: handle.agentID) {
-      try? await vm.stop()
+    if let box = activeVMs.removeValue(forKey: handle.agentID) {
+      try? await box.stop()
     }
     let agentDir = storageDirectory.appendingPathComponent(handle.agentID, isDirectory: true)
     let disk = agentDir.appendingPathComponent("disk.img")

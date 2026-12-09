@@ -21,12 +21,49 @@ public enum NativeConnectorError: Error, LocalizedError, Sendable {
 
 /// Native EventKit bridge for macOS Calendar and Reminders.
 public actor NativeCalendarRemindersBridge {
-  private let store = EKEventStore()
+  private struct ReminderSnapshot: Sendable {
+    let id: String
+    let title: String
+    let completed: Bool
+    let list: String
+  }
+
+  private final class EventStoreBox: @unchecked Sendable {
+    let store = EKEventStore()
+
+    func requestEventsAccess() async throws -> Bool {
+      try await store.requestFullAccessToEvents()
+    }
+
+    func requestRemindersAccess() async throws -> Bool {
+      try await store.requestFullAccessToReminders()
+    }
+
+    func fetchReminders() async -> [ReminderSnapshot] {
+      let predicate = store.predicateForReminders(in: nil)
+      return await withCheckedContinuation { cont in
+        store.fetchReminders(matching: predicate) { result in
+          let mapped = (result ?? []).map { item in
+            ReminderSnapshot(
+              id: item.calendarItemIdentifier,
+              title: item.title ?? "",
+              completed: item.isCompleted,
+              list: item.calendar?.title ?? ""
+            )
+          }
+          cont.resume(returning: mapped)
+        }
+      }
+    }
+  }
+
+  private let storeBox = EventStoreBox()
+  private var store: EKEventStore { storeBox.store }
 
   public init() {}
 
   public func listUpcomingEvents(daysAhead: Int = 7) async throws -> UntrustedToolOutput {
-    let granted = try await store.requestFullAccessToEvents()
+    let granted = try await storeBox.requestEventsAccess()
     guard granted else {
       throw NativeConnectorError.permissionDenied("Grant Calendar access in System Settings › Privacy & Security.")
     }
@@ -50,7 +87,7 @@ public actor NativeCalendarRemindersBridge {
   }
 
   public func createEvent(title: String, startISO: String, endISO: String, notes: String? = nil) async throws -> UntrustedToolOutput {
-    let granted = try await store.requestFullAccessToEvents()
+    let granted = try await storeBox.requestEventsAccess()
     guard granted else {
       throw NativeConnectorError.permissionDenied("Grant Calendar access in System Settings › Privacy & Security.")
     }
@@ -69,30 +106,11 @@ public actor NativeCalendarRemindersBridge {
   }
 
   public func listReminders(includeCompleted: Bool = false) async throws -> UntrustedToolOutput {
-    let granted = try await store.requestFullAccessToReminders()
+    let granted = try await storeBox.requestRemindersAccess()
     guard granted else {
       throw NativeConnectorError.permissionDenied("Grant Reminders access in System Settings › Privacy & Security.")
     }
-    let predicate = store.predicateForReminders(in: nil)
-    struct ReminderSnapshot: Sendable {
-      let id: String
-      let title: String
-      let completed: Bool
-      let list: String
-    }
-    let reminders: [ReminderSnapshot] = await withCheckedContinuation { cont in
-      store.fetchReminders(matching: predicate) { result in
-        let mapped = (result ?? []).map { item in
-          ReminderSnapshot(
-            id: item.calendarItemIdentifier,
-            title: item.title ?? "",
-            completed: item.isCompleted,
-            list: item.calendar?.title ?? ""
-          )
-        }
-        cont.resume(returning: mapped)
-      }
-    }
+    let reminders = await storeBox.fetchReminders()
     let filtered = includeCompleted ? reminders : reminders.filter { !$0.completed }
     let payload: [[String: Any]] = filtered.prefix(50).map { item in
       [
@@ -107,7 +125,7 @@ public actor NativeCalendarRemindersBridge {
   }
 
   public func createReminder(title: String, notes: String? = nil) async throws -> UntrustedToolOutput {
-    let granted = try await store.requestFullAccessToReminders()
+    let granted = try await storeBox.requestRemindersAccess()
     guard granted else {
       throw NativeConnectorError.permissionDenied("Grant Reminders access in System Settings › Privacy & Security.")
     }

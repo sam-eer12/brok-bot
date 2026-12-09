@@ -77,10 +77,10 @@ public actor AppleOnDeviceSTT: LocalSTTBackendPort {
     audioEngine = engine
     recognitionRequest = request
     recognitionTask = recognizer?.recognitionTask(with: request) { [weak self] result, _ in
-      guard let result else { return }
+      guard let result, let strongSelf = self else { return }
       let text = result.bestTranscription.formattedString
-      Task {
-        await self?.updateTranscript(text)
+      Task { @Sendable in
+        await strongSelf.updateTranscript(text)
         onPartial(text, 0.5)
       }
     }
