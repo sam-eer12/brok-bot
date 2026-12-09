@@ -99,12 +99,17 @@ extension AssistantCoreChecks {
 
     // The slice.
     let long = String(repeating: "word ", count: 30)
-    let many = (0..<400).map { i in
-      ChatRegistry.Digest(
-        row: ChatRegistry.Row(thread: "t\(i)", title: "Chat \(i)", provider: "claude", project: i % 2 == 0 ? "Brok" : nil,
-                              personal: i == 7, firstAt: t0, lastAt: t0.addingTimeInterval(Double(i)), messages: 10,
-                              mark: ChatRegistry.Mark(count: 10, lastID: "x", at: t0)),
-        facets: ChatRegistry.Kind.allCases.flatMap { kind in (0..<12).map { ChatRegistry.Facet(kind: kind, value: "\(kind) \(i) \($0) " + long, at: t0) } })
+    let many: [ChatRegistry.Digest] = (0..<400).map { i in
+      let row = ChatRegistry.Row(
+        thread: "t\(i)", title: "Chat \(i)", provider: "claude", project: i % 2 == 0 ? "Brok" : nil,
+        personal: i == 7, firstAt: t0, lastAt: t0.addingTimeInterval(Double(i)), messages: 10,
+        mark: ChatRegistry.Mark(count: 10, lastID: "x", at: t0))
+      let facets: [ChatRegistry.Facet] = ChatRegistry.Kind.allCases.flatMap { kind in
+        (0..<12).map { n in
+          ChatRegistry.Facet(kind: kind, value: "\(kind) \(i) \(n) \(long)", at: t0)
+        }
+      }
+      return ChatRegistry.Digest(row: row, facets: facets)
     }
     let slice = ChatRegistry.slice(for: "t3", project: "Brok", personal: false, query: "", digests: many) ?? ""
     try check(!slice.isEmpty && slice.count <= ChatRegistry.sliceChars, "Registry slice: it stays within about 10k tokens")

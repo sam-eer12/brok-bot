@@ -747,7 +747,9 @@ UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"
 // not TMPDIR, so no environment value moves the line.
 let libraryAllowed: Bool = {
   func real(_ path: String) -> String? {
-    realpath(path, nil).map { defer { free($0) }; return String(cString: $0) }
+    guard let resolved = realpath(path, nil) else { return nil }
+    defer { free(resolved) }
+    return String(cString: resolved)
   }
   var userTemp = [CChar](repeating: 0, count: Int(PATH_MAX))
   let temporary = [confstr(_CS_DARWIN_USER_TEMP_DIR, &userTemp, userTemp.count) > 0 ? real(String(cString: userTemp)) : nil, real("/tmp")]
