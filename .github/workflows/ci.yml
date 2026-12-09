@@ -7,35 +7,114 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  swift-backend:
-    name: Swift Build & Test
-    runs-on: macos-15
+  guards:
+    name: Repository guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache SwiftPM build artifacts
-        uses: actions/cache@v4
-        with:
-          path: .build
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.swift', 'Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-spm-
-
-      - name: Print Swift toolchain
-        run: swift --version
+        uses: actions/checkout@v7
 
       - name: Architecture, asset, and privacy boundary guard
         run: python3 scripts/verify_package.py
+
+      # The app animates Babbage from layers cut out of assets/ by scripts/split_mascot.py.
+      - name: Mascot layers and app icon match assets/
+        run: |
+          python3 scripts/split_mascot.py
+          if [ -n "$(git status --porcelain -- Sources/BrokMac/Mascot Sources/BrokMac/Icons)" ]; then
+            git status --short -- Sources/BrokMac/Mascot Sources/BrokMac/Icons
+            echo "::error::Run python3 scripts/split_mascot.py and commit the result."
+            exit 1
+          fi
+
+      - name: Property lists parse
+        run: python3 -c 'import plistlib, sys; [plistlib.load(open(p, "rb")) for p in sys.argv[1:]]' scripts/*.plist scripts/*.entitlements
+
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+
+  swift:
+    name: Build & test (Xcode ${{ matrix.xcode }})
+    needs: guards
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The toolchain Brok Bot is developed with.
+          - runner: xcode-27
+            xcode: "27.2"
+          # The oldest SDK with the macOS 26 APIs the app shell calls behind #available (glassEffect).
+          # The app itself still runs on macOS 14 and later.
+          - runner: macos-26
+            xcode: "26.6"
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Print toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # Only dependency sources and binary artifacts: they don't depend on the toolchain, unlike
+      # build products, which run to several GB.
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build/artifacts
+            .build/checkouts
+            .build/repositories
+          key: spm-deps-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            spm-deps-${{ runner.os }}-
 
       - name: Build package and test targets
         run: swift build --build-tests
 
       - name: Run Swift Testing suite
         run: swift test --parallel
+
+  release-build:
+    name: Release build (Xcode 27.2)
+    needs: guards
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build/artifacts
+            .build/checkouts
+            .build/repositories
+          key: spm-deps-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            spm-deps-${{ runner.os }}-
+
+      # Release compiles the non-DEBUG side of #if DEBUG and runs the optimizer, which debug CI skips.
+      - name: Build every product in release
+        run: swift build -c release

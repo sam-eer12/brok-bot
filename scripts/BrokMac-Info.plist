@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded in the Brok executable (Package.swift, -sectcreate __TEXT __info_plist), so a run
+     from a build folder is named Brok Bot in the menu bar, the Dock and permission prompts.
+     The packaged app's own Contents/Info.plist (scripts/build.sh) takes precedence there. Its own
+     id (.dev) keeps it apart from an installed Brok Bot, which macOS would otherwise not let it share. -->
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.brokbot.mac.dev</string>
+<key>CFBundleName</key><string>Brok Bot</string>
+<key>CFBundleDisplayName</key><string>Brok Bot</string>
+<key>CFBundleExecutable</key><string>Brok Bot</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Dictate a request to Brok Bot using on-device speech recognition.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Turn your voice into text on this Mac when you dictate to Brok Bot.</string>
+</dict></plist>

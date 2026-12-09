@@ -104,6 +104,30 @@ brok-bot/
 
 ---
 
+### 2.1 As built: the Serein app shell fork
+
+The macOS app is a rebranded fork of Serein's complete interface (onboarding, home, chat, assistants,
+teams, Swarm Board, menus, settings, browser and computer use). Its own core and harness runner came
+with it, beside Brok's core:
+
+| Target | Origin | Role |
+| :--- | :--- | :--- |
+| `BrokMac` (`Brok` executable) | `Serein-Bot/Sources/Serein` | The whole app UI. |
+| `BrokKit` | `SereinCore` | The app's shell core: threads, assistants, teams, connections, approvals. |
+| `BrokHarness` | `SereinEngines` | Runs turns: `Engines`, ACP sessions, Brok Native sessions. Links `BrokCore` + `BrokEngines`. |
+| `BrokBrowserMCP`, `BrokProcessHost`, `BrokAgent`, `BrokMacGuest`, `BrokMacProvision` | Serein helpers | `brok-*` helper binaries the app launches. |
+| `BrokCore`, `BrokEngines` | Brok | Brok's own domain layer and BYOK wires (unchanged). |
+| `BrokProviders` | old `BrokUI` services | Seam 2 local providers; the old SwiftUI views were removed. |
+
+Engines offered (`HarnessDriver.allCases`): **Brok Native** (in-process BYOK: OpenAI-compatible
+`DirectHTTPSession`, and `AnthropicDirectSession` built on `BrokEngines.AnthropicWire`), **OpenCode**
+(`opencode acp`) and **Antigravity** (`agy acp --stdio --sandbox --disable-telemetry`). The legacy
+Claude Code, Codex, Cursor, Gemini, Grok and Pi drivers are no longer registered or offered; their
+source and the debug self-checks that exercise them remain until a follow-up removes them. New
+installs default to Smart Trust (`ApprovalLevel.riskyOnly`).
+
+---
+
 ## 3. Source Mapping Matrix (`Serein-Bot` + `nod` -> `BrokBot`)
 
 | Subsystem | Serein Source (`Serein-Bot/Sources/...`) | Nod Design / Logic Ported (`nod/src/...`) | Action in Brok Bot |
