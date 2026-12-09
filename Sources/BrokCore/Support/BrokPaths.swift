@@ -40,4 +40,16 @@ public struct BrokPaths: Sendable, Equatable {
     URL(fileURLWithPath: NSHomeDirectory())
       .appendingPathComponent(".gemini/antigravity/conversation_summaries.db", isDirectory: false)
   }
+
+  public var browserIPCSocketURL: URL {
+    libraryRoot.appendingPathComponent("run/browser-mcp.sock", isDirectory: false)
+  }
+
+  public var vmStorageDirectory: URL {
+    libraryRoot.appendingPathComponent("vms", isDirectory: true)
+  }
+
+  public var transcribeModelsDirectory: URL {
+    libraryRoot.appendingPathComponent("models/transcribe", isDirectory: true)
+  }
 }
