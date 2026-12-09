@@ -19,7 +19,16 @@ REQUIRED_REPO_FILES = [
 ]
 
 DISALLOWED_CORE_IMPORTS = re.compile(r"^\s*import\s+(AppKit|SwiftUI|WebKit)\b", re.MULTILINE)
-DISALLOWED_TELEMETRY = re.compile(r"(serein\.pro|posthog|api\.n8n)", re.IGNORECASE)
+# Telemetry is what the app itself sends: vendor home/proxy hosts and analytics SDK calls or ingest
+# endpoints. Naming a vendor is allowed, e.g. the computer proxy's fixed refusal of posthog.com
+# (BrokKit/Computer.swift) and an opt-in MCP connector the person adds themselves.
+DISALLOWED_TELEMETRY = re.compile(
+    r"(serein\.pro|api\.n8n"
+    r"|posthog\.(capture|init|identify|register)\s*\("
+    r"|PostHogSDK|PHGPostHog|posthog-js|posthog-ios"
+    r"|(app|us|eu)(\.i)?\.posthog\.com/(capture|batch|e|decide|i/v0))",
+    re.IGNORECASE,
+)
 BANNED_ASSET_NAMES = ("avatar.bundle.js", "RelayAvatarEngine", "setup-logo.mp4", "sidebar-header.mp4")
 
 
@@ -70,13 +79,20 @@ def check_app_bundle(app_path: Path) -> list[str]:
         "Contents/MacOS/Brok",
         "Contents/MacOS/brok-browser-mcp",
         "Contents/MacOS/brok-process-host",
-        "Contents/MacOS/brok-mac-guest",
+        "Contents/MacOS/brok-agent",
         "Contents/MacOS/brok-mac-provisioner",
+        "Contents/Resources/MacGuest/Brok Computer.app/Contents/MacOS/brok-mac-guest",
+        "Contents/Resources/BrokBot_BrokMac.bundle",
         "Contents/Resources/NOTICE",
         "Contents/Resources/LICENSE",
+        "Contents/Resources/THIRD_PARTY_NOTICES.md",
     ]
     for rel in expected_files:
         target = app_path / rel
+        if rel.endswith(".bundle"):
+            if not target.is_dir():
+                errors.append(f"Missing bundle artifact: {rel}")
+            continue
         if not target.is_file() or target.stat().st_size == 0:
             errors.append(f"Missing or empty bundle artifact: {rel}")
 
@@ -84,8 +100,9 @@ def check_app_bundle(app_path: Path) -> list[str]:
         "Contents/MacOS/Brok",
         "Contents/MacOS/brok-browser-mcp",
         "Contents/MacOS/brok-process-host",
-        "Contents/MacOS/brok-mac-guest",
+        "Contents/MacOS/brok-agent",
         "Contents/MacOS/brok-mac-provisioner",
+        "Contents/Resources/MacGuest/Brok Computer.app/Contents/MacOS/brok-mac-guest",
     ):
         target = app_path / exec_rel
         if target.is_file() and not os.access(target, os.X_OK):

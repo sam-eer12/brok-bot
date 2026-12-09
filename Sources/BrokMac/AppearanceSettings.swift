@@ -1,0 +1,68 @@
+import BrokKit
+import SwiftUI
+
+/// What the Appearance page held, now parts of Settings › General
+/// (docs/demos/simple-settings.decision.md): the theme and the text size as General's first rows
+/// (`AppearanceRows`), Darken pages a task shows you under Advanced (`DarkenPagesRow`), and Brok's
+/// look as a sub-page (`BrokLookPage`). The keys are the ones the old groups used
+/// (`brok.darkPages`).
+struct AppearanceRows: View {
+  var body: some View {
+    SettingsListRow(name: "Theme", status: "", expandable: false) {
+      SettingsGlyphTile(systemName: "circle.lefthalf.filled")
+    } trailing: {
+      AppearancePicker()
+    } live: {
+      EmptyView()
+    } details: {
+      EmptyView()
+    }
+    SettingsListRow(name: "Text size", status: "", expandable: false) {
+      SettingsGlyphTile(systemName: "textformat.size")
+    } trailing: {
+      TextSizeSlider()
+    } live: {
+      EmptyView()
+    } details: {
+      EmptyView()
+    }
+  }
+}
+
+/// General › Advanced: darken the light pages a task shows while Brok is dark.
+struct DarkenPagesRow: View {
+  @AppStorage("brok.darkPages") private var darkPages = true
+  var body: some View {
+    SettingsSwitchRow(
+      title: "Darken pages a task shows you", answer: "",
+      isOn: Binding(get: { darkPages }, set: { on in
+        darkPages = on
+        NotificationCenter.default.post(name: Notification.Name("BrokDarkPagesChanged"), object: nil)
+      }),
+      info: "While Brok is dark, adapts light page backgrounds. While it is light, pages keep their own colors. Turn this off for color-sensitive work."
+    ) {
+      SettingsGlyphTile(systemName: "moon")
+    }
+  }
+}
+
+/// General › Brok's look, a sub-page: the hologram in every state, the look Brok wears, and who
+/// may change it.
+struct BrokLookPage: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      SettingsPageHeader("Brok's look")
+      if let controller = RelayController.shared {
+        RelayLookSettings(relay: controller.relay, controller: controller)
+      } else {
+        BrokUnavailable().frame(height: 120)
+      }
+    }
+  }
+}
+
+/// The key Brok's look had as a section of the old Appearance page; it is General's sub-page now
+/// (`GeneralKey.look` is the same word, so "Appearance/look" still opens it).
+enum AppearanceKey {
+  static let look = "look"
+}
