@@ -70,6 +70,8 @@ def check_app_bundle(app_path: Path) -> list[str]:
         "Contents/MacOS/Brok",
         "Contents/MacOS/brok-browser-mcp",
         "Contents/MacOS/brok-process-host",
+        "Contents/MacOS/brok-mac-guest",
+        "Contents/MacOS/brok-mac-provisioner",
         "Contents/Resources/NOTICE",
         "Contents/Resources/LICENSE",
     ]
@@ -78,7 +80,13 @@ def check_app_bundle(app_path: Path) -> list[str]:
         if not target.is_file() or target.stat().st_size == 0:
             errors.append(f"Missing or empty bundle artifact: {rel}")
 
-    for exec_rel in ("Contents/MacOS/Brok", "Contents/MacOS/brok-browser-mcp", "Contents/MacOS/brok-process-host"):
+    for exec_rel in (
+        "Contents/MacOS/Brok",
+        "Contents/MacOS/brok-browser-mcp",
+        "Contents/MacOS/brok-process-host",
+        "Contents/MacOS/brok-mac-guest",
+        "Contents/MacOS/brok-mac-provisioner",
+    ):
         target = app_path / exec_rel
         if target.is_file() and not os.access(target, os.X_OK):
             errors.append(f"Binary is not executable: {exec_rel}")

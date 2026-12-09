@@ -22,7 +22,9 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_DIR/Brok" "$MACOS_DIR/Brok"
 cp "$BIN_DIR/brok-browser-mcp" "$MACOS_DIR/brok-browser-mcp"
 cp "$BIN_DIR/brok-process-host" "$MACOS_DIR/brok-process-host"
-chmod +x "$MACOS_DIR/Brok" "$MACOS_DIR/brok-browser-mcp" "$MACOS_DIR/brok-process-host"
+cp "$BIN_DIR/brok-mac-guest" "$MACOS_DIR/brok-mac-guest"
+cp "$BIN_DIR/brok-mac-provisioner" "$MACOS_DIR/brok-mac-provisioner"
+chmod +x "$MACOS_DIR/Brok" "$MACOS_DIR/brok-browser-mcp" "$MACOS_DIR/brok-process-host" "$MACOS_DIR/brok-mac-guest" "$MACOS_DIR/brok-mac-provisioner"
 
 cp "$ROOT_DIR/LICENSE" "$RESOURCES_DIR/LICENSE"
 cp "$ROOT_DIR/NOTICE" "$RESOURCES_DIR/NOTICE"
@@ -54,12 +56,20 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <string>${VERSION_STR}</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
+  <key>SUFeedURL</key>
+  <string>https://github.com/sam-eer12/brok-bot/releases/latest/download/appcast.xml</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
   <string>Brok Bot uses local on-device speech recognition for voice dictation.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Brok Bot uses on-device speech recognition for private $0 dictation.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Brok Bot reads and updates Calendar events when explicitly enabled.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Brok Bot reads and creates Reminders when explicitly enabled.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Brok Bot can interact with Mail, Calendar, and Reminders when explicitly enabled.</string>
+  <string>Brok Bot can interact with Mail and Messages when explicitly enabled.</string>
 </dict>
 </plist>
 PLIST
