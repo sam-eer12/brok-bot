@@ -1,3 +1,4 @@
+import AppKit
 import BrokCore
 import BrokUI
 import SwiftUI
@@ -5,6 +6,9 @@ import SwiftUI
 @main
 struct BrokMacApp: App {
   @State private var appState: BrokAppState
+  @State private var hotkeyManager = GlobalHotkeyManager()
+  @State private var quickBarController: FloatingQuickBarController
+  @State private var voicePillController: VoicePillPanelController
   @Environment(\.openWindow) private var openWindow
 
   init() {
@@ -12,26 +16,70 @@ struct BrokMacApp: App {
     if let built = try? BrokAppState.makeLocalDefault(paths: .defaultPaths, showOnboarding: false) {
       resolvedState = built
     } else {
-      // Fallback in-memory runtime if disk initialization encounters a permission issue
       resolvedState = (try? BrokAppState.makeLocalDefault(inMemoryForTesting: true, showOnboarding: true))
         ?? BrokAppState(runtime: UnconfiguredFallbackRuntime())
     }
     _appState = State(initialValue: resolvedState)
+    _quickBarController = State(initialValue: FloatingQuickBarController(state: resolvedState))
+    _voicePillController = State(initialValue: VoicePillPanelController(state: resolvedState))
   }
 
   var body: some Scene {
     WindowGroup("Brok Bot") {
       BrokRootView(state: appState)
-        .frame(minWidth: 920, minHeight: 620)
+        .frame(minWidth: 960, minHeight: 640)
+        .onAppear {
+          hotkeyManager.registerCommandE { [quickBarController] in
+            quickBarController.toggle()
+          }
+        }
     }
     .commands {
+      // Standard App Menu additions (Check for Updates & Update Settings)
+      CommandGroup(after: .appInfo) {
+        Divider()
+        Button("Check for Updates…") {
+          Task { await appState.updateManager.checkForUpdates(userInitiated: true) }
+        }
+        Button("Update Settings…") {
+          NSApp.activate(ignoringOtherApps: true)
+          appState.openUpdateSettings()
+        }
+        if let pending = appState.updateManager.state.pendingRelease {
+          Button(
+            appState.updateManager.state.isReadyToInstall
+              ? "Install & Relaunch \(pending.version.description)…"
+              : "Download Brok Bot \(pending.version.description)…"
+          ) {
+            Task {
+              await appState.updateManager.installAndRelaunch(
+                activeTaskCount: appState.workspace.activeTurnIDs.count
+              )
+            }
+          }
+        }
+      }
+
+      CommandGroup(replacing: .appSettings) {
+        Button("Settings…") {
+          NSApp.activate(ignoringOtherApps: true)
+          appState.selectedSection = .settings
+        }
+        .keyboardShortcut(",", modifiers: .command)
+      }
+
       CommandGroup(after: .appVisibility) {
         Button("Quick Bar") {
-          openWindow(id: "brok-quick-bar")
+          quickBarController.toggle()
         }
         .keyboardShortcut("e", modifiers: .command)
 
-        Button("Stop Active Turn") {
+        Button("Toggle Sidebar") {
+          appState.sidebarCollapsed.toggle()
+        }
+        .keyboardShortcut("\\", modifiers: .command)
+
+        Button("Stop Everything") {
           Task { await appState.stopActiveTurn() }
         }
         .keyboardShortcut(".", modifiers: .command)
@@ -40,7 +88,9 @@ struct BrokMacApp: App {
     }
 
     Window("Brok Quick Bar", id: "brok-quick-bar") {
-      QuickBarView(state: appState)
+      QuickBarView(state: appState) {
+        quickBarController.hide()
+      }
     }
     .windowResizability(.contentSize)
 
@@ -49,15 +99,53 @@ struct BrokMacApp: App {
         NSApp.activate(ignoringOtherApps: true)
       }
       Button("Quick Bar (⌘E)") {
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: "brok-quick-bar")
+        quickBarController.toggle()
       }
+      Button(voicePillController.isShown ? "Hide Voice Pill" : "Show Voice Pill") {
+        voicePillController.toggle()
+      }
+
       Divider()
+
       Text(appState.activeTurnID == nil ? "Status: Idle" : "Status: Working")
       if !appState.pendingApprovals.isEmpty {
         Text("Needs Approval: \(appState.pendingApprovals.count)")
       }
+
       Divider()
+
+      // Menu Bar Update Handling & Installing
+      Button("Check for Updates…") {
+        Task {
+          await appState.updateManager.checkForUpdates(userInitiated: true)
+          if appState.updateManager.state.pendingRelease != nil {
+            NSApp.activate(ignoringOtherApps: true)
+            appState.openUpdateSettings()
+          }
+        }
+      }
+
+      if let pending = appState.updateManager.state.pendingRelease {
+        Button(
+          appState.updateManager.state.isReadyToInstall
+            ? "Install & Relaunch \(pending.version.description)"
+            : "Download Update \(pending.version.description)"
+        ) {
+          Task {
+            await appState.updateManager.installAndRelaunch(
+              activeTaskCount: appState.workspace.activeTurnIDs.count
+            )
+          }
+        }
+      }
+
+      Button("Update Settings…") {
+        NSApp.activate(ignoringOtherApps: true)
+        appState.openUpdateSettings()
+      }
+
+      Divider()
+
       Button("Quit Brok Bot") {
         NSApp.terminate(nil)
       }
@@ -65,11 +153,19 @@ struct BrokMacApp: App {
     } label: {
       Label(
         "Brok",
-        systemImage: appState.pendingApprovals.isEmpty
-          ? (appState.activeTurnID == nil ? "sparkles" : "bolt.circle.fill")
-          : "exclamationmark.shield.fill"
+        systemImage: menuBarSymbolName
       )
     }
+  }
+
+  private var menuBarSymbolName: String {
+    if !appState.pendingApprovals.isEmpty {
+      return "exclamationmark.shield.fill"
+    }
+    if appState.updateManager.state.pendingRelease != nil {
+      return "arrow.down.circle.fill"
+    }
+    return appState.activeTurnID == nil ? "sparkles" : "bolt.circle.fill"
   }
 }
 

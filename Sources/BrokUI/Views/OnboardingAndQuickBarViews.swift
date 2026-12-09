@@ -101,10 +101,12 @@ public struct OnboardingView: View {
 
 public struct QuickBarView: View {
   @Bindable public var state: BrokAppState
+  public var onDismiss: (() -> Void)?
   @State private var query = ""
 
-  public init(state: BrokAppState) {
+  public init(state: BrokAppState, onDismiss: (() -> Void)? = nil) {
     self.state = state
+    self.onDismiss = onDismiss
   }
 
   public var body: some View {
@@ -117,6 +119,7 @@ public struct QuickBarView: View {
           let text = query
           query = ""
           state.selectedSection = .chat
+          onDismiss?()
           Task { await state.sendMessage(text) }
         }
       Button {

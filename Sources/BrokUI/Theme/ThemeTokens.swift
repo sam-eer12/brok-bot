@@ -19,67 +19,64 @@ public enum AppearancePreference: String, Codable, CaseIterable, Sendable, Ident
 }
 
 public enum AssistantTint: String, Codable, CaseIterable, Sendable, Identifiable {
-  case sky, teal, violet, emerald, coral, gold, rose, slate
+  case sky, teal, violet, rose, tangerine, moss, slate, indigo
 
   public var id: String { rawValue }
 
   public var color: Color {
-    switch self {
-    case .sky: return Color(hex: 0x38BDF8)
-    case .teal: return Color(hex: 0x2DD4BF)
-    case .violet: return Color(hex: 0xA78BFA)
-    case .emerald: return Color(hex: 0x34D399)
-    case .coral: return Color(hex: 0xFB7185)
-    case .gold: return Color(hex: 0xFBBF24)
-    case .rose: return Color(hex: 0xF472B6)
-    case .slate: return Color(hex: 0x94A3B8)
-    }
+    let rgb = BrokThemeTokens.dark.assistantTint(rawValue)
+    return Color(hex: rgb)
   }
 }
 
+/// Serein's Graphite (dark) & Paper (light) palette mapped directly from `BrokThemeTokens`
+/// for Brok Bot.
 public struct ThemePalette: Sendable {
+  public let tokens: BrokThemeTokens
   public let isDark: Bool
-  public let canvas: Color
-  public let sidebar: Color
-  public let card: Color
-  public let elevatedCard: Color
-  public let border: Color
-  public let inkPrimary: Color
-  public let inkSecondary: Color
-  public let accent: Color
-  public let success: Color
-  public let warning: Color
-  public let danger: Color
 
-  public static let dark = ThemePalette(
-    isDark: true,
-    canvas: Color(hex: 0x121212),
-    sidebar: Color(hex: 0x0E0E0E),
-    card: Color(hex: 0x1A1A1A),
-    elevatedCard: Color(hex: 0x222222),
-    border: Color(hex: 0x2A2A2A),
-    inkPrimary: Color(hex: 0xF5F5F5),
-    inkSecondary: Color(hex: 0xA0A0A0),
-    accent: Color(hex: 0x38BDF8),
-    success: Color(hex: 0x34D399),
-    warning: Color(hex: 0xFBBF24),
-    danger: Color(hex: 0xF87171)
-  )
+  public init(tokens: BrokThemeTokens, isDark: Bool) {
+    self.tokens = tokens
+    self.isDark = isDark
+  }
 
-  public static let light = ThemePalette(
-    isDark: false,
-    canvas: Color(hex: 0xFAF9F7),
-    sidebar: Color(hex: 0xF2F0EC),
-    card: Color(hex: 0xFFFFFF),
-    elevatedCard: Color(hex: 0xF7F5F0),
-    border: Color(hex: 0xE4E1DA),
-    inkPrimary: Color(hex: 0x141414),
-    inkSecondary: Color(hex: 0x5C5A55),
-    accent: Color(hex: 0x0284C7),
-    success: Color(hex: 0x059669),
-    warning: Color(hex: 0xD97706),
-    danger: Color(hex: 0xDC2626)
-  )
+  public static let dark = ThemePalette(tokens: .dark, isDark: true)
+  public static let light = ThemePalette(tokens: .light, isDark: false)
+
+  public var background: Color { Color(hex: tokens.background) }
+  public var canvas: Color { background }
+  public var sidebar: Color { Color(hex: tokens.sidebar) }
+  public var card: Color { Color(hex: tokens.panel) }
+  public var panel: Color { Color(hex: tokens.panel) }
+  public var overlay: Color { Color(hex: tokens.overlay) }
+  public var raised: Color { Color(hex: tokens.raised) }
+  public var elevatedCard: Color { raised }
+  public var ink: Color { Color(hex: tokens.ink) }
+  public var inkPrimary: Color { ink }
+  public var secondary: Color { Color(hex: tokens.secondary) }
+  public var inkSecondary: Color { secondary }
+  public var faint: Color { Color(hex: tokens.faint) }
+  public var accent: Color { Color(hex: tokens.accent) }
+  public var accentStrong: Color { Color(hex: tokens.accentStrong) }
+  public var solid: Color { Color(hex: tokens.solid) }
+  public var onSolid: Color { Color(hex: tokens.onSolid) }
+  public var onAccent: Color { Color(hex: tokens.onAccent) }
+  public var success: Color { Color(hex: tokens.success) }
+  public var warning: Color { Color(hex: tokens.warning) }
+  public var danger: Color { Color(hex: tokens.danger) }
+  public var border: Color { Color(wash: tokens.line) }
+  public var line: Color { border }
+  public var hairline: Color { isDark ? Color(hex: 0xF5F5F5).opacity(0.059) : Color(hex: 0x1C1C1C).opacity(0.078) }
+  public var borderStrong: Color { Color(wash: tokens.borderStrong) }
+  public var hover: Color { Color(wash: tokens.hover) }
+  public var selected: Color { Color(wash: tokens.selected) }
+  public var bubble: Color { Color(wash: tokens.bubble) }
+  public var track: Color { Color(wash: tokens.track) }
+  public var pill: Color { isDark ? overlay : track }
+  public var userBubble: Color { isDark ? Color(hex: 0xF5F5F5).opacity(0.18) : Color(hex: 0x1C1C1C) }
+  public var onUserBubble: Color { .white }
+  public var assistantBubble: Color { bubble }
+  public var edge: Color { isDark ? Color(hex: 0xF5F5F5).opacity(0.10) : Color(hex: 0x1C1C1C).opacity(0.122) }
 
   public static func resolve(_ preference: AppearancePreference, systemScheme: ColorScheme) -> ThemePalette {
     switch preference {
@@ -90,12 +87,42 @@ public struct ThemePalette: Sendable {
   }
 }
 
+/// Serein's exact spacing, corner radii, and type scale shared across Brok Bot screens.
+public enum UIStyle {
+  public static let chromeInset: CGFloat = 8
+  public static let contentRadius: CGFloat = 10
+  public static let panelRadius: CGFloat = 10
+  public static let controlRadius: CGFloat = 6
+  public static let rowRadius: CGFloat = 8
+  public static let bubbleRadius: CGFloat = 16
+  public static let composerWidth: CGFloat = 768
+  public static let composerRadius: CGFloat = 26
+  public static let listWidth: CGFloat = 768
+  public static let cardsWidth: CGFloat = 960
+  public static let sidebarUsual: CGFloat = 244
+  public static let sidebarRailWidth: CGFloat = 62
+  public static let sidebarRowHeight: CGFloat = 30
+  public static let headerHeight: CGFloat = 44
+
+  public static func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    .system(size: size, weight: weight)
+  }
+
+  public static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    .system(size: size, weight: weight, design: .monospaced)
+  }
+}
+
 public extension Color {
   init(hex: UInt32, opacity: Double = 1.0) {
     let r = Double((hex >> 16) & 0xFF) / 255.0
     let g = Double((hex >> 8) & 0xFF) / 255.0
     let b = Double(hex & 0xFF) / 255.0
     self.init(.sRGB, red: r, green: g, blue: b, opacity: opacity)
+  }
+
+  init(wash: ThemeWash) {
+    self.init(hex: wash.rgb, opacity: wash.opacity)
   }
 }
 
@@ -105,8 +132,8 @@ public enum SandboxedArtifactHTML {
   public static let cspDirective = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;"
 
   public static func wrap(bodyHTML: String, isDark: Bool = true) -> String {
-    let bg = isDark ? "#121212" : "#FAF9F7"
-    let fg = isDark ? "#F5F5F5" : "#141414"
+    let bg = isDark ? "#121212" : "#FCFCFC"
+    let fg = isDark ? "#F5F5F5" : "#1C1C1C"
     return """
     <!doctype html>
     <html>

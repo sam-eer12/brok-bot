@@ -2,6 +2,7 @@ import BrokCore
 import SwiftUI
 import WebKit
 
+/// Serein-inspired centered 768pt transcript + 26pt floating pill composer for Brok Bot.
 public struct BrokChatView: View {
   @Bindable public var state: BrokAppState
   public var palette: ThemePalette
@@ -18,12 +19,13 @@ public struct BrokChatView: View {
     HSplitView {
       VStack(spacing: 0) {
         headerBar
-        Divider().overlay(palette.border)
+        Rectangle().fill(palette.hairline).frame(height: 0.5)
         transcriptScroll
         approvalBanner
         errorBanner
-        Divider().overlay(palette.border)
         composerBar
+          .padding(.horizontal, 16)
+          .padding(.bottom, 14)
       }
       .frame(minWidth: 420)
 
@@ -31,32 +33,45 @@ public struct BrokChatView: View {
         VStack(spacing: 0) {
           HStack {
             Label("Sandboxed Artifact", systemImage: "shield.lefthalf.filled")
-              .font(.headline)
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(palette.ink)
             Spacer()
             Button("Close") { showArtifactPane = false }
+              .buttonStyle(.plain)
+              .foregroundStyle(palette.secondary)
           }
           .padding(12)
-          .background(palette.sidebar)
-          Divider().overlay(palette.border)
+          .background(palette.panel)
+          Rectangle().fill(palette.hairline).frame(height: 0.5)
           SandboxedArtifactWebView(html: SandboxedArtifactHTML.wrap(bodyHTML: html, isDark: palette.isDark))
         }
         .frame(minWidth: 320, idealWidth: 420)
       }
     }
-    .background(palette.canvas)
+    .background(palette.background)
   }
 
   private var headerBar: some View {
-    HStack(spacing: 12) {
-      BrokStageView(state: state.visualState, tint: .sky, size: 36)
+    HStack(spacing: 10) {
+      if state.sidebarCollapsed {
+        Button {
+          state.sidebarCollapsed = false
+        } label: {
+          Image(systemName: "sidebar.left")
+            .foregroundStyle(palette.ink)
+        }
+        .buttonStyle(.plain)
+      }
 
-      VStack(alignment: .leading, spacing: 2) {
+      BrokStageView(state: state.visualState, tint: .sky, size: 32)
+
+      VStack(alignment: .leading, spacing: 1) {
         Text(activeAgentName)
-          .font(.headline)
-          .foregroundStyle(palette.inkPrimary)
-        Text(state.selectedModelID.isEmpty ? "No model selected (connect in Apps & Vault)" : state.selectedModelID)
-          .font(.caption)
-          .foregroundStyle(palette.inkSecondary)
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(palette.ink)
+        Text(state.selectedModelID.isEmpty ? "No model connected (open Settings › Providers)" : state.selectedModelID)
+          .font(.system(size: 11))
+          .foregroundStyle(palette.faint)
       }
 
       Spacer()
@@ -75,7 +90,7 @@ public struct BrokChatView: View {
         }
       }
       .labelsHidden()
-      .frame(width: 100)
+      .frame(width: 96)
 
       if state.selectedArtifactHTML != nil {
         Button {
@@ -86,8 +101,8 @@ public struct BrokChatView: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
-    .background(palette.sidebar)
+    .frame(height: UIStyle.headerHeight)
+    .background(palette.background)
   }
 
   private var activeAgentName: String {
@@ -99,16 +114,17 @@ public struct BrokChatView: View {
       LazyVStack(alignment: .leading, spacing: 14) {
         if state.messages.isEmpty && state.activeTurnID == nil {
           VStack(spacing: 12) {
-            BrokStageView(state: .idle, tint: .sky, size: 64)
+            BrokStageView(state: .idle, tint: .sky, size: 60)
             Text("Ask Brok anything")
-              .font(.title3.weight(.semibold))
-              .foregroundStyle(palette.inkPrimary)
+              .font(.system(size: 24, weight: .medium))
+              .tracking(-0.4)
+              .foregroundStyle(palette.ink)
             Text("Pure native Swift BYOK runtime · Local memory · Smart Trust approvals")
-              .font(.callout)
-              .foregroundStyle(palette.inkSecondary)
+              .font(.system(size: 13))
+              .foregroundStyle(palette.secondary)
           }
           .frame(maxWidth: .infinity)
-          .padding(.top, 72)
+          .padding(.top, 84)
         }
 
         ForEach(state.messages) { msg in
@@ -122,37 +138,39 @@ public struct BrokChatView: View {
             if !state.streamingThinkingText.isEmpty {
               DisclosureGroup("Thinking Trail") {
                 Text(state.streamingThinkingText)
-                  .font(.caption.monospaced())
-                  .foregroundStyle(palette.inkSecondary)
+                  .font(UIStyle.mono(11))
+                  .foregroundStyle(palette.secondary)
                   .frame(maxWidth: .infinity, alignment: .leading)
               }
               .padding(10)
-              .background(palette.card)
-              .clipShape(RoundedRectangle(cornerRadius: 8))
+              .background(palette.panel, in: RoundedRectangle(cornerRadius: UIStyle.rowRadius))
             }
 
             if !state.streamingToolEvents.isEmpty {
               VStack(alignment: .leading, spacing: 4) {
                 ForEach(state.streamingToolEvents, id: \.self) { tool in
                   Label(tool, systemImage: "wrench.and.screwdriver")
-                    .font(.caption)
-                    .foregroundStyle(palette.inkSecondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.secondary)
                 }
               }
             }
 
             if !state.streamingAssistantText.isEmpty {
               Text(state.streamingAssistantText)
+                .font(.system(size: 14))
+                .lineSpacing(5)
                 .textSelection(.enabled)
-                .foregroundStyle(palette.inkPrimary)
-                .padding(12)
-                .background(palette.card)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .foregroundStyle(palette.ink)
+                .padding(14)
+                .background(palette.assistantBubble, in: RoundedRectangle(cornerRadius: UIStyle.bubbleRadius))
             }
           }
         }
       }
-      .padding(16)
+      .frame(maxWidth: UIStyle.composerWidth)
+      .frame(maxWidth: .infinity)
+      .padding(20)
     }
   }
 
@@ -166,11 +184,11 @@ public struct BrokChatView: View {
               .foregroundStyle(palette.warning)
             VStack(alignment: .leading, spacing: 2) {
               Text("Smart Trust Approval: \(req.toolName)")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.inkPrimary)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(palette.ink)
               Text(req.summary)
-                .font(.caption)
-                .foregroundStyle(palette.inkSecondary)
+                .font(.system(size: 12))
+                .foregroundStyle(palette.secondary)
             }
             Spacer()
             Button("Deny") {
@@ -182,11 +200,14 @@ public struct BrokChatView: View {
             .buttonStyle(.borderedProminent)
           }
           .padding(12)
-          .background(palette.elevatedCard)
-          .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.warning.opacity(0.6), lineWidth: 1))
-          .clipShape(RoundedRectangle(cornerRadius: 10))
+          .background(palette.raised, in: RoundedRectangle(cornerRadius: UIStyle.panelRadius))
+          .overlay(
+            RoundedRectangle(cornerRadius: UIStyle.panelRadius)
+              .stroke(palette.warning.opacity(0.6), lineWidth: 1)
+          )
         }
       }
+      .frame(maxWidth: UIStyle.composerWidth)
       .padding(.horizontal, 16)
       .padding(.bottom, 8)
     }
@@ -199,15 +220,17 @@ public struct BrokChatView: View {
         Image(systemName: "xmark.octagon.fill")
           .foregroundStyle(palette.danger)
         Text(err)
-          .font(.caption)
-          .foregroundStyle(palette.inkPrimary)
+          .font(.system(size: 12))
+          .foregroundStyle(palette.ink)
         Spacer()
         Button("Dismiss") { state.lastError = nil }
-          .font(.caption)
+          .font(.system(size: 12))
       }
       .padding(10)
-      .background(palette.danger.opacity(0.14))
+      .background(palette.danger.opacity(0.14), in: RoundedRectangle(cornerRadius: UIStyle.rowRadius))
+      .frame(maxWidth: UIStyle.composerWidth)
       .padding(.horizontal, 16)
+      .padding(.bottom, 8)
     }
   }
 
@@ -222,10 +245,11 @@ public struct BrokChatView: View {
         }
       } label: {
         Image(systemName: state.voiceController.isListening ? "mic.fill" : "mic")
-          .foregroundStyle(state.voiceController.isListening ? palette.danger : palette.inkSecondary)
+          .foregroundStyle(state.voiceController.isListening ? palette.danger : palette.secondary)
+          .frame(width: 28, height: 28)
       }
-      .buttonStyle(.borderless)
-      .help("Local voice dictation ($0 on-device)")
+      .buttonStyle(.plain)
+      .help("Local on-device voice dictation ($0)")
 
       TextField(
         state.activeTurnID == nil ? "Message Brok…" : "Steer active turn…",
@@ -233,6 +257,7 @@ public struct BrokChatView: View {
         axis: .vertical
       )
       .textFieldStyle(.plain)
+      .font(.system(size: 14))
       .lineLimit(1...5)
       .onSubmit { submitDraft() }
 
@@ -241,8 +266,13 @@ public struct BrokChatView: View {
           Task { await state.stopActiveTurn() }
         } label: {
           Label("Stop", systemImage: "stop.fill")
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(palette.danger.opacity(0.2), in: Capsule())
+            .foregroundStyle(palette.danger)
         }
-        .tint(palette.danger)
+        .buttonStyle(.plain)
         .keyboardShortcut(".", modifiers: .command)
       }
 
@@ -250,13 +280,20 @@ public struct BrokChatView: View {
         submitDraft()
       } label: {
         Image(systemName: "arrow.up.circle.fill")
-          .font(.title2)
+          .font(.system(size: 24))
+          .foregroundStyle(draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? palette.faint : palette.solid)
       }
-      .buttonStyle(.borderless)
+      .buttonStyle(.plain)
       .disabled(draftInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
-    .padding(12)
-    .background(palette.sidebar)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .frame(maxWidth: UIStyle.composerWidth)
+    .background(palette.pill, in: RoundedRectangle(cornerRadius: UIStyle.composerRadius))
+    .overlay(
+      RoundedRectangle(cornerRadius: UIStyle.composerRadius)
+        .stroke(palette.edge, lineWidth: 0.75)
+    )
   }
 
   private func submitDraft() {
@@ -273,38 +310,47 @@ private struct MessageRowView: View {
 
   var body: some View {
     HStack(alignment: .top) {
-      if message.role == .user { Spacer(minLength: 60) }
+      if message.role == .user { Spacer(minLength: 80) }
 
       VStack(alignment: .leading, spacing: 6) {
         if !message.thinking.isEmpty {
           DisclosureGroup("Thinking") {
             Text(message.thinking)
-              .font(.caption.monospaced())
-              .foregroundStyle(palette.inkSecondary)
+              .font(UIStyle.mono(11))
+              .foregroundStyle(palette.secondary)
           }
-          .font(.caption)
+          .font(.system(size: 12))
         }
 
         Text(message.content)
+          .font(.system(size: 14))
+          .lineSpacing(5)
           .textSelection(.enabled)
-          .foregroundStyle(palette.inkPrimary)
+          .foregroundStyle(message.role == .user ? palette.onUserBubble : palette.ink)
 
         if message.role == .assistant {
           HStack(spacing: 8) {
             Button(action: onSpeak) {
               Label("Speak", systemImage: "speaker.wave.2")
-                .font(.caption2)
+                .font(.system(size: 11))
+                .foregroundStyle(palette.secondary)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
           }
         }
       }
-      .padding(12)
-      .background(message.role == .user ? palette.accent.opacity(0.18) : palette.card)
-      .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.border, lineWidth: 1))
-      .clipShape(RoundedRectangle(cornerRadius: 10))
+      .padding(.horizontal, 14)
+      .padding(.vertical, 10)
+      .background(
+        message.role == .user ? palette.userBubble : palette.assistantBubble,
+        in: RoundedRectangle(cornerRadius: UIStyle.bubbleRadius)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: UIStyle.bubbleRadius)
+          .stroke(palette.hairline, lineWidth: message.role == .user ? 0 : 0.5)
+      )
 
-      if message.role != .user { Spacer(minLength: 60) }
+      if message.role != .user { Spacer(minLength: 80) }
     }
   }
 }

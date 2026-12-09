@@ -89,6 +89,39 @@ public struct LocalModelServerStatus: Equatable, Identifiable, Sendable {
   }
 }
 
+public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
+  case general
+  case providers
+  case connectors
+  case computer
+  case voice
+  case updates
+
+  public var id: String { rawValue }
+
+  public var title: String {
+    switch self {
+    case .general: return "General"
+    case .providers: return "Providers & Models"
+    case .connectors: return "Connectors & MCP"
+    case .computer: return "Computer & VMs"
+    case .voice: return "Voice & Shortcuts"
+    case .updates: return "Updates"
+    }
+  }
+
+  public var systemImage: String {
+    switch self {
+    case .general: return "slider.horizontal.3"
+    case .providers: return "cpu"
+    case .connectors: return "cable.connector"
+    case .computer: return "desktopcomputer"
+    case .voice: return "waveform"
+    case .updates: return "arrow.down.circle"
+    }
+  }
+}
+
 /// Primary `@Observable` presentation model for Brok Bot.
 /// Communicates with the agent orchestrator **exclusively through `any RuntimeBackendPort`** (Seam 1),
 /// allowing identical UI behavior over `LocalSwiftRuntime` or any v2 `RemoteCloudRuntime`.
@@ -97,6 +130,7 @@ public struct LocalModelServerStatus: Equatable, Identifiable, Sendable {
 public final class BrokAppState {
   public let runtime: any RuntimeBackendPort
   public let voiceController: LocalVoiceController
+  public let updateManager: BrokUpdateManager
 
   // Optional local-only stores for Memory/Usage/Connectors inspection & BYOK config
   public let memoryStore: MemoryStore?
@@ -105,12 +139,26 @@ public final class BrokAppState {
   public let toolCatalog: ToolCatalog?
   public let localRuntime: LocalSwiftRuntime?
   public let engineRouter: EngineRouter?
+  public let toolDispatcher: BrokToolDispatcher?
+  public let browserProvider: LocalWebKitBrowserProvider?
 
   // Navigation & Appearance
   public var selectedSection: SidebarSection = .chat
+  public var selectedSettingsCategory: SettingsCategory = .general
+  public var sidebarCollapsed: Bool = false
+  public var sidebarRail: Bool = false
   public var appearancePreference: AppearancePreference = .system
   public var showOnboarding: Bool = false
   public var showQuickBar: Bool = false
+  public var keepAwakeWhileWorking: Bool = false {
+    didSet {
+      if keepAwakeWhileWorking && activeTurnID != nil {
+        _ = powerAssertion.acquire()
+      } else {
+        powerAssertion.release()
+      }
+    }
+  }
 
   // Active Chat & Streaming Turn
   public var currentThreadID: String = "thread-brok-main"
@@ -146,9 +194,12 @@ public final class BrokAppState {
   public var localServers: [LocalModelServerStatus] = []
   public var antigravityBinaryPath: String? = AntigravityDriver.discoverExecutable()
   public var openCodeBinaryPath: String? = nil
+  public var composioConnected: Bool = false
+  public var connectedMCPServers: [String] = []
 
   private var eventStreamTask: Task<Void, Never>?
   private var paths: BrokPaths
+  private let powerAssertion = PowerAssertionGuard()
 
   public init(
     runtime: any RuntimeBackendPort,
@@ -158,7 +209,10 @@ public final class BrokAppState {
     toolCatalog: ToolCatalog? = nil,
     localRuntime: LocalSwiftRuntime? = nil,
     engineRouter: EngineRouter? = nil,
+    toolDispatcher: BrokToolDispatcher? = nil,
+    browserProvider: LocalWebKitBrowserProvider? = nil,
     voiceController: LocalVoiceController = LocalVoiceController(),
+    updateManager: BrokUpdateManager = BrokUpdateManager(),
     paths: BrokPaths = .defaultPaths,
     showOnboarding: Bool = false
   ) {
@@ -169,10 +223,52 @@ public final class BrokAppState {
     self.toolCatalog = toolCatalog
     self.localRuntime = localRuntime
     self.engineRouter = engineRouter
+    self.toolDispatcher = toolDispatcher
+    self.browserProvider = browserProvider
     self.voiceController = voiceController
+    self.updateManager = updateManager
     self.paths = paths
     self.showOnboarding = showOnboarding
     self.openCodeBinaryPath = Self.discoverOpenCode()
+  }
+
+  public func openUpdateSettings() {
+    selectedSection = .settings
+    selectedSettingsCategory = .updates
+  }
+
+  public func startHostServices() async {
+    startListening()
+    if let toolCatalog, let toolDispatcher {
+      await NativeMacConnectorSuite.register(into: toolCatalog, dispatcher: toolDispatcher)
+    }
+    if let browserProvider {
+      try? await browserProvider.startIPCServer(socketURL: paths.browserIPCSocketURL)
+    }
+    await updateManager.performLaunchCheckIfNeeded()
+  }
+
+  public func saveComposioAPIKey(_ key: String, toolkits: [String] = []) async throws {
+    guard let secretStore else { return }
+    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    try await secretStore.setSecret(trimmed, forAccount: ComposioClient.secretAccountKey)
+    composioConnected = true
+    if let toolCatalog {
+      let client = ComposioClient(secretStore: secretStore)
+      _ = try? await client.syncIntoCatalog(toolCatalog, toolkits: toolkits)
+    }
+  }
+
+  public func connectHTTPMCP(serverID: String, name: String, endpointURL: URL, bearerToken: String? = nil) async throws {
+    let transport = HTTPMCPTransport(endpoint: endpointURL, bearerToken: bearerToken)
+    let client = MCPClient(serverID: serverID, transport: transport)
+    if let toolCatalog {
+      _ = try await client.syncIntoCatalog(toolCatalog, connectorName: name)
+    }
+    if !connectedMCPServers.contains(name) {
+      connectedMCPServers.append(name)
+    }
   }
 
   public var visualState: BrokVisualState {
@@ -568,6 +664,8 @@ public final class BrokAppState {
       toolCatalog: toolCatalog,
       localRuntime: runtime,
       engineRouter: router,
+      toolDispatcher: dispatcher,
+      browserProvider: browserProvider,
       paths: paths,
       showOnboarding: showOnboarding
     )
