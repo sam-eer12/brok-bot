@@ -101,10 +101,37 @@ public actor LocalWebKitBrowserProvider: BrowserProviderPort {
   public nonisolated let supportsInteractiveTakeover = true
 
   private let store: WebKitSessionStore
+  private var ipcServer: BrowserIPCSocketServer?
 
   @MainActor
   public init() {
     self.store = WebKitSessionStore()
+  }
+
+  public func startIPCServer(socketURL: URL = BrokPaths.defaultPaths.browserIPCSocketURL) async throws {
+    if ipcServer != nil { return }
+    let server = BrowserIPCSocketServer(socketURL: socketURL) { [weak self] request in
+      guard let self else {
+        return BrowserIPCResponse(ok: false, error: "Browser provider shut down.")
+      }
+      do {
+        let handle = try await self.openSession(scope: BrowserSessionScope(
+          sessionID: request.sessionID,
+          agentID: "brok-browser-mcp"
+        ))
+        let output = try await self.execute(action: request.action, in: handle)
+        return BrowserIPCResponse(ok: true, output: output)
+      } catch {
+        return BrowserIPCResponse(ok: false, error: error.localizedDescription)
+      }
+    }
+    try await server.start()
+    ipcServer = server
+  }
+
+  public func stopIPCServer() async {
+    await ipcServer?.stop()
+    ipcServer = nil
   }
 
   public func openSession(scope: BrowserSessionScope) async throws -> BrowserSessionHandle {

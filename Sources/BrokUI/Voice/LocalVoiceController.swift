@@ -24,7 +24,7 @@ public final class LocalVoiceController {
   private let delegateBridge: SpeechDelegateBridge
   private let sttBackend: (any LocalSTTBackendPort)?
 
-  public init(sttBackend: (any LocalSTTBackendPort)? = nil) {
+  public init(sttBackend: (any LocalSTTBackendPort)? = AppleOnDeviceSTT()) {
     self.sttBackend = sttBackend
     self.delegateBridge = SpeechDelegateBridge()
     self.synthesizer.delegate = delegateBridge

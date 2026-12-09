@@ -3,7 +3,9 @@ import Foundation
 
 /// Stdio JSON-RPC 2.0 MCP bridge (`brok-browser-mcp`) exposing Brok's browser tools
 /// (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_scroll`)
-/// to OpenCode ACP and Antigravity CLI ACP turns.
+/// to OpenCode ACP and Antigravity CLI ACP turns, forwarding over Unix domain socket
+/// (`BROK_BROWSER_SOCKET` or `BrokPaths.defaultPaths.browserIPCSocketURL`) to the live
+/// `LocalWebKitBrowserProvider` host when running.
 private func advertisedTools() -> [[String: Any]] {
   [
     [
@@ -90,6 +92,13 @@ private func writeResponse(_ object: [String: Any]) {
   FileHandle.standardOutput.write(Data([0x0A]))
 }
 
+private func resolveSocketURL() -> URL {
+  if let override = ProcessInfo.processInfo.environment["BROK_BROWSER_SOCKET"], !override.isEmpty {
+    return URL(fileURLWithPath: override)
+  }
+  return BrokPaths.defaultPaths.browserIPCSocketURL
+}
+
 while let line = readLine(strippingNewline: true) {
   guard !line.isEmpty,
         let data = line.data(using: .utf8),
@@ -137,15 +146,36 @@ while let line = readLine(strippingNewline: true) {
       break
     }
 
-    let summary = UntrustedDataFencing.wrap(
-      source: "brok-browser-mcp",
-      content: "Queued browser action: \(action) (connect BrokMac WebKit host IPC socket for live execution)."
-    )
+    let socketURL = resolveSocketURL()
+    let sessionID = (args["session_id"] as? String)
+      ?? ProcessInfo.processInfo.environment["BROK_BROWSER_SESSION"]
+      ?? "brok-mcp-default"
+
+    let resultText: String
+    if FileManager.default.fileExists(atPath: socketURL.path) {
+      do {
+        let client = BrowserIPCSocketClient(socketURL: socketURL)
+        let response = try client.send(BrowserIPCRequest(sessionID: sessionID, action: action))
+        if response.ok, let output = response.output {
+          resultText = UntrustedDataFencing.wrap(source: output.source, content: output.content)
+        } else {
+          resultText = "Browser IPC error: \(response.error ?? "Unknown error")"
+        }
+      } catch {
+        resultText = "Browser IPC connection failed (\(error.localizedDescription)). Ensure Brok Bot is running."
+      }
+    } else {
+      resultText = UntrustedDataFencing.wrap(
+        source: "brok-browser-mcp",
+        content: "Queued browser action \(action), but Brok Bot WebKit IPC socket is not listening at \(socketURL.path). Launch Brok Bot to execute live browser tabs."
+      )
+    }
+
     writeResponse([
       "jsonrpc": "2.0",
       "id": id,
       "result": [
-        "content": [["type": "text", "text": summary]],
+        "content": [["type": "text", "text": resultText]],
       ],
     ])
   default:

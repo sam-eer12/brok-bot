@@ -11,6 +11,8 @@ let package = Package(
     .executable(name: "Brok", targets: ["BrokMac"]),
     .executable(name: "brok-browser-mcp", targets: ["BrokBrowserMCP"]),
     .executable(name: "brok-process-host", targets: ["BrokProcessHost"]),
+    .executable(name: "brok-mac-guest", targets: ["BrokMacGuest"]),
+    .executable(name: "brok-mac-provisioner", targets: ["BrokMacProvision"]),
   ],
   targets: [
     .target(
@@ -40,6 +42,13 @@ let package = Package(
     ),
     .executableTarget(
       name: "BrokProcessHost"
+    ),
+    .executableTarget(
+      name: "BrokMacGuest",
+      dependencies: ["BrokCore"]
+    ),
+    .executableTarget(
+      name: "BrokMacProvision"
     ),
     .testTarget(
       name: "BrokCoreTests",
