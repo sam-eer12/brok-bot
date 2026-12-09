@@ -322,9 +322,7 @@ struct BrokPanelList: View {
         BrokChildRows(browser: browser, board: browser.agentTabs, selection: selection,
                         except: Set(relay.team.profiles.map(\.id).filter { $0 != mainID }))
       }
-      // A caption only over a crew; a first run sees no headings, and Add an assistant once Brok can think.
-      let crew: Bool = !relay.team.teams.isEmpty || relay.team.profiles.count > 1
-      if crew { SidebarCaption("Assistants").padding(.top, 10) }
+      // The bots the person made sit straight under the main bot, with no caption.
       // The rest of the crew: the teams as contacts, then every other assistant in the list.
       VStack(alignment: .leading, spacing: 2) {
         ForEach(relay.team.teams, id: \.id) { group in
@@ -337,11 +335,9 @@ struct BrokPanelList: View {
             .contextMenu { TeamMenuItems(relay: relay, group: group) { AssistantConfirm.renameTeam(relay, group) } }
         }
         AssistantSidebarList(browser: browser, agent: agent, selection: selection, includesMain: false)
-        if !rail, BrokSurface.connected(agent) { NewAssistantRow(selection: selection) }
         // The rail has room for neither that row nor the title bar's +: one + tile opens both.
         if rail { RailCreateTile(selection: selection) }
       }
-      .padding(.top, crew ? 0 : 10)
       // Rows dragged from the list below land on the teams here.
       .coordinateSpace(name: AssistantDragController.space)
       .onPreferenceChange(AssistantRowFrameKey.self) { drag.frames = $0 }
@@ -424,6 +420,11 @@ enum SidebarRemindersWhen {
 private struct TeamContactRow: View {
   @ObservedObject var relay: RelayOrchestrator
   let group: AssistantGroup
+  /// Who is on the team, by name: the line under its name.
+  private var members: String {
+    let names = group.memberIDs.compactMap { id in relay.team.profiles.first { $0.id == id }?.name }
+    return names.isEmpty ? "Team" : "Team · " + names.joined(separator: ", ")
+  }
   var selection: Namespace.ID
   let selected: Bool
   /// An assistant dragged from the list is over this row and may join.
@@ -438,15 +439,18 @@ private struct TeamContactRow: View {
         TeamFaceStack(relay: relay, group: group, size: AssistantMetrics.railFace * 0.62, ground: selected ? p.selected : p.sidebar, limit: 2, counts: false)
           .frame(width: AssistantMetrics.railTile.width, height: AssistantMetrics.railTile.height)
       } else {
-        HStack(spacing: AssistantMetrics.listRowGap) {
-          TeamFaceStack(relay: relay, group: group, size: AssistantMetrics.listFace * 0.62, ground: selected ? p.selected : p.sidebar, limit: 2, counts: false)
-            .frame(width: AssistantMetrics.listFace)
-          Text(verbatim: group.name).font(UIStyle.font(12.5)).foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.horizontal, AssistantMetrics.listRowPaddingH).padding(.vertical, AssistantMetrics.listRowPaddingV)
+        HStack(spacing: 12) {
+          TeamFaceStack(relay: relay, group: group, size: AssistantMetrics.contactFace * 0.62, ground: selected ? p.selected : p.sidebar, limit: 2, counts: false)
+            .frame(width: AssistantMetrics.contactFace, height: AssistantMetrics.contactFace)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: group.name).font(UIStyle.font(13.5)).foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+            Text(verbatim: members).font(UIStyle.font(12)).foregroundStyle(p.secondary).lineLimit(1).truncationMode(.tail)
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.horizontal, 10)
       }
     }
-    .buttonStyle(AssistantListRowStyle(selected: selected, hovered: hovered || dropping, selection: selection, fitsContent: rail))
+    .buttonStyle(AssistantListRowStyle(selected: selected, hovered: hovered || dropping, selection: selection, fitsContent: rail,
+                                       rowHeight: AssistantMetrics.contactRowHeight))
     .sidebarRailCentred(rail)
     .help(rail ? group.name : "")
     .background {
@@ -516,37 +520,39 @@ private struct BrokContactRow: View {
     let showing = browser.section == ShellSection.brok && surface.view == .chat && relay.team.activeID == relay.team.main?.id
       && relay.activeTeamID == nil
     let name = relay.team.main?.name ?? RelayTeam.mainName
-    // The rail draws the mark alone, at the faces' size.
-    let face: CGFloat = rail ? AssistantMetrics.railFace : AssistantMetrics.listFace
-    let mark = BrokHologramMark(size: face, turning: status.spins)
+    // The rail draws the face alone, at the faces' size; the list centres a large one over its name.
+    let face: CGFloat = rail ? AssistantMetrics.railFace : AssistantMetrics.heroFace
+    let dotSide: CGFloat = max(8, face * 0.2)
+    let mark = MainBotFace(size: face, working: status.spins)
       .overlay(alignment: .bottomTrailing) {
-        if let dot = faceDot(status) {
-          Circle().fill(dot).frame(width: face * 0.28, height: face * 0.28)
-            .padding(1).background(showing ? p.selected : p.sidebar, in: Circle())
-            .offset(x: 1, y: 1)
+        if let dot = faceDot(status, unread: marked) {
+          Circle().fill(dot).frame(width: dotSide, height: dotSide)
+            .padding(2).background(showing ? p.selected : p.sidebar, in: Circle())
+            .offset(x: -face * 0.02, y: -face * 0.02)
         }
       }
     Button { SidebarPlaces.show(.brok, browser: browser) } label: {
       if rail {
         mark.frame(width: AssistantMetrics.railTile.width, height: AssistantMetrics.railTile.height)
       } else {
-        HStack(spacing: AssistantMetrics.listRowGap) {
-          mark
-          HStack(spacing: 6) {
-            Text(name).font(UIStyle.font(12.5)).foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
-            if status == .paused {
-              Text(status.words).font(UIStyle.font(11)).foregroundStyle(p.secondary)
-                .lineLimit(1).truncationMode(.tail)
-            }
-          }.frame(maxWidth: .infinity, alignment: .leading)
-          if status == .unread || marked {
-            Circle().fill(p.accent).frame(width: 8, height: 8).frame(width: 24, height: 24).accessibilityHidden(true)
+        VStack(spacing: 8) {
+          mark.background {
+            Circle().fill(showing ? p.selected : hovered ? p.hover : .clear)
+              .padding(-6)
           }
-        }.padding(.horizontal, AssistantMetrics.listRowPaddingH).padding(.vertical, AssistantMetrics.listRowPaddingV)
+          HStack(spacing: 6) {
+            Text(name).font(UIStyle.font(13.5)).foregroundStyle(p.ink).lineLimit(1).truncationMode(.tail)
+            if status == .paused {
+              Text(status.words).font(UIStyle.font(11)).foregroundStyle(p.secondary).lineLimit(1)
+            }
+          }
+        }
+        .frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 12)
       }
     }
-    .buttonStyle(AssistantListRowStyle(selected: showing, hovered: hovered, selection: selection, fitsContent: rail))
+    .modifier(MainBotButtonStyle(rail: rail, selected: showing, hovered: hovered, selection: selection))
     .sidebarRailCentred(rail)
+    .padding(.bottom, rail ? 0 : 8)
     .onHover { hovered = $0 }
       .help("\(name) · \(status.spoken)").accessibilityLabel(name)
       .accessibilityValue(marked && status != .unread ? "\(status.spoken), unread" : status.spoken)
@@ -571,10 +577,13 @@ private struct BrokContactRow: View {
     return AssistantRowMenu.items(relay: relay, profile: main) { AssistantInspector.shared.show(id, tab: .details) }
       .filter { $0.title != "Pin" && $0.title != "Unpin" } + AssistantRowMenu.brokItems(relay: relay)
   }
-  /// As on every assistant row (`AssistantRowFace`): an unread reply lights the row's end instead.
-  private func faceDot(_ status: BrokStatus) -> Color? {
+  /// Green while it works, amber while it needs you, the accent while it is ready or has an
+  /// unread reply; none while it cannot think yet.
+  private func faceDot(_ status: BrokStatus, unread: Bool) -> Color? {
     if status.spins { return p.success }
-    return status == .needsYou ? p.warning : nil
+    if status == .needsYou { return p.warning }
+    if status == .unread || unread || status == .ready { return p.accent }
+    return nil
   }
 }
 
@@ -650,5 +659,21 @@ struct TeamMenuItems: View {
     BrokMenuItem.action("Export Team…") { relay.exportTeam(group.id) }
     BrokMenuItem.divider
     BrokMenuItem.action("Delete Team…", destructive: true) { AssistantConfirm.deleteTeam(relay, group) }
+  }
+}
+
+/// The main bot's button: the rail's tile keeps the list's selection plate; the hero draws its own
+/// halo behind the face, so it sits bare at the top of the list.
+private struct MainBotButtonStyle: ViewModifier {
+  let rail: Bool
+  let selected: Bool
+  let hovered: Bool
+  var selection: Namespace.ID
+  func body(content: Content) -> some View {
+    if rail {
+      content.buttonStyle(AssistantListRowStyle(selected: selected, hovered: hovered, selection: selection, fitsContent: true))
+    } else {
+      content.buttonStyle(.plain)
+    }
   }
 }

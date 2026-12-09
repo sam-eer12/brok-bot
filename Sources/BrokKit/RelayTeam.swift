@@ -201,7 +201,8 @@ public struct RelayTeam: Codable, Equatable, Sendable {
 
   /// The first profile's fixed id, which single-assistant setups migrate into.
   public static let mainID = "main"
-  public static let mainName = "Brok"
+  /// The main bot, the one every install starts with. The app is Brok Bot; its main bot is Babbage.
+  public static let mainName = "Babbage"
   /// The default name before the assistant took the app's name.
   public static let formerMainName = "Relay"
 

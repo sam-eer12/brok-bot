@@ -32,14 +32,13 @@ struct WallSidebar: View {
         if !showsRail {
           Spacer(minLength: 0)
           Button { SearchPaletteCenter.shared.open = true } label: {
-            InterfaceIcon(systemName: "magnifyingglass", size: 12)
-          }.buttonStyle(GhostChromeStyle()).help("Search · ⌘K").accessibilityLabel("Search")
+            InterfaceIcon(systemName: "magnifyingglass", size: 14)
+          }.buttonStyle(SidebarCircleButtonStyle()).help("Search · ⌘K").accessibilityLabel("Search")
           BrokMenuButton(SidebarCreateItems.label, help: SidebarCreateItems.label, leading: true) {
             SidebarCreateItems.menuItems()
           } label: {
-            InterfaceIcon(systemName: "plus", size: 12).foregroundStyle(p.ink.opacity(0.85))
-              .frame(width: 26, height: 20).contentShape(Rectangle())
-          }.buttonStyle(GhostChromeStyle())
+            InterfaceIcon(systemName: "plus", size: 14)
+          }.buttonStyle(SidebarCircleButtonStyle())
         }
       }.padding(.horizontal, UIStyle.chromeInset)
       SidebarPanel(mode: .brok, browser: browser, agent: agent, selection: selection)
@@ -687,9 +686,10 @@ struct SidebarFooter: View {
   @Environment(\.palette) private var p
   @Environment(\.sidebarRail) private var rail
 
+  /// The person: their initials and name open the account menu; the round button beside them
+  /// opens the Marketplace (apps, connections and plugins). The rail keeps the initials alone.
   var body: some View {
-    VStack(spacing: 2) {
-      Rectangle().fill(p.line).frame(height: UIStyle.hairline).padding(.horizontal, 6).padding(.bottom, 6)
+    HStack(spacing: 8) {
       // Brok's own dropdown (BrokMenu.swift), like every menu in the app; it opens upward here.
       BrokMenuButton("Account and settings", help: "Settings, Marketplace and usage", width: 250, leading: true,
                        previewNotification: "BrokPreviewAccountMenu") {
@@ -699,25 +699,41 @@ struct SidebarFooter: View {
         BrokMenuItem.divider
         BrokMenuItem.action("Usage", icon: "gauge.with.dots.needle.33percent") { openSettings("Usage") }
       } label: {
-        SidebarRowLabel(personName) { face }.lineLimit(1).truncationMode(.middle)
-          .contentShape(Rectangle())
+        if rail {
+          initials.frame(width: AssistantMetrics.railTile.width, height: AssistantMetrics.railIconHeight)
+        } else {
+          HStack(spacing: 12) {
+            initials
+            Text(personName).font(UIStyle.font(13.5)).foregroundStyle(p.ink).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+          }.padding(.horizontal, 6).padding(.vertical, 6).contentShape(Rectangle())
+        }
       }
-      .buttonStyle(AssistantListRowStyle(selected: browser.showSettings || browser.showMarketplace, hovered: hovered,
-                                         selection: selection, fitsContent: rail))
+      .buttonStyle(AssistantListRowStyle(selected: browser.showSettings, hovered: hovered,
+                                         selection: selection, fitsContent: true))
       .sidebarRailCentred(rail)
       .onHover { hovered = $0 }
       .accessibilityValue(personName)
-    }.padding(.bottom, 8)
+      if !rail {
+        Button { browser.showMarketplace = true } label: {
+          InterfaceIcon(systemName: "square.grid.2x2.badge.plus", size: 15)
+        }
+        .buttonStyle(SidebarCircleButtonStyle(diameter: 34))
+        .help("Marketplace · apps, connections and plugins").accessibilityLabel("Marketplace")
+      }
+    }.padding(.bottom, 10).padding(.top, 4)
   }
 
   private var personName: String {
     let name = NSFullUserName().trimmingCharacters(in: .whitespaces)
     return name.isEmpty ? "You" : name
   }
-  private var face: some View {
-    let side: CGFloat = rail ? 22 : AssistantMetrics.listFace
-    return Text(String(personName.prefix(1)).uppercased()).font(UIStyle.font(rail ? 11 : 10, weight: .semibold))
-      .foregroundStyle(p.ink).frame(width: side, height: side).background(p.track, in: Circle())
+  private var initials: some View {
+    let side: CGFloat = rail ? 28 : 34
+    return Text(SidebarInitials.of(personName)).font(UIStyle.font(rail ? 11 : 12.5, weight: .medium))
+      .foregroundStyle(p.secondary).frame(width: side, height: side)
+      .background(p.track, in: Circle())
+      .overlay(Circle().strokeBorder(p.line, lineWidth: UIStyle.hairline))
   }
   /// The way the composer's commands open a Settings page (ComposerCommands), also when Settings
   /// already shows.

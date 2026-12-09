@@ -313,7 +313,12 @@ enum AssistantMetrics {
   /// Compact sidebar rows keep their density when widened; text-size accessibility still scales them.
   static let listFace: CGFloat = 18
   static let listRowHeight: CGFloat = 30
-  static let listRowRadius: CGFloat = 6
+  /// A bot's row in the sidebar: its 36-point face beside two lines (name, last words).
+  static let contactFace: CGFloat = 36
+  static let contactRowHeight: CGFloat = 56
+  /// The main bot's face at the top of the sidebar, its name under it.
+  static let heroFace: CGFloat = 58
+  static let listRowRadius: CGFloat = 12
   static let listRowPaddingV: CGFloat = 3
   static let listRowPaddingH: CGFloat = 8
   static let listRowGap: CGFloat = 8

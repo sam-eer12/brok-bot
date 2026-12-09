@@ -5,9 +5,9 @@ import SwiftUI
 /// or a team (the New team sheet). The title bar's + and the rail's + tile open these two items.
 struct SidebarCreateItems: View {
   /// The tooltip and the accessibility label of either +.
-  static let label = "New Brok or team"
+  static let label = "New bot or team"
   @BrokMenuBuilder static func menuItems() -> [BrokMenuItem] {
-    BrokMenuItem.action("New Brok", icon: "person.badge.plus") {
+    BrokMenuItem.action("New bot", icon: "person.badge.plus") {
       NotificationCenter.default.post(name: AssistantSidebarState.newAssistant, object: nil)
     }
     BrokMenuItem.action("New team", icon: "person.2") {
@@ -15,7 +15,7 @@ struct SidebarCreateItems: View {
     }
   }
   var body: some View {
-    Button("New Brok", systemImage: "person.badge.plus") {
+    Button("New bot", systemImage: "person.badge.plus") {
       NotificationCenter.default.post(name: AssistantSidebarState.newAssistant, object: nil)
     }
     Button("New team", systemImage: "person.2") { TeamSheets.shared.present(.newTeam(.home)) }
@@ -30,7 +30,7 @@ struct RailCreateTile: View {
   @State private var hovered = false
   @Environment(\.palette) private var p
   var body: some View {
-    BrokMenuButton(SidebarCreateItems.label, help: "\(SidebarCreateItems.label) · ⌃⌘N for a new Brok", leading: true) {
+    BrokMenuButton(SidebarCreateItems.label, help: "\(SidebarCreateItems.label) · ⌃⌘N for a new bot", leading: true) {
       SidebarCreateItems.menuItems()
     } label: {
       SidebarRowLabel(SidebarCreateItems.label) {

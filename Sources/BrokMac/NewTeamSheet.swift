@@ -399,13 +399,13 @@ private struct BlankTeam: View {
           AssistantMark(tint: AssistantColour.next(used: relay.team.profiles.map(\.colour)), size: 16)
           TextField("Name", text: $newName).textFieldStyle(.plain).font(UIStyle.body)
             .onSubmit(addAssistant).onExitCommand { naming = false; newName = "" }
-            .accessibilityLabel("New Brok's name")
+            .accessibilityLabel("New bot's name")
         }.frame(height: 30).padding(.horizontal, 6).background(p.hover, in: RoundedRectangle(cornerRadius: UIStyle.controlRadius))
       } else {
         Button { naming = true } label: {
           HStack(spacing: 8) {
             InterfaceIcon(systemName: "plus", size: 12).foregroundStyle(p.secondary)
-            Text("New Brok").font(UIStyle.body).foregroundStyle(p.ink)
+            Text("New bot").font(UIStyle.body).foregroundStyle(p.ink)
           }.frame(height: 30)
         }.buttonStyle(.pressable)
           .help("Add a new Brok to this team")

@@ -221,13 +221,13 @@ struct NewAssistantRow: View {
       HStack(spacing: AssistantMetrics.listRowGap) {
         InterfaceIcon(systemName: "plus", size: 12).foregroundStyle(p.secondary)
           .frame(width: AssistantMetrics.listFace, height: AssistantMetrics.listFace)
-        Text("New Brok").font(UIStyle.font(12.5)).foregroundStyle(p.secondary)
+        Text("New bot").font(UIStyle.font(12.5)).foregroundStyle(p.secondary)
         Spacer(minLength: 4)
       }.padding(.horizontal, AssistantMetrics.listRowPaddingH)
     }.buttonStyle(AssistantListRowStyle(selected: false, hovered: hovered, selection: selection))
       .onHover { hovered = $0 }
-      .help("New Brok · ⌃⌘N")
-      .accessibilityLabel("New Brok")
+      .help("New bot · ⌃⌘N")
+      .accessibilityLabel("New bot")
   }
 }
 
@@ -526,7 +526,7 @@ private struct AssistantSidebarListBody: View {
   private var motion: Animation? { others.count > 60 ? nil : Motion.entering(reduceMotion) }
   private var rowTransition: AnyTransition { Motion.arrival(reduceMotion) }
   /// A row and the 2-point gap after it, for the rows that make room during a drag.
-  private var rowPitch: CGFloat { UIStyle.wide(AssistantMetrics.listRowHeight) + 2 }
+  private var rowPitch: CGFloat { UIStyle.wide(AssistantMetrics.contactRowHeight) + 2 }
   /// The pill marks the main view: an assistant's row carries it while that chat shows full.
   private var showing: Bool { placement.place == .full && placement.view == .chat }
   /// One assistant's state. A preview draws the main row in the state it names (`--ui-brok-status`).
@@ -859,7 +859,8 @@ struct AssistantRow: View {
         renameRow
       } else {
         Button(action: click) { label }
-          .buttonStyle(AssistantListRowStyle(selected: selected, hovered: hovered || dropTarget, selection: selection))
+          .buttonStyle(AssistantListRowStyle(selected: selected, hovered: hovered || dropTarget, selection: selection,
+                                             rowHeight: AssistantMetrics.contactRowHeight))
       }
     }
     .background(dropTarget ? p.selected : .clear, in: RoundedRectangle(cornerRadius: AssistantMetrics.listRowRadius))
@@ -870,32 +871,31 @@ struct AssistantRow: View {
     Button("Pause") { type("Pause \(profile.name)") }
     if !isMain { Button("Delete…") { type("Delete \(profile.name)") } }
   }
-  private var badge: Provider? { AssistantRowFace.provider(relay, profile) }
+  /// The line under the name: a drop's words, the live state (Needs you, the step it is on), else
+  /// the last words in its chat, else its job.
+  private var subtitle: String {
+    if let words = dropHover?.words { return words }
+    if !words.isIdle { return words.text }
+    return relay.lastWords(of: profile.id) ?? words.text
+  }
   private var label: some View {
-    let shown: String = dropHover?.words ?? words.text
     // Small status text uses the checked neutral contrast on selection and hover washes.
-    let tone: Color = dropHover != nil || selected || hovered ? p.secondary : p.rowTone(words.tone)
-    return HStack(spacing: AssistantMetrics.listRowGap) {
-      AssistantRowFace(profile: profile, status: status, plane: plane, provider: badge)
-      HStack(spacing: 6) {
-        Text(verbatim: profile.name).font(UIStyle.font(12.5)).foregroundStyle(p.ink)
+    let live: Bool = dropHover != nil || !words.isIdle
+    let tone: Color = !live || selected || hovered ? p.secondary : p.rowTone(words.tone)
+    return HStack(spacing: 12) {
+      AssistantRowFace(profile: profile, status: status, size: AssistantMetrics.contactFace, plane: plane)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: profile.name).font(UIStyle.font(13.5)).foregroundStyle(p.ink)
           .lineLimit(1).truncationMode(.tail)
-          .layoutPriority(1)
-        // An idle row with nothing to say shows only its name; VoiceOver still reads Ready.
-        if dropHover != nil || !words.isIdle {
-          Text(verbatim: shown).font(UIStyle.font(11)).foregroundStyle(tone)
-            .lineLimit(1).truncationMode(.tail).frame(maxWidth: 100, alignment: .leading)
-        }
+        Text(verbatim: subtitle).font(UIStyle.font(12)).foregroundStyle(tone)
+          .lineLimit(1).truncationMode(.tail)
       }.frame(maxWidth: .infinity, alignment: .leading)
-      Group {
-        if unread {
-          Circle().fill(p.accent).frame(width: 8, height: 8)
-        } else {
-          InterfaceIcon(systemName: "chevron.right", size: 13).foregroundStyle(p.secondary).opacity(0.5)
-        }
-      }.frame(width: 24, height: 24).opacity(showsMore ? 0 : 1).accessibilityHidden(true)
+      if unread {
+        Circle().fill(p.accent).frame(width: 8, height: 8).frame(width: 24, height: 24)
+          .opacity(showsMore ? 0 : 1).accessibilityHidden(true)
+      }
     }
-    .padding(.horizontal, AssistantMetrics.listRowPaddingH).padding(.vertical, AssistantMetrics.listRowPaddingV)
+    .padding(.horizontal, 10)
   }
   /// The row's "…" (24 points, where the chevron is): the same items as the right-click menu, in
   /// the window.
@@ -930,15 +930,15 @@ struct AssistantRow: View {
   }
   /// The rename field sits outside the row's button, so it takes the keyboard and the clicks.
   private var renameRow: some View {
-    HStack(spacing: AssistantMetrics.listRowGap) {
-      AssistantRowFace(profile: profile, status: status, plane: p.sidebar, provider: badge)
+    HStack(spacing: 12) {
+      AssistantRowFace(profile: profile, status: status, size: AssistantMetrics.contactFace, plane: p.sidebar)
       TextField("Name", text: $draft).textFieldStyle(.plain).font(AssistantType.name).foregroundStyle(p.ink)
         .focused($renameFocused)
         .onSubmit { saveRename() }
         .onExitCommand { renaming = false }
         .onChange(of: renameFocused) { _, now in if !now { renaming = false } }
         .accessibilityLabel("Rename \(profile.name)")
-    }.padding(.horizontal, AssistantMetrics.listRowPaddingH).frame(height: UIStyle.wide(AssistantMetrics.listRowHeight))
+    }.padding(.horizontal, 10).frame(height: UIStyle.wide(AssistantMetrics.contactRowHeight))
       .background(p.hover, in: RoundedRectangle(cornerRadius: AssistantMetrics.listRowRadius, style: .continuous))
       .onAppear { renameFocused = true }
   }

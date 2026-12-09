@@ -174,8 +174,8 @@ struct AssistantDockRail: View {
           .frame(width: 44, height: 32).contentShape(Rectangle())
       }
       .buttonStyle(AssistantPressStyle())
-      .help("New Brok")
-      .accessibilityLabel("New Brok")
+      .help("New bot")
+      .accessibilityLabel("New bot")
     }
     .padding(.vertical, 10).padding(.horizontal, 6)
     .background(p.background, in: shape)

@@ -15,8 +15,11 @@ struct AssistantListRowStyle: ButtonStyle {
   var selection: Namespace.ID
   /// A pinned face sizes to its face and name instead of the row height.
   var fitsContent = false
+  /// The row's height when it does not fit its content: one line unless a bot's two-line row.
+  var rowHeight: CGFloat = AssistantMetrics.listRowHeight
   func makeBody(configuration: Configuration) -> some View {
-    RowBody(configuration: configuration, selected: selected, hovered: hovered, selection: selection, fitsContent: fitsContent)
+    RowBody(configuration: configuration, selected: selected, hovered: hovered, selection: selection,
+            fitsContent: fitsContent, rowHeight: rowHeight)
   }
   private struct RowBody: View {
     let configuration: ButtonStyleConfiguration
@@ -24,11 +27,12 @@ struct AssistantListRowStyle: ButtonStyle {
     var hovered: Bool
     var selection: Namespace.ID
     var fitsContent: Bool
+    var rowHeight: CGFloat
     @Environment(\.palette) var p
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: AssistantMetrics.listRowRadius, style: .continuous)
       configuration.label
-        .frame(height: fitsContent ? nil : UIStyle.wide(AssistantMetrics.listRowHeight))
+        .frame(height: fitsContent ? nil : UIStyle.wide(rowHeight))
         .contentShape(shape)
         .background {
           ZStack {
