@@ -115,7 +115,7 @@ let package = Package(
     // Brok Native wiring in the forked harness: engine set, Anthropic stream, Smart Trust default.
     .testTarget(
       name: "BrokHarnessTests",
-      dependencies: ["BrokHarness", "BrokKit"],
+      dependencies: ["BrokHarness", "BrokKit", "BrokCore", "BrokEngines"],
       swiftSettings: swift5
     ),
   ]
