@@ -2,7 +2,17 @@
   <img src="assets/brok-bot-icon.svg" alt="Brok Bot" width="96" height="96" />
 </p>
 
-# Brok Bot
+<h1 align="center">Brok Bot</h1>
+
+<p align="center">
+  <a href="https://github.com/sam-eer12/brok-bot/actions/workflows/ci.yml"><img src="https://github.com/sam-eer12/brok-bot/actions/workflows/ci.yml/badge.svg" alt="Build for macOS" /></a>
+  <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14.0+" />
+  <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6.0" />
+  <a href="VERSION"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/sam-eer12/brok-bot?color=2ea44f" alt="License" /></a>
+  <a href="https://github.com/sam-eer12/brok-bot/commits/main"><img src="https://img.shields.io/github/last-commit/sam-eer12/brok-bot?logo=github" alt="Last Commit" /></a>
+  <a href="https://github.com/sam-eer12/brok-bot/stargazers"><img src="https://img.shields.io/github/stars/sam-eer12/brok-bot?style=flat&logo=github" alt="GitHub Stars" /></a>
+</p>
 
 **An open-source, native macOS personal AI agent and multi-agent workspace.**
 
@@ -89,6 +99,40 @@ xattr -dr com.apple.quarantine "/Applications/Brok.app"
 - [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 - [Asset Specification](docs/ASSET_SPEC.md)
 - [Third-Party Notices](docs/THIRD_PARTY_NOTICES.md)
+
+---
+
+## Commit History & Activity
+
+<p align="center">
+  <a href="https://github.com/sam-eer12/brok-bot/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/sam-eer12/brok-bot?style=flat&logo=git" alt="Monthly Commit Activity" /></a>
+  <a href="https://github.com/sam-eer12/brok-bot/graphs/contributors"><img src="https://img.shields.io/github/contributors/sam-eer12/brok-bot?style=flat&logo=github" alt="Contributors" /></a>
+</p>
+
+```mermaid
+xychart-beta
+    title "Commit History (main)"
+    x-axis ["Dec 09", "Dec 10"]
+    y-axis "Commits" 0 --> 25
+    bar [20, 13]
+    line [20, 13]
+```
+
+### Star History
+
+<a href="https://star-history.com/#sam-eer12/brok-bot&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=sam-eer12/brok-bot&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=sam-eer12/brok-bot&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=sam-eer12/brok-bot&type=Date" />
+  </picture>
+</a>
+
+### Contributors
+
+<a href="https://github.com/sam-eer12/brok-bot/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=sam-eer12/brok-bot" alt="Contributors" />
+</a>
 
 ---
 
