@@ -1,3 +1,4 @@
+import BrokCore
 import CryptoKit
 import Foundation
 
@@ -45,31 +46,17 @@ public enum PluginOAuth {
 
   /// A PKCE code verifier: 48 random bytes, base64url (86 characters, within 43–128).
   public static func makeVerifier() -> String {
-    var bytes = [UInt8](repeating: 0, count: 48)
-    let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-    if status != errSecSuccess {
-      for i in bytes.indices { bytes[i] = UInt8.random(in: 0...255) }
-    }
-    return Data(bytes).base64URLEscaped
+    PKCEPair.makeVerifier()
   }
 
   /// S256: base64url(SHA-256(verifier)) with no padding.
   public static func challenge(_ verifier: String) -> String {
-    Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEscaped
+    PKCEPair.challenge(verifier)
   }
 
   /// RFC 8414 discovery: the well-known URL for an authorization server, path-aware.
   public static func metadataURL(from serverURL: URL) -> URL? {
-    guard let host = serverURL.host, ["https", "http"].contains(serverURL.scheme?.lowercased() ?? "") else {
-      return nil
-    }
-    var components = URLComponents()
-    components.scheme = serverURL.scheme
-    components.host = host
-    components.port = serverURL.port
-    let path = serverURL.path
-    components.path = "/.well-known/oauth-authorization-server" + path
-    return components.url
+    OAuth21PKCEClient.metadataURL(from: serverURL)
   }
 
   /// Dynamic client registration (RFC 7591): a public client, PKCE only, no secret.

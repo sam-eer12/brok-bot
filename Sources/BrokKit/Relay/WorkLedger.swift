@@ -1,3 +1,4 @@
+import BrokCore
 import Foundation
 import SQLite3
 
@@ -21,62 +22,9 @@ import SQLite3
 /// Open it once, off the main thread. It keeps one connection and reuses its prepared
 /// statements. Every list has a cap. A lock makes the calls safe from more than one thread.
 public final class WorkLedger: @unchecked Sendable {
-  public enum Kind: String, Codable, CaseIterable, Sendable {
-    /// One occurrence of a routine. Its key is `scheduleKey(id:due:)`.
-    case schedule
-    /// One delivery to a link. Its key is `HookGate.Admitted.dedupeKey`.
-    case link
-    /// A light ask to another assistant.
-    case ask
-    /// An assistant's proposal that waits for the person's card.
-    case proposal
-  }
-
-  public enum State: String, Codable, CaseIterable, Sendable {
-    case queued, started, finished, failed, missed, dropped
-
-    /// The states that one move reaches from this state.
-    public var next: Set<State> {
-      let moves: [Transition] = Transition.allCases.filter { $0.from == self }
-      let targets: [State] = moves.map { $0.to }
-      return Set(targets)
-    }
-    /// No move leaves a final state.
-    public var isFinal: Bool { next.isEmpty }
-  }
-
-  /// The only moves. Each has one fixed start state and one fixed end state, and none ends in
-  /// `queued`.
-  public enum Transition: String, CaseIterable, Sendable {
-    /// queued → started. It adds one to `attempts`.
-    case start
-    /// started → finished.
-    case finish
-    /// started → failed.
-    case fail
-    /// queued → missed: it did not start in time (the Mac slept, or Brok was closed).
-    case miss
-    /// queued → dropped: the person or the shell removed it before it started.
-    case drop
-    /// started → missed: it stopped and nobody knows its effect. It never runs again.
-    case interrupt
-
-    public var from: State {
-      switch self {
-      case .start, .miss, .drop: return .queued
-      case .finish, .fail, .interrupt: return .started
-      }
-    }
-    public var to: State {
-      switch self {
-      case .start: return .started
-      case .finish: return .finished
-      case .fail: return .failed
-      case .miss, .interrupt: return .missed
-      case .drop: return .dropped
-      }
-    }
-  }
+  public typealias Kind = WorkLedgerKind
+  public typealias State = WorkLedgerState
+  public typealias Transition = WorkLedgerTransition
 
   /// One queued run, as the file holds it.
   public struct Row: Equatable, Sendable, Identifiable {
@@ -109,14 +57,14 @@ public final class WorkLedger: @unchecked Sendable {
   }
 
   // Limits are counts of Unicode characters (scalars), the same unit as SQLite's length().
-  public static let maxPayload = 16_000
-  public static let maxKey = 512
-  public static let maxOwner = 200
-  public static let maxNote = 500
+  public static let maxPayload = WorkLedgerLimits.maxPayload
+  public static let maxKey = WorkLedgerLimits.maxKey
+  public static let maxOwner = WorkLedgerLimits.maxOwner
+  public static let maxNote = WorkLedgerLimits.maxNote
   /// No list returns more rows than this.
-  public static let maxRows = 200
+  public static let maxRows = WorkLedgerLimits.maxRows
   /// `prune` removes ended rows older than this.
-  public static let keepDays = 30
+  public static let keepDays = WorkLedgerLimits.keepDays
   /// The note on a row that `recoverAfterLaunch` made missed.
   public static let interruptedNote = "Brok stopped while this ran. It did not run again."
 

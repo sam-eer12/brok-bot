@@ -46,7 +46,11 @@ let package = Package(
       ]
     ),
     // The app's shell core (forked from SereinCore): threads, assistants, teams, connections.
-    .target(name: "BrokKit", swiftSettings: swift5),
+    .target(
+      name: "BrokKit",
+      dependencies: ["BrokCore"],
+      swiftSettings: swift5
+    ),
     // Runs agent turns: the Engines actor, ACP sessions, direct BYOK sessions (forked from SereinEngines).
     .target(
       name: "BrokHarness",

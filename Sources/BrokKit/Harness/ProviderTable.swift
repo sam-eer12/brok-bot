@@ -1,3 +1,4 @@
+import BrokCore
 import Foundation
 
 /// How a provider's models are reached: an OpenAI-compatible address goes through OpenCode, an
@@ -6,15 +7,11 @@ public enum ProviderWire: String, Codable, Sendable { case openai, anthropic }
 
 /// The picker's and Settings' grouping, in display order. `more` is every models.dev provider with
 /// an https OpenAI-compatible address that is not hand-listed.
-public enum ProviderSection: String, Codable, CaseIterable, Sendable {
-  case major, open, fast, router, enterprise, local, custom, more
-}
+public typealias ProviderSection = BrokCore.ProviderSection
 
 /// An extra input a provider's address needs. The value lands inside a host name or a path, so it
 /// is held to `ProviderEntry.safeValue`.
-public enum ProviderField: String, Codable, Sendable {
-  case baseURL, resource, region, project, location
-}
+public typealias ProviderField = BrokCore.ProviderField
 
 /// One provider Brok can connect: public facts only (its name, public API address, where to get
 /// a key). Saved connections live in ProviderConnection; keys only in Keychain.
@@ -58,22 +55,13 @@ public struct ProviderEntry: Codable, Equatable, Identifiable, Sendable {
 
   /// What a field value may be: it is pasted into a host name or a path.
   public static func safeValue(_ value: String) -> Bool {
-    value.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$", options: .regularExpression) != nil
+    ProviderAddressTemplate.safeValue(value)
   }
 
   /// The address with its fields filled; nil when a field is missing or unsafe. `baseURL` is the
   /// whole address for custom rows, and replaces a local row's fixed one when given.
   public func address(_ values: [ProviderField: String]) -> String? {
-    if let typed = values[.baseURL]?.trimmingCharacters(in: .whitespaces), !typed.isEmpty, fields.contains(.baseURL) {
-      return typed.hasSuffix("/") ? String(typed.dropLast()) : typed
-    }
-    guard !baseURL.isEmpty else { return nil }
-    var url = baseURL
-    for field in fields where field != .baseURL {
-      guard let value = values[field], Self.safeValue(value) else { return nil }
-      url = url.replacingOccurrences(of: "{\(field.rawValue)}", with: value)
-    }
-    return url.contains("{") ? nil : url
+    ProviderAddressTemplate.resolve(baseURL: baseURL, fields: fields, values: values)
   }
 }
 

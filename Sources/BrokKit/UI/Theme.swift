@@ -1,3 +1,4 @@
+import BrokCore
 import Foundation
 
 /// Settings › General. System follows macOS and is the default.
@@ -25,27 +26,21 @@ public enum AppearancePreference: String, CaseIterable, Sendable {
   }
 }
 
-public enum AppearanceScheme: String, Sendable {
-  case light, dark
+public typealias AppearanceScheme = BrokCore.AppearanceScheme
+
+public extension AppearanceScheme {
   /// "Darken light webpages" only applies while the app itself is dark.
-  public func darkensPages(setting: Bool) -> Bool { self == .dark && setting }
+  func darkensPages(setting: Bool) -> Bool { self == .dark && setting }
   /// Whether a hologram is drawn as ink (for a light backdrop) or as light. In Brok's own
   /// windows the backdrop is Brok's palette. The ⌥Space hologram floats over other apps, which
   /// follow macOS: light on a white page showed almost nothing while Brok alone was dark.
-  public static func hologramInk(brokIsDark: Bool, macIsDark: Bool, overOtherApps: Bool) -> Bool {
+  static func hologramInk(brokIsDark: Bool, macIsDark: Bool, overOtherApps: Bool) -> Bool {
     !(overOtherApps ? macIsDark : brokIsDark)
   }
 }
 
 /// A translucent token: a base color laid over whatever is beneath it.
-public struct ThemeWash: Equatable, Sendable {
-  public var rgb: UInt32
-  public var alpha: Double
-  public init(_ rgb: UInt32, _ alpha: Double) {
-    self.rgb = rgb
-    self.alpha = alpha
-  }
-}
+public typealias ThemeWash = BrokCore.ThemeWash
 
 /// One assistant tint: the key a profile stores (`AssistantColour.all`), the word the editor's
 /// swatch reads, and its sRGB value in this palette.
@@ -81,50 +76,42 @@ public struct ThemeTokens: Equatable, Sendable {
     assistantTints.first { $0.key == AssistantColour.key(key) }?.rgb ?? BotLook.colour(key)?.rgb ?? accent
   }
 
-  /// Grok's dark set: flat planes, every grey #F5F5F5 at an alpha (secondary and faint are
-  /// those alphas flattened over #121212), no shadows. Accent is one step lighter than Grok's
-  /// #1680F3 (4.25:1 on `overlay`) so small accent text clears 4.5:1 on every plane.
-  public static let dark = ThemeTokens(
-    background: 0x121212, sidebar: 0x0E0E0E, card: 0x121212, panel: 0x161616, overlay: 0x1F1F1F,
-    raised: 0x1F1F1F,
-    ink: 0xF5F5F5, secondary: 0xA8A8A8, faint: 0x8D8D8D, accent: 0x1E87F6, accentStrong: 0x126FD4,
-    focus: 0x1884FC,
-    solid: 0xF5F5F5, onSolid: 0x121212, onAccent: 0xFFFFFF,
-    success: 0x00BA69, danger: 0xFF6463, warning: 0xE28600,
-    privateBackground: 0x0B090F, privateAccent: 0xB79CFF,
-    line: ThemeWash(0xF5F5F5, 0.102), borderStrong: ThemeWash(0xF5F5F5, 0.22),
-    hover: ThemeWash(0xF5F5F5, 0.059), selected: ThemeWash(0xF5F5F5, 0.078),
-    scrim: ThemeWash(0x000000, 0.70), bubble: ThemeWash(0xF5F5F5, 0.059),
-    track: ThemeWash(0xF5F5F5, 0.059),
-    assistantTints: [
-      AssistantTint("sky", "Sky", 0x5EB1FF), AssistantTint("teal", "Teal", 0x3CC7C0),
-      AssistantTint("violet", "Violet", 0xB48CFF), AssistantTint("rose", "Rose", 0xFF7EB3),
-      AssistantTint("tangerine", "Tangerine", 0xFF9A5C), AssistantTint("moss", "Moss", 0xA3C76A),
-      AssistantTint("slate", "Slate", 0xA8B3C7), AssistantTint("indigo", "Indigo", 0x7C86FF),
-    ])
+  init(from core: BrokThemeTokens) {
+    self.background = core.background
+    self.sidebar = core.sidebar
+    self.card = core.card
+    self.panel = core.panel
+    self.overlay = core.overlay
+    self.raised = core.raised
+    self.ink = core.ink
+    self.secondary = core.secondary
+    self.faint = core.faint
+    self.accent = core.accent
+    self.accentStrong = core.accentStrong
+    self.focus = core.focus
+    self.solid = core.solid
+    self.onSolid = core.onSolid
+    self.onAccent = core.onAccent
+    self.success = core.success
+    self.danger = core.danger
+    self.warning = core.warning
+    self.privateBackground = core.privateBackground
+    self.privateAccent = core.privateAccent
+    self.line = core.line
+    self.borderStrong = core.borderStrong
+    self.hover = core.hover
+    self.selected = core.selected
+    self.scrim = core.scrim
+    self.bubble = core.bubble
+    self.track = core.track
+    self.assistantTints = core.assistantTints.map { AssistantTint($0.key, $0.name, $0.rgb) }
+  }
 
-  /// Grok's light set: chrome #FCFCFC, sidebar #F5F5F5, panes white, every grey #1C1C1C at an
-  /// alpha (secondary flattened over #FCFCFC). Faint and accent are one step darker than Grok's
-  /// tertiary and action blue, and success and warning darker than the earlier #00854A and #AA6300
-  /// (4.32 and 4.29:1 on the sidebar), so small text clears 4.5:1 there.
-  public static let light = ThemeTokens(
-    background: 0xFCFCFC, sidebar: 0xF5F5F5, card: 0xFCFCFC, panel: 0xFFFFFF, overlay: 0xFFFFFF,
-    raised: 0xFFFFFF,
-    ink: 0x1C1C1C, secondary: 0x646464, faint: 0x707070, accent: 0x126FD4, accentStrong: 0x126FD4,
-    focus: 0x1E86FC,
-    solid: 0x1C1C1C, onSolid: 0xFCFCFC, onAccent: 0xFFFFFF,
-    success: 0x008048, danger: 0xCD2834, warning: 0xA35F00,
-    privateBackground: 0xF5F1FC, privateAccent: 0x6A3FCB,
-    line: ThemeWash(0x1C1C1C, 0.122), borderStrong: ThemeWash(0x1C1C1C, 0.239),
-    hover: ThemeWash(0x1C1C1C, 0.059), selected: ThemeWash(0x1C1C1C, 0.078),
-    scrim: ThemeWash(0x000000, 0.50), bubble: ThemeWash(0x1C1C1C, 0.059),
-    track: ThemeWash(0x1C1C1C, 0.059),
-    assistantTints: [
-      AssistantTint("sky", "Sky", 0x0A5CA8), AssistantTint("teal", "Teal", 0x0D6B64),
-      AssistantTint("violet", "Violet", 0x7136D6), AssistantTint("rose", "Rose", 0xB3165A),
-      AssistantTint("tangerine", "Tangerine", 0xA3410D), AssistantTint("moss", "Moss", 0x4A661D),
-      AssistantTint("slate", "Slate", 0x4B5568), AssistantTint("indigo", "Indigo", 0x4F46E5),
-    ])
+  /// Grok's dark set (Graphite), sourced from `BrokCore.BrokThemeTokens.dark`.
+  public static let dark = ThemeTokens(from: .dark)
+
+  /// Grok's light set (Paper), sourced from `BrokCore.BrokThemeTokens.light`.
+  public static let light = ThemeTokens(from: .light)
 
   public static func tokens(_ scheme: AppearanceScheme) -> ThemeTokens {
     scheme == .dark ? .dark : .light
@@ -185,25 +172,12 @@ public struct ThemeTokens: Equatable, Sendable {
   }
 }
 
-/// WCAG 2 relative luminance and contrast ratio for sRGB hex colors.
+/// WCAG 2 relative luminance and contrast ratio for sRGB hex colors, delegated to `BrokCore.ThemeContrast`.
 public enum Contrast {
-  public static func luminance(_ rgb: UInt32) -> Double {
-    func channel(_ shift: UInt32) -> Double {
-      let c = Double((rgb >> shift) & 255) / 255
-      return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-    }
-    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-  }
-  public static func ratio(_ a: UInt32, _ b: UInt32) -> Double {
-    let la = luminance(a), lb = luminance(b)
-    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-  }
+  public static func luminance(_ rgb: UInt32) -> Double { ThemeContrast.relativeLuminance(rgb) }
+  public static func ratio(_ a: UInt32, _ b: UInt32) -> Double { ThemeContrast.ratio(a, b) }
   /// The opaque color a wash produces over an opaque plane (straight sRGB alpha blending).
   public static func composite(_ wash: ThemeWash, over base: UInt32) -> UInt32 {
-    func mix(_ shift: UInt32) -> UInt32 {
-      let top = Double((wash.rgb >> shift) & 255), bottom = Double((base >> shift) & 255)
-      return UInt32((top * wash.alpha + bottom * (1 - wash.alpha)).rounded()) << shift
-    }
-    return mix(16) | mix(8) | mix(0)
+    ThemeContrast.composite(wash, over: base)
   }
 }

@@ -1,3 +1,4 @@
+import BrokCore
 import Foundation
 
 /// Private per-turn snapshots of a project's working tree, kept as git trees.
@@ -216,14 +217,14 @@ public struct GitTurns: Sendable {
   /// Keeps a tree reachable under `refs/brok/turns/<run>/<name>`.
   public func keep(_ tree: String, run: String, name: String) throws {
     guard Self.isObjectID(tree) else { throw Failure.git("Not an object id") }
-    let ref = "refs/brok/turns/\(TurnPaths.refComponent(run))/\(TurnPaths.refComponent(name))"
+    let ref = "\(BrokPaths.turnSnapshotRefPrefix)\(TurnPaths.refComponent(run))/\(TurnPaths.refComponent(name))"
     let result = call(["update-ref", ref, tree], flags: try safetyFlags())
     if result.status != 0 { throw Failure.git(result.error) }
   }
 
   /// Deletes this run's refs. Their trees become unreachable and git's own gc may prune them.
   public func drop(run: String) {
-    let base = "refs/brok/turns/\(TurnPaths.refComponent(run))/"
+    let base = "\(BrokPaths.turnSnapshotRefPrefix)\(TurnPaths.refComponent(run))/"
     guard let flags = try? safetyFlags() else { return }
     for name in ["before", "after"] { _ = call(["update-ref", "-d", base + name], flags: flags) }
   }
@@ -231,10 +232,10 @@ public struct GitTurns: Sendable {
   /// Run ids that still hold refs under `refs/brok/turns/`.
   public func keptRuns() -> [String] {
     guard let flags = try? safetyFlags() else { return [] }
+    let prefix = BrokPaths.turnSnapshotRefPrefix
     let result = call(
-      ["for-each-ref", "--format=%(refname)", "refs/brok/turns/"], flags: flags)
+      ["for-each-ref", "--format=%(refname)", prefix], flags: flags)
     guard result.status == 0 else { return [] }
-    let prefix = "refs/brok/turns/"
     var runs: [String] = []
     for line in String(decoding: result.output, as: UTF8.self).split(separator: "\n")
     where line.hasPrefix(prefix) {

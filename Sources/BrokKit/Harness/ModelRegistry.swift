@@ -118,7 +118,7 @@ public struct ModelRegistry: Equatable, Sendable {
   }
 }
 
-extension ModelRegistry.Row {
+public extension ModelRegistry.Row {
   func usable(_ need: ModelRegistry.Need) -> Bool {
     guard route.installed, route.selectable, !need.tools || route.caps.contains(.tools),
       !need.vision || route.caps.contains(.vision) else { return false }
