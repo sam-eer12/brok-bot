@@ -22,9 +22,9 @@ actor AnthropicDirectSession: EngineSession {
   private var waiting: [(text: String, taken: CheckedContinuation<SteerOutcome, Never>)] = []
   private var inFlight: [(text: String, taken: CheckedContinuation<SteerOutcome, Never>)] = []
 
-  private static let idle = 120
-  private static let maxRounds = 64
-  private static let maxToolCalls = 200
+  private static let idle = DirectHTTPShared.idleSeconds
+  private static let maxRounds = DirectHTTPShared.maxRounds
+  private static let maxToolCalls = DirectHTTPShared.maxToolCalls
 
   init(route: DirectHTTPRoute, beginTool: @escaping @Sendable (String, String, String) async -> Bool) {
     self.route = route
@@ -127,7 +127,7 @@ actor AnthropicDirectSession: EngineSession {
           if !c.isOfficialAnthropic, !c.keyless { post.setValue("Bearer " + route.key, forHTTPHeaderField: "Authorization") }
           if c.keyless { post.setValue(nil, forHTTPHeaderField: "x-api-key") }
           if round == 0, !images.isEmpty { post.httpBody = try Self.attaching(images, to: post.httpBody) }
-          guard (post.httpBody?.count ?? 0) <= 32_000_000 else {
+          guard (post.httpBody?.count ?? 0) <= DirectHTTPShared.maxRequestBytes else {
             throw DirectHTTPError.invalid("The conversation exceeds the provider request limit.")
           }
           do {
@@ -280,27 +280,15 @@ actor AnthropicDirectSession: EngineSession {
 
   /// The host's own words for a refused request, short and with the key removed.
   static func detail(_ body: Data, hiding secret: String) -> String {
-    var said = String(decoding: body, as: UTF8.self)
-    if let frame = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
-      said = (frame["error"] as? [String: Any])?["message"] as? String ?? frame["message"] as? String ?? ""
-    } else if said.contains("<html") || said.contains("<!DOCTYPE") {
-      said = ""
-    }
-    if !secret.isEmpty { said = said.replacingOccurrences(of: secret, with: "[key]") }
-    return AgentPrivacy.redact(said.split(whereSeparator: \.isWhitespace).joined(separator: " "), limit: 300)
+    DirectHTTPShared.detail(body, hiding: secret)
   }
 
   // MARK: Pictures
 
   /// Anthropic image blocks for the first message: at most three, 8 MB each.
   static func imageBlocks(_ urls: [URL], allowed: Bool) throws -> [[String: Any]] {
-    guard !urls.isEmpty else { return [] }
-    guard allowed, urls.count <= 3 else { throw DirectHTTPError.invalid("This connection cannot take these images.") }
-    return try urls.map { url in
-      let data = try Data(contentsOf: url, options: .mappedIfSafe)
-      guard data.count <= 8_000_000 else { throw DirectHTTPError.invalid("The attached image is too large.") }
-      let mime = data.starts(with: [0xff, 0xd8]) ? "image/jpeg" : "image/png"
-      return ["type": "image", "source": ["type": "base64", "media_type": mime, "data": data.base64EncodedString()]]
+    try DirectHTTPShared.loadImages(urls, allowed: allowed).map { image in
+      ["type": "image", "source": ["type": "base64", "media_type": image.mimeType, "data": image.base64]]
     }
   }
 

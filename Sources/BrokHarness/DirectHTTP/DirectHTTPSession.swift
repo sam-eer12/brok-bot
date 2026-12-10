@@ -107,7 +107,7 @@ actor DirectHTTPSession: EngineSession {
     try Task.checkCancellation()
   }
 
-  private static let idle = 120
+  private static let idle = DirectHTTPShared.idleSeconds
 
   /// The turn's instructions; on a Brok built-in model, led by which one it is (Model.identity).
   static func system(_ stable: String, connection: String, model: String) -> String {
@@ -126,16 +126,8 @@ actor DirectHTTPSession: EngineSession {
     if !system.isEmpty { messages.append(["role": "system", "content": system]) }
     let text = [prompt.volatile, prompt.recovery ?? prompt.message].filter { !$0.isEmpty }.joined(separator: "\n\n")
     var parts: [[String: Any]] = [["type": "text", "text": text]]
-    if !request.images.isEmpty {
-      guard route.connection.images != false, request.images.count <= 3 else {
-        throw DirectHTTPError.invalid("This connection cannot take these images.")
-      }
-      for image in request.images {
-        let data = try Data(contentsOf: image, options: .mappedIfSafe)
-        guard data.count <= 8_000_000 else { throw DirectHTTPError.invalid("The attached image is too large.") }
-        let mime = data.starts(with: [0xff, 0xd8]) ? "image/jpeg" : "image/png"
-        parts.append(["type": "image_url", "image_url": ["url": "data:\(mime);base64," + data.base64EncodedString()]])
-      }
+    for image in try DirectHTTPShared.loadImages(request.images, allowed: route.connection.images != false) {
+      parts.append(["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64," + image.base64]])
     }
     messages.append(["role": "user", "content": parts.count == 1 ? text as Any : parts])
     let host = URL(string: route.connection.baseURL)?.host?.lowercased() ?? ""
@@ -161,7 +153,7 @@ actor DirectHTTPSession: EngineSession {
     var askUsage = true
     var shortened = false
     var busyTries = 0
-    for round in 0..<64 {
+    for round in 0..<DirectHTTPShared.maxRounds {
       try Task.checkCancellation()
       try await checkConnection()
       for words in waiting {
@@ -200,7 +192,7 @@ actor DirectHTTPSession: EngineSession {
           var post = URLRequest(url: url, timeoutInterval: TimeInterval(Self.idle))
           post.httpMethod = "POST"
           post.httpBody = try JSONSerialization.data(withJSONObject: body)
-          guard (post.httpBody?.count ?? 0) <= 32_000_000 else { throw DirectHTTPError.invalid("The conversation exceeds the provider request limit.") }
+          guard (post.httpBody?.count ?? 0) <= DirectHTTPShared.maxRequestBytes else { throw DirectHTTPError.invalid("The conversation exceeds the provider request limit.") }
           post.setValue("application/json", forHTTPHeaderField: "Content-Type")
           post.setValue(responses ? "application/json" : "text/event-stream", forHTTPHeaderField: "Accept")
           if !c.keyless { post.setValue("Bearer " + route.key, forHTTPHeaderField: "Authorization") }
@@ -265,7 +257,7 @@ actor DirectHTTPSession: EngineSession {
       }
       if calls.isEmpty { return reply.cut ? .maxTokens : .endTurn }
       toolCount += calls.count
-      guard toolCount <= 200 else { throw DirectHTTPError.invalid("The provider reached the limit of 200 tool calls in this turn.") }
+      guard toolCount <= DirectHTTPShared.maxToolCalls else { throw DirectHTTPError.invalid("The provider reached the limit of \(DirectHTTPShared.maxToolCalls) tool calls in this turn.") }
       guard offerTools else { throw DirectHTTPError.invalid("The provider called a tool after tools were disabled.") }
       if responses { responseInput += reply.responseItems }
       // Validate the whole batch before allowing its first side effect.

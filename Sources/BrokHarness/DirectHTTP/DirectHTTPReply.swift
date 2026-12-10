@@ -46,19 +46,7 @@ struct DirectHTTPReply {
 
   /// The host's own words for a refused request, short and with secrets removed.
   private static func detail(_ body: Data, hiding secret: String) -> String {
-    var said = String(decoding: body, as: UTF8.self)
-    if let frame = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
-      let error = frame["error"]
-      said = (error as? [String: Any])?["message"] as? String ?? error as? String ?? frame["message"] as? String
-        ?? (frame["message"] as? [String: Any])?["detail"] as? String ?? frame["detail"] as? String
-        ?? (frame["detail"] as? [[String: Any]])?.map { "\(($0["loc"] as? [Any] ?? []).map { "\($0)" }.joined(separator: ".")) \($0["msg"] as? String ?? "")" }
-          .joined(separator: "; ") ?? ""
-    } else if said.contains("<html") || said.contains("<!DOCTYPE") {
-      said = ""
-    }
-    if !secret.isEmpty { said = said.replacingOccurrences(of: secret, with: "[key]") }
-    said = said.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return AgentPrivacy.redact(said, limit: 300)
+    DirectHTTPShared.detail(body, hiding: secret)
   }
 
   static func read(_ post: URLRequest, hiding secret: String, events: AsyncStream<WireEvent>.Continuation, responses: Bool = false) async throws -> Self {
