@@ -2,6 +2,7 @@ import Cocoa
 import Combine
 import CoreText
 import BrokKit
+import BrokKitFormal
 import BrokHarness
 import SwiftUI
 
@@ -1021,7 +1022,7 @@ if CommandLine.arguments.contains("--verify-assistant-core") {
   do { try AssistantCoreChecks.run(); exit(0) }
   catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
 }
-// Bounded model checkers over the team reducers; no window, no files (BrokKit/Formal).
+// Bounded model checkers over the team reducers; no window, no files (BrokKitFormal).
 if CommandLine.arguments.contains("--verify-formal") { exit(FormalCheck.run(CommandLine.arguments) ? 0 : 1) }
 #if DEBUG
 if CommandLine.arguments.contains("--verify-devices") {

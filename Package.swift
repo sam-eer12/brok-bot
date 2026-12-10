@@ -56,6 +56,12 @@ let package = Package(
       dependencies: ["BrokCore", "BrokKitSupport"],
       swiftSettings: swift5
     ),
+    // Bounded exhaustive model checkers over BrokKit's state machines (--verify-formal).
+    .target(
+      name: "BrokKitFormal",
+      dependencies: ["BrokKit"],
+      swiftSettings: swift5
+    ),
     // Runs agent turns: the Engines actor, ACP sessions, direct BYOK sessions (forked from SereinEngines).
     .target(
       name: "BrokHarness",
@@ -71,7 +77,7 @@ let package = Package(
     .executableTarget(
       name: "BrokMac",
       dependencies: [
-        "BrokKit", "BrokHarness", "CTranscribe",
+        "BrokKit", "BrokKitFormal", "BrokHarness", "CTranscribe",
         .product(name: "Sparkle", package: "Sparkle"),
       ],
       resources: [

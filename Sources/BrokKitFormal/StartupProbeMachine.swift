@@ -1,3 +1,4 @@
+import BrokKit
 import Foundation
 
 /// Bounded exhaustive model check for startup CLI probe readiness (`StartupConnectionFixed.tla`),

@@ -1,3 +1,4 @@
+import BrokKit
 import Foundation
 
 /// No queue (`SideSeat`, Sources/BrokMac/RelaySideSeats.swift): the person's messages to one chat
