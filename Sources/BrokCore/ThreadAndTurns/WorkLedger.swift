@@ -1,30 +1,72 @@
 import Foundation
 import SQLite3
 
+/// Canonical work-ledger item kinds shared between `BrokCore` and `BrokKit`.
+public enum WorkLedgerKind: String, Codable, CaseIterable, Sendable, Equatable {
+  case schedule
+  case link
+  case ask
+  case proposal
+}
+
+/// Canonical unidirectional work-ledger states shared between `BrokCore` and `BrokKit`.
+public enum WorkLedgerState: String, Codable, CaseIterable, Sendable, Equatable {
+  case queued, started, finished, failed, missed, dropped
+
+  public var allowedTargets: Set<WorkLedgerState> {
+    Set(WorkLedgerTransition.allCases.filter { $0.from == self }.map(\.to))
+  }
+
+  /// The states that one move reaches from this state.
+  public var next: Set<WorkLedgerState> { allowedTargets }
+
+  public var isFinal: Bool { allowedTargets.isEmpty }
+}
+
+/// Canonical allowed transitions of a work-ledger row. None returns to `queued`.
+public enum WorkLedgerTransition: String, CaseIterable, Sendable, Equatable {
+  case start
+  case finish
+  case fail
+  case miss
+  case drop
+  case interrupt
+
+  public var from: WorkLedgerState {
+    switch self {
+    case .start, .miss, .drop: return .queued
+    case .finish, .fail, .interrupt: return .started
+    }
+  }
+
+  public var to: WorkLedgerState {
+    switch self {
+    case .start: return .started
+    case .finish: return .finished
+    case .fail: return .failed
+    case .miss, .interrupt: return .missed
+    case .drop: return .dropped
+    }
+  }
+}
+
+/// Canonical field and retention caps shared across work-ledger implementations.
+public enum WorkLedgerLimits {
+  public static let maxPayload = 16_000
+  public static let maxKey = 512
+  public static let maxOwner = 200
+  public static let maxNote = 500
+  public static let maxRows = 200
+  public static let keepDays = 30
+}
+
 /// Durable work ledger for schedules, proactive proposals, and background asks.
 /// Enforces unidirectional state-machine transitions via a SQLite trigger:
 /// `queued -> started -> finished | failed`, `queued -> missed | dropped`, `started -> missed`.
 public actor WorkLedger {
-  public enum Kind: String, Codable, CaseIterable, Sendable, Equatable {
-    case schedule
-    case link
-    case ask
-    case proposal
-  }
-
-  public enum State: String, Codable, CaseIterable, Sendable, Equatable {
-    case queued, started, finished, failed, missed, dropped
-
-    public var allowedTargets: Set<State> {
-      switch self {
-      case .queued: return [.started, .missed, .dropped]
-      case .started: return [.finished, .failed, .missed]
-      case .finished, .failed, .missed, .dropped: return []
-      }
-    }
-
-    public var isFinal: Bool { allowedTargets.isEmpty }
-  }
+  public typealias Kind = WorkLedgerKind
+  public typealias State = WorkLedgerState
+  public typealias Transition = WorkLedgerTransition
 
   public struct Row: Equatable, Sendable, Identifiable {
     public var id: Int64
@@ -102,16 +144,16 @@ public actor WorkLedger {
         VALUES (?, ?, ?, ?, 'queued', 0, ?, ?);
         """, bindings: [
           .text(kind.rawValue),
-          .text(String(owner.prefix(200))),
-          .text(String(dedupeKey.prefix(512))),
-          .text(String(payload.prefix(16_000))),
+          .text(String(owner.prefix(WorkLedgerLimits.maxOwner))),
+          .text(String(dedupeKey.prefix(WorkLedgerLimits.maxKey))),
+          .text(String(payload.prefix(WorkLedgerLimits.maxPayload))),
           .integer(nowMs),
           .integer(dueAtMs),
         ])
       let isNew = db.changes() == 1
       let rows = try db.query(
         "SELECT * FROM work_ledger WHERE kind = ? AND dedupe_key = ? LIMIT 1;",
-        bindings: [.text(kind.rawValue), .text(String(dedupeKey.prefix(512)))]
+        bindings: [.text(kind.rawValue), .text(String(dedupeKey.prefix(WorkLedgerLimits.maxKey)))]
       )
       guard let first = rows.first, let row = Self.decodeRow(first) else {
         throw SQLiteError.executionFailed(sql: "SELECT work_ledger", code: SQLITE_ERROR, message: "Missing enqueued row")

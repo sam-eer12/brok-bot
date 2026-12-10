@@ -15,6 +15,35 @@ public enum ProviderField: String, Codable, Sendable, Equatable, Hashable {
   case baseURL, resource, region, project, location
 }
 
+/// Shared URL template validation and interpolation for provider base addresses.
+public enum ProviderAddressTemplate {
+  /// Validates host/path interpolation segments so field values cannot inject URL paths or queries.
+  public static func safeValue(_ value: String) -> Bool {
+    value.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$", options: .regularExpression) != nil
+  }
+
+  /// Resolves a base URL template with interpolated fields or a custom `baseURL` override.
+  public static func resolve(
+    baseURL: String,
+    fields: [ProviderField],
+    values: [ProviderField: String] = [:]
+  ) -> String? {
+    if let typed = values[.baseURL]?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !typed.isEmpty,
+       fields.contains(.baseURL)
+    {
+      return typed.hasSuffix("/") ? String(typed.dropLast()) : typed
+    }
+    guard !baseURL.isEmpty else { return nil }
+    var url = baseURL
+    for field in fields where field != .baseURL {
+      guard let value = values[field], safeValue(value) else { return nil }
+      url = url.replacingOccurrences(of: "{\(field.rawValue)}", with: value)
+    }
+    return url.contains("{") ? nil : url
+  }
+}
+
 public struct ProviderEntry: Codable, Equatable, Identifiable, Sendable {
   public var id: String
   public var name: String
@@ -59,24 +88,12 @@ public struct ProviderEntry: Codable, Equatable, Identifiable, Sendable {
 
   /// Validates host/path interpolation segments so field values cannot inject URL paths or queries.
   public static func safeValue(_ value: String) -> Bool {
-    value.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$", options: .regularExpression) != nil
+    ProviderAddressTemplate.safeValue(value)
   }
 
   /// Resolves the final base URL with interpolated fields or a custom `baseURL` override.
   public func address(_ values: [ProviderField: String] = [:]) -> String? {
-    if let typed = values[.baseURL]?.trimmingCharacters(in: .whitespacesAndNewlines),
-       !typed.isEmpty,
-       fields.contains(.baseURL)
-    {
-      return typed.hasSuffix("/") ? String(typed.dropLast()) : typed
-    }
-    guard !baseURL.isEmpty else { return nil }
-    var url = baseURL
-    for field in fields where field != .baseURL {
-      guard let value = values[field], Self.safeValue(value) else { return nil }
-      url = url.replacingOccurrences(of: "{\(field.rawValue)}", with: value)
-    }
-    return url.contains("{") ? nil : url
+    ProviderAddressTemplate.resolve(baseURL: baseURL, fields: fields, values: values)
   }
 }
 

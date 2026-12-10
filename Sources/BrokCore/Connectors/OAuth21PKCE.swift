@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 public struct ConnectorHTTPResponse: Sendable {
   public var statusCode: Int
@@ -49,19 +50,28 @@ public struct PKCEPair: Equatable, Sendable {
     self.codeChallenge = codeChallenge
   }
 
-  public static func generate() -> PKCEPair {
+  public static func makeVerifier() -> String {
     var bytes = [UInt8](repeating: 0, count: 48)
-    for i in bytes.indices {
-      bytes[i] = UInt8.random(in: 0...255)
+    let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    if status != errSecSuccess {
+      for i in bytes.indices {
+        bytes[i] = UInt8.random(in: 0...255)
+      }
     }
-    let verifier = base64URL(Data(bytes))
-    return fromVerifier(verifier)
+    return base64URL(Data(bytes))
+  }
+
+  public static func challenge(_ verifier: String) -> String {
+    let digest = SHA256.hash(data: Data(verifier.utf8))
+    return base64URL(Data(digest))
+  }
+
+  public static func generate() -> PKCEPair {
+    fromVerifier(makeVerifier())
   }
 
   public static func fromVerifier(_ verifier: String) -> PKCEPair {
-    let digest = SHA256.hash(data: Data(verifier.utf8))
-    let challenge = base64URL(Data(digest))
-    return PKCEPair(codeVerifier: verifier, codeChallenge: challenge)
+    PKCEPair(codeVerifier: verifier, codeChallenge: challenge(verifier))
   }
 
   public static func base64URL(_ data: Data) -> String {
@@ -181,8 +191,23 @@ public actor OAuth21PKCEClient {
     self.secretStore = secretStore
   }
 
+  /// RFC 8414 discovery: the well-known URL for an authorization server, path-aware.
+  public static func metadataURL(from serverURL: URL) -> URL? {
+    guard let host = serverURL.host, ["https", "http"].contains(serverURL.scheme?.lowercased() ?? "") else {
+      return nil
+    }
+    var components = URLComponents()
+    components.scheme = serverURL.scheme
+    components.host = host
+    components.port = serverURL.port
+    components.path = "/.well-known/oauth-authorization-server" + serverURL.path
+    return components.url
+  }
+
   public func discoverMetadata(issuerBaseURL: URL) async throws -> OAuthMetadata {
-    let wellKnown = issuerBaseURL.appendingPathComponent(".well-known/oauth-authorization-server")
+    guard let wellKnown = Self.metadataURL(from: issuerBaseURL) else {
+      throw OAuth21Error.invalidURL
+    }
     var req = URLRequest(url: wellKnown)
     req.httpMethod = "GET"
     let resp = try await http.send(req)

@@ -7,11 +7,16 @@ public enum AppearanceScheme: String, Codable, Sendable, Equatable {
 
 public struct ThemeWash: Equatable, Sendable {
   public var rgb: UInt32
-  public var opacity: Double
+  public var alpha: Double
 
-  public init(_ rgb: UInt32, _ opacity: Double) {
+  public var opacity: Double {
+    get { alpha }
+    set { alpha = newValue }
+  }
+
+  public init(_ rgb: UInt32, _ alpha: Double) {
     self.rgb = rgb
-    self.opacity = opacity
+    self.alpha = alpha
   }
 }
 
@@ -33,7 +38,7 @@ public enum ThemeContrast {
   public static func relativeLuminance(_ rgb: UInt32) -> Double {
     func channel(_ shift: Int) -> Double {
       let c = Double((rgb >> shift) & 0xFF) / 255.0
-      return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+      return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
     return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
   }
