@@ -4,6 +4,7 @@ import Foundation
 public struct BrokPaths: Sendable, Equatable {
   public static let bundleIdentifier = "com.brokbot.mac"
   public static let turnSnapshotRefPrefix = "refs/brok/turns/"
+  public static let openCodeConfigDirectoryName = "engine-opencode-config"
 
   public let libraryRoot: URL
 
@@ -33,7 +34,7 @@ public struct BrokPaths: Sendable, Equatable {
   }
 
   public var openCodeConfigDirectory: URL {
-    libraryRoot.appendingPathComponent("engine-opencode-config", isDirectory: true)
+    libraryRoot.appendingPathComponent(Self.openCodeConfigDirectoryName, isDirectory: true)
   }
 
   public var antigravityConversationDBURL: URL {

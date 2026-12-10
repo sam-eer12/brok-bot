@@ -18,11 +18,23 @@ public struct AntigravitySessionSummary: Codable, Equatable, Identifiable, Senda
 /// Active driver for Antigravity CLI (`agy acp --stdio --sandbox --disable-telemetry`)
 /// plus read-only watcher for `~/.gemini/antigravity/conversation_summaries.db`.
 public struct AntigravityDriver: Sendable {
+  public static let baseArguments: [String] = ["acp", "--stdio", "--sandbox", "--disable-telemetry"]
+  public static let telemetryEnvironment: [String: String] = ["AGY_DISABLE_TELEMETRY": "1"]
+
   public static let dialect = ACPDialect(
     driverID: "antigravity",
     model: .configOption("model"),
     effortOption: "effort"
   )
+
+  public static func arguments(grantedWorkspaces: [String]) -> [String] {
+    var args = baseArguments
+    for workspace in grantedWorkspaces where !workspace.isEmpty {
+      args.append("--add-dir")
+      args.append(workspace)
+    }
+    return args
+  }
 
   public static func defaultCandidatePaths(homeDirectory: String = NSHomeDirectory()) -> [String] {
     [
@@ -50,11 +62,7 @@ public struct AntigravityDriver: Sendable {
     grantedWorkspaces: [String],
     browserMCPBinaryPath: String? = nil
   ) -> AntigravityLaunchSpec {
-    var args = ["acp", "--stdio", "--sandbox", "--disable-telemetry"]
-    for workspace in grantedWorkspaces where !workspace.isEmpty {
-      args.append("--add-dir")
-      args.append(workspace)
-    }
+    let args = arguments(grantedWorkspaces: grantedWorkspaces)
 
     var mcpServers: [[String: JSONValue]] = []
     if let mcpPath = browserMCPBinaryPath, !mcpPath.isEmpty {
@@ -68,9 +76,7 @@ public struct AntigravityDriver: Sendable {
     return AntigravityLaunchSpec(
       executablePath: executablePath,
       arguments: args,
-      environment: [
-        "AGY_DISABLE_TELEMETRY": "1",
-      ],
+      environment: telemetryEnvironment,
       mcpServers: mcpServers
     )
   }
