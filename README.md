@@ -69,6 +69,20 @@ python3 scripts/verify_package.py
 
 ---
 
+## Installing to `/Applications`
+
+If you built `Brok.app` locally or downloaded a release archive, copy it to `/Applications` and remove the macOS Gatekeeper quarantine attribute so it launches directly without needing to approve it in **System Settings › Privacy & Security**:
+
+```bash
+# Copy a local build into /Applications (or drag the unzipped Brok.app there)
+cp -R dist/Brok.app /Applications/Brok.app
+
+# Clear the quarantine attribute so macOS opens the app directly
+xattr -dr com.apple.quarantine "/Applications/Brok.app"
+```
+
+---
+
 ## Documentation
 
 - [Product Requirements Document](docs/PRD.md)
