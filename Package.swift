@@ -45,10 +45,15 @@ let package = Package(
         .copy("Resources"),
       ]
     ),
-    // The app's shell core (forked from SereinCore): threads, assistants, teams, connections.
+    // Low-level, domain-neutral support utilities (HTTP, TLS, HTML, file I/O, keys, passwords, UI helpers).
+    .target(
+      name: "BrokKitSupport",
+      swiftSettings: swift5
+    ),
+    // The app's shell core (forked from SereinCore), organized by domain and re-exporting BrokKitSupport.
     .target(
       name: "BrokKit",
-      dependencies: ["BrokCore"],
+      dependencies: ["BrokCore", "BrokKitSupport"],
       swiftSettings: swift5
     ),
     // Runs agent turns: the Engines actor, ACP sessions, direct BYOK sessions (forked from SereinEngines).
