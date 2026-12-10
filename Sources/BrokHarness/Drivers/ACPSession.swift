@@ -1,4 +1,4 @@
-
+import BrokEngines
 import Foundation
 import BrokKit
 import UniformTypeIdentifiers
@@ -6,13 +6,7 @@ import UniformTypeIdentifiers
 /// How one ACP CLI differs from the others. Each ACP driver builds its own; nothing in this file
 /// names a CLI.
 struct ACPDialect: Sendable {
-  enum ModelSetting: Sendable, Equatable {
-    case setModel
-    /// `session/set_config_option` with this config id.
-    case configOption(String)
-    /// The driver put it on argv; a new model is a new process.
-    case onArgv
-  }
+  typealias ModelSetting = BrokEngines.ACPDialect.ModelSetting
 
   var cli: HarnessDriver
   /// Added to `clientCapabilities` as `_meta`.

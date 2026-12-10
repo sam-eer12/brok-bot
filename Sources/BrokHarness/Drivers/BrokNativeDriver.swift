@@ -1,3 +1,4 @@
+import BrokEngines
 import Foundation
 import BrokKit
 
@@ -35,14 +36,13 @@ struct AntigravityDriver: Driver {
   static let dialect = ACPDialect(cli: .antigravity, model: .configOption("model"), effortOption: "effort")
 
   static func arguments(folder: String?) -> [String] {
-    var arguments = ["acp", "--stdio", "--sandbox", "--disable-telemetry"]
-    if let folder, folder.hasPrefix("/") { arguments += ["--add-dir", folder] }
-    return arguments
+    let workspaces: [String] = if let folder, folder.hasPrefix("/") { [folder] } else { [] }
+    return BrokEngines.AntigravityDriver.arguments(grantedWorkspaces: workspaces)
   }
 
   func contract(for request: TurnRequest, network: ShellNetwork.Plan) throws -> LaunchContract {
     var environment = ACPGrant.environment(request)
-    environment["AGY_DISABLE_TELEMETRY"] = "1"
+    environment.merge(BrokEngines.AntigravityDriver.telemetryEnvironment) { _, new in new }
     var contract = LaunchContract(
       request, arguments: Self.arguments(folder: request.access.folder?.path), environment: environment,
       expectedMode: .nothing(flagOnArgv: ["--sandbox"]), network: network)

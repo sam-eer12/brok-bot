@@ -1,3 +1,5 @@
+import BrokCore
+import BrokEngines
 import Foundation
 import BrokKit
 
@@ -17,19 +19,19 @@ struct OpenCodeDriver: Driver {
   /// A config folder Brok owns and empties before each launch: 2.x loads the person's plugins
   /// from theirs, and agents and plugins from this one. It sits in the library, which every
   /// guarded shell finds closed, and OpenCode only reads it.
-  static var configFolder: URL { AgentAccess.defaultRoot.appendingPathComponent("engine-opencode-config", isDirectory: true) }
+  static var configFolder: URL {
+    AgentAccess.defaultRoot.appendingPathComponent(BrokPaths.openCodeConfigDirectoryName, isDirectory: true)
+  }
 
   func contract(for request: TurnRequest, network: ShellNetwork.Plan) throws -> LaunchContract {
     let grant = ACPGrant.of(request)
     var environment = ACPGrant.environment(request)
-    environment["OPENCODE_CONFIG_CONTENT"] = Self.config(
+    let configJSON = Self.config(
       grant: grant, stable: request.prompt.stable, providers: request.environment["OPENCODE_CONFIG_CONTENT"])
     // A repo's config, plugins and skills never load, own setup included.
-    environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1"
-    environment["OPENCODE_DISABLE_CLAUDE_CODE"] = "1"
-    environment["OPENCODE_DISABLE_EXTERNAL_SKILLS"] = "1"
-    environment["OPENCODE_PURE"] = "1"
-    environment["OPENCODE_CONFIG_DIR"] = Self.configFolder.path
+    environment.merge(
+      BrokEngines.OpenCodeDriver.isolationEnvironment(configJSON: configJSON, configFolder: Self.configFolder)
+    ) { _, new in new }
     // `acp` runs its own server child, never the person's background service, so it needs no
     // `--standalone` (2.2.4 refuses that flag here).
     var contract = LaunchContract(
@@ -59,18 +61,16 @@ struct OpenCodeDriver: Driver {
     var permission: [String: Any] = rules
     // OpenCode takes the last matching pattern; the keys go out sorted, so the example file wins.
     if grant.mayRead {
-      permission["read"] = ["*": "allow", "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow"]
+      permission["read"] = BrokEngines.OpenCodeDriver.envReadPermission
     }
-    var config: [String: Any] = [
-      "$schema": "https://opencode.ai/config.json", "permission": permission, "share": "disabled",
-      "autoupdate": false, "plugin": [String](), "instructions": [String](),
-      "agent": ["build": ["prompt": stable, "permission": permission]],
-    ]
-    if let providers, let block = (try? JSONSerialization.jsonObject(with: Data(providers.utf8)) as? [String: Any])?["provider"] {
-      config["provider"] = block
+    let providerBlock: Any? = providers.flatMap {
+      (try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])?["provider"]
     }
-    let data = (try? JSONSerialization.data(withJSONObject: config, options: [.sortedKeys])) ?? Data()
-    return String(decoding: data, as: UTF8.self)
+    return BrokEngines.OpenCodeDriver.buildConfigJSON(
+      permission: permission,
+      stablePrompt: stable,
+      providerBlock: providerBlock
+    )
   }
 
   func open(_ process: EngineProcess, contract: LaunchContract, request: TurnRequest) async throws -> any EngineSession {
