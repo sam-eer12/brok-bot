@@ -137,7 +137,7 @@ public struct HandoffPacket: Codable, Equatable, Sendable {
     return packet
   }
 
-  static let withheldWords =
+  public static let withheldWords =
     "The person's own words, the tool trail and the files were withheld: this room read private data, and you don't take private chats."
   static let moreWords = "… (more: room_read part=packet)"
 
