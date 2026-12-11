@@ -824,18 +824,28 @@ struct UpdateButton: View {
     if let version = updates.pending {
       Button { updates.update() } label: {
         HStack(spacing: 5) {
-          InterfaceIcon(systemName: "arrow.down.circle", size: 13)
+          if updates.downloading {
+            ProgressView().controlSize(.mini)
+          } else {
+            InterfaceIcon(systemName: "arrow.down.circle", size: 13)
+          }
           if wide {
-            Text(updates.downloaded ? "Restart to update to \(version)" : "Update to Brok \(version)")
+            Text(wideLabel(version))
             Spacer(minLength: 0)
           } else {
-            Text("Update")
+            Text(updates.downloading ? "Updating…" : "Update")
           }
         }
       }.buttonStyle(PrimaryButton()).fixedSize(horizontal: !wide, vertical: true)
-        .help(updates.downloaded ? "Install Brok \(version) and relaunch" : "Install Brok \(version)")
-        .accessibilityLabel(updates.downloaded ? "Restart to update to Brok \(version)" : "Update to Brok \(version)")
+        .disabled(updates.downloading)
+        .help(updates.downloaded ? "Install Brok \(version) and relaunch" : "Download and install Brok \(version)")
+        .accessibilityLabel(wideLabel(version))
     }
+  }
+
+  private func wideLabel(_ version: String) -> String {
+    if updates.downloading { return updates.stageText ?? "Downloading Brok \(version)…" }
+    return updates.downloaded ? "Restart to update to \(version)" : "Update to Brok \(version)"
   }
 }
 
@@ -843,39 +853,87 @@ struct UpdatesSettings: View {
   @ObservedObject private var updates = Updates.shared
   @Environment(\.palette) private var p
 
-  private static let info =
+  private static let sparkleInfo =
     "Brok reads its configured update feed, once a day when the automatic check is on. The request includes this app’s version and nothing else about you. Install replaces this app and reopens it. Your settings and library stay. An update is installed only when its signature matches Brok's update key."
+  private static let githubInfo =
+    "Brok checks GitHub Releases (github.com/sam-eer12/brok-bot) once a day when automatic checks are on. Downloads come only from GitHub over HTTPS, are checked against SHA-256 checksums, replace Brok.app in place, and reopen it while keeping your settings and library."
+
   var body: some View {
-    SettingsGroup("Updates", info: updates.isAvailable ? Self.info : nil) {
-      HStack {
+    SettingsGroup("Updates", info: updates.usesSparkle ? Self.sparkleInfo : Self.githubInfo) {
+      HStack(spacing: 8) {
         Text("Brok \(Updates.version)")
         Spacer()
-        Button("Check now") { updates.check() }.disabled(!updates.isAvailable)
+        if updates.checking {
+          ProgressView().controlSize(.small)
+        }
+        Button(updates.checking ? "Checking…" : "Check now") {
+          updates.check(interactive: false)
+        }
+        .disabled(updates.checking || updates.downloading)
       }
-      if let version = updates.pending {
+
+      if updates.downloading {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 8) {
+            Text(updates.stageText ?? "Downloading update…")
+              .font(UIStyle.meta)
+              .foregroundStyle(p.ink)
+            Spacer()
+            Button("Cancel") { updates.cancelDownload() }
+              .buttonStyle(QuietButton())
+          }
+          if let progress = updates.downloadProgress {
+            ProgressView(value: progress, total: 1.0)
+              .progressViewStyle(.linear)
+          } else {
+            ProgressView()
+              .progressViewStyle(.linear)
+          }
+        }
+      } else if let version = updates.pending {
         HStack(spacing: 10) {
           InterfaceIcon(systemName: "arrow.down.circle", size: 14).foregroundStyle(p.accent)
-          Text(updates.downloaded ? "Brok \(version) is ready to install" : "Brok \(version) is available")
-            .role(.body)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(updates.downloaded ? "Brok \(version) is ready to install" : "Brok \(version) is available")
+              .role(.body)
+            if let release = updates.availableRelease {
+              Link("Release notes on GitHub", destination: release.releasePageURL)
+                .font(UIStyle.meta)
+            }
+          }
           Spacer()
-          Button(updates.downloaded ? "Restart to update" : "Update") { updates.update() }
+          Button(updates.downloaded ? "Restart to update" : "Download & Install") { updates.update() }
             .buttonStyle(PrimaryButton())
         }
       }
-      if updates.isAvailable {
-        Toggle(
-          "Check for updates automatically",
-          isOn: Binding(get: { updates.checksAutomatically }, set: { updates.checksAutomatically = $0 }))
-        Toggle(
-          "Download and install updates automatically",
-          isOn: Binding(get: { updates.installsAutomatically }, set: { updates.installsAutomatically = $0 })
-        ).disabled(!updates.checksAutomatically)
-        SettingsNote(
-          "With the automatic check on, Brok reads its configured update feed once a day and sends only this app’s version. An update installs only when its signature matches Brok's update key."
-        )
-      } else {
-        SettingsNote("Brok Bot updates are installed manually.")
+
+      if let error = updates.errorMessage {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(error)
+            .font(UIStyle.meta)
+            .foregroundStyle(p.danger)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 8)
+          Link("Releases", destination: BrokUpdateFeedParser.githubReleasesPageURL)
+            .font(UIStyle.meta)
+        }
+      } else if let status = updates.statusMessage, updates.pending == nil, !updates.downloading {
+        SettingsNote(status)
       }
+
+      Toggle(
+        "Check for updates automatically",
+        isOn: Binding(get: { updates.checksAutomatically }, set: { updates.checksAutomatically = $0 }))
+      Toggle(
+        updates.usesSparkle ? "Download and install updates automatically" : "Download updates automatically",
+        isOn: Binding(get: { updates.installsAutomatically }, set: { updates.installsAutomatically = $0 })
+      ).disabled(!updates.checksAutomatically)
+
+      SettingsNote(
+        updates.usesSparkle
+          ? "With the automatic check on, Brok reads its configured update feed once a day and sends only this app’s version. An update installs only when its signature matches Brok's update key."
+          : "Checks GitHub Releases (sam-eer12/brok-bot) daily. Updates are downloaded over HTTPS from GitHub, verified with SHA-256, and installed in place."
+      )
     }
   }
 }
