@@ -15,6 +15,16 @@ extension AssistantCoreChecks {
     try check(MarketplacePlace.apps.levels == ["Apps"], "Apps stands alone in the trail")
     try check(MarketplacePlace.category(.code).levels == ["Apps", "Code"], "A group sits under Apps in the trail")
     try check(MarketplacePlace.category(.code).parent == .apps, "Esc from a group goes back to Apps")
+    try check(MarketplacePlace.composioCategory(id: "developer-tools", title: "Developer Tools").levels == ["Apps", "Developer Tools"],
+      "A Composio category sits under Apps in the trail")
+    try check(MarketplacePlace.composioCategory(id: "developer-tools", title: "Developer Tools").parent == .apps,
+      "Esc from a Composio category goes back to Apps")
+    try check(MarketplacePlace.composioCategory(id: "developer-tools", title: "Developer Tools").columnRow == .apps,
+      "A Composio category keeps Apps selected in the column")
+    try check(MarketplacePlace.composioApp(slug: "jira", name: "Jira").levels == ["Apps", "Jira"],
+      "A Composio app detail sits under Apps in the trail")
+    try check(MarketplacePlace.composioApp(slug: "jira", name: "Jira").parent == .apps,
+      "Esc from a Composio app detail goes back to Apps")
     try check(MarketplacePlace.teams.parent == nil && MarketplacePlace.app("linear").parent == nil, "A column row has no parent, so Esc closes")
     try check(MarketplacePlace.category(.finance).columnRow == .apps, "A group keeps Apps selected in the column")
     try check(MarketplacePlace.app("linear").label == "Linear", "An added app's page is named after the app")

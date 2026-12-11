@@ -31,24 +31,14 @@ struct ComposioConnectionsRows: View {
 
   /// Live matches across the full Composio toolkit catalog (plus remote search results).
   private var catalogMatches: [ConnectedApps.Toolkit] {
-    var bySlug: [String: ConnectedApps.Toolkit] = [:]
-    let source = trimmedSearch.isEmpty ? apps.toolkits : apps.toolkits.filter { $0.matches(trimmedSearch) }
-    for item in source { bySlug[item.slug] = item }
+    var ordered = apps.toolkits
+    var seen = Set(ordered.map(\.slug))
     if !trimmedSearch.isEmpty {
-      for item in remoteMatches where item.matches(trimmedSearch) { bySlug[item.slug] = item }
-    }
-    return bySlug.values.sorted { a, b in
-      if !trimmedSearch.isEmpty {
-        let needle = trimmedSearch.lowercased()
-        let aExact = a.slug == needle || a.name.lowercased() == needle
-        let bExact = b.slug == needle || b.name.lowercased() == needle
-        if aExact != bExact { return aExact }
-        let aPrefix = a.name.lowercased().hasPrefix(needle) || a.slug.hasPrefix(needle)
-        let bPrefix = b.name.lowercased().hasPrefix(needle) || b.slug.hasPrefix(needle)
-        if aPrefix != bPrefix { return aPrefix }
+      for item in remoteMatches where seen.insert(item.slug).inserted {
+        ordered.append(item)
       }
-      return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }
+    return ConnectedApps.search(toolkits: ordered, query: trimmedSearch)
   }
 
   private var connectLine: String {
@@ -287,7 +277,7 @@ struct ComposioConnectionsRows: View {
   private func toolkitRow(_ toolkit: ConnectedApps.Toolkit) -> some View {
     let connected = apps.accounts.contains { $0.app == toolkit.slug && $0.active }
     return HStack(spacing: 10) {
-      BrandLogo(Brand.app(toolkit.slug), size: 22, name: toolkit.name)
+      ComposioLogoTile(slug: toolkit.slug, name: toolkit.name, logoURL: toolkit.logo, size: 24)
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
           Text(toolkit.name).font(UIStyle.meta).foregroundStyle(p.ink).lineLimit(1)

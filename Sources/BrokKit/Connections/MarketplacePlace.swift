@@ -10,8 +10,12 @@ public enum MarketplacePlace: Hashable, Sendable {
   case yours
   /// One group's every app, from its See all on Apps.
   case category(ConnectorCatalog.Category)
+  /// One Composio catalog category section, from its See all or category pill on Apps.
+  case composioCategory(id: String, title: String)
   /// An app the person added, by its catalog id.
   case app(String)
+  /// A Composio catalog app's detail page, by its toolkit slug and display name.
+  case composioApp(slug: String, name: String)
 
   /// How many apps a group shows on Apps before See all.
   public static let preview = 4
@@ -24,24 +28,38 @@ public enum MarketplacePlace: Hashable, Sendable {
     case .mac: return "On this Mac"
     case .yours: return "Your apps"
     case .category(let category): return category.title
+    case .composioCategory(_, let title): return title
     case .app(let id): return ConnectorCatalog.all.first { $0.id == id }?.name ?? "App"
+    case .composioApp(let slug, let name): return name.isEmpty ? ConnectedApps.name(slug) : name
     }
   }
-  /// The header's trail under "Marketplace": a group sits under Apps; every other place is a
-  /// row of the column, so it stands alone.
+  /// The header's trail under "Marketplace": a group or Composio app sits under Apps; every other
+  /// place is a row of the column, so it stands alone.
   public var levels: [String] {
-    if case .category = self { return [MarketplacePlace.apps.label, label] }
-    return [label]
+    switch self {
+    case .category, .composioCategory, .composioApp:
+      return [MarketplacePlace.apps.label, label]
+    default:
+      return [label]
+    }
   }
-  /// Where the trail's parent and Esc go: Apps from a group, nowhere from a column row.
+  /// Where the trail's parent and Esc go: Apps from a group or Composio app, nowhere from a column row.
   public var parent: MarketplacePlace? {
-    if case .category = self { return .apps }
-    return nil
+    switch self {
+    case .category, .composioCategory, .composioApp:
+      return .apps
+    default:
+      return nil
+    }
   }
   /// The column row that holds the selection: a group's page keeps Apps selected.
   public var columnRow: MarketplacePlace {
-    if case .category = self { return .apps }
-    return self
+    switch self {
+    case .category, .composioCategory:
+      return .apps
+    default:
+      return self
+    }
   }
 }
 

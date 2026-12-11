@@ -94,7 +94,7 @@ import SwiftUI
     guard updates.isAvailable else { throw noFeed }
     switch action {
     case "check":
-      updates.check()
+      updates.check(interactive: false)
       return ["checking": true, "found": updates.pending ?? NSNull()]
     case "install":
       // No prompt, as the user chose; but the restart would stop running tasks, so they finish first (R14).
@@ -105,8 +105,11 @@ import SwiftUI
           routes: .init("carry on; the downloaded update installs when Brok quits"))
       }
       if updates.installReady() { return ["installing": updates.pending ?? "the downloaded update", "restarts": true] }
-      updates.check()
-      return ["installing": false, "checking": true, "note": "No update is downloaded yet. Brok is checking, and its update window offers the version it finds."]
+      if updates.startDownloadIfPending() {
+        return ["installing": false, "downloading": updates.pending ?? true, "note": "Brok is downloading and verifying the update from GitHub Releases. Run install again once ready or click Restart to update."]
+      }
+      updates.check(interactive: false)
+      return ["installing": false, "checking": true, "note": "No update is downloaded yet. Brok is checking GitHub Releases for a newer version."]
     default: throw BrokError.invalid("update takes check or install.")
     }
   }
