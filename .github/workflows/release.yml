@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.4); defaults to v<VERSION>"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release (Xcode 27.2)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build/artifacts
+            .build/checkouts
+            .build/repositories
+          key: spm-deps-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            spm-deps-${{ runner.os }}-
+
+      - name: Build and package Brok.app
+        run: ./scripts/build.sh
+
+      - name: Verify app bundle contents
+        run: python3 scripts/verify_package.py --app dist/Brok.app
+
+      - name: Package DMG and SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          DMG_STAGE="$(mktemp -d)"
+          trap 'rm -rf "$DMG_STAGE"' EXIT
+          ditto dist/Brok.app "$DMG_STAGE/Brok.app"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          rm -f dist/Brok-Bot-macOS-arm64.dmg
+          hdiutil create -volname "Brok Bot" -srcfolder "$DMG_STAGE" -ov -format UDZO dist/Brok-Bot-macOS-arm64.dmg
+          (cd dist && shasum -a 256 Brok-Bot-macOS-arm64.dmg Brok-Bot-macOS-arm64.zip > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          case "$TAG" in
+            v*) ;;
+            *) TAG="v${VERSION}" ;;
+          esac
+          PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          # Brok Bot ${TAG}
+
+          ## Install (macOS 14+, Apple Silicon)
+
+          ### Option 1: DMG Installer (Recommended)
+          1. Download \`Brok-Bot-macOS-arm64.dmg\` below and drag **Brok.app** into **Applications**.
+          2. Remove the Gatekeeper quarantine flag (until notarized builds ship) and open:
+             \`\`\`bash
+             xattr -dr com.apple.quarantine "/Applications/Brok.app"
+             open "/Applications/Brok.app"
+             \`\`\`
+
+          ### Option 2: In-App Updater
+          Open **Brok Bot › Check for Updates…** or **Settings › General › Updates › Check now** to download, verify SHA-256, and install directly from GitHub Releases.
+
+          ### Option 3: ZIP Archive
+          \`\`\`bash
+          curl -fL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/Brok-Bot-macOS-arm64.zip" -o /tmp/Brok-Bot-macOS-arm64.zip
+          rm -rf /tmp/brok-stage && mkdir -p /tmp/brok-stage
+          ditto -x -k /tmp/Brok-Bot-macOS-arm64.zip /tmp/brok-stage
+          rm -rf "/Applications/Brok.app" && ditto /tmp/brok-stage/Brok.app "/Applications/Brok.app"
+          rm -rf /tmp/brok-stage /tmp/Brok-Bot-macOS-arm64.zip
+          xattr -dr com.apple.quarantine "/Applications/Brok.app"
+          open "/Applications/Brok.app"
+          \`\`\`
+          EOF
+          if [ -n "$PREV_TAG" ]; then
+            echo "" >> "$NOTES_FILE"
+            echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}" >> "$NOTES_FILE"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Brok-Bot-macOS-arm64.dmg dist/Brok-Bot-macOS-arm64.zip dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/Brok-Bot-macOS-arm64.dmg dist/Brok-Bot-macOS-arm64.zip dist/SHA256SUMS.txt \
+              --title "Brok Bot ${TAG}" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
