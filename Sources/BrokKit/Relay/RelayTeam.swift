@@ -198,6 +198,10 @@ public struct RelayTeam: Codable, Equatable, Sendable {
   /// of making an assistant gets it. Saved outside the journal like every route. Optional, so a
   /// team.json written before it decodes.
   public var startingRoute: AssistantRoute?
+  /// True once every assistant was given Connected apps (`givingConnectedAppsToEveryone`), so
+  /// it runs once and an assistant the person turns them off for later stays off. Optional, so
+  /// a team.json written before it decodes.
+  public var connectedAppsForAll: Bool?
   public init(profiles: [RelayProfile], activeID: String, mainRenamed: Bool? = nil, groups: [AssistantGroup]? = nil) {
     self.profiles = profiles
     self.activeID = activeID
@@ -238,11 +242,30 @@ public struct RelayTeam: Codable, Equatable, Sendable {
     guard let decoded else {
       var team = fresh()
       team.mainRenamed = true
+      team.connectedAppsForAll = true
       return (team, [mainID], false)
     }
-    guard decoded.mainRenamed != true else { return (decoded, [], false) }
-    let renamed = decoded.renamingFormerMain()
+    let given = decoded.givingConnectedAppsToEveryone()
+    guard decoded.mainRenamed != true else { return (given, [], given != decoded) }
+    let renamed = given.renamingFormerMain()
     return (renamed.team, renamed.personas, true)
+  }
+
+  /// Once: every assistant reads the person's connected apps. One whose places left Connected
+  /// apps out gets them, assigned to act in none (`AssistantScope.apps` empty), so it reads and
+  /// reports back; one that had them keeps its list, now the apps it acts in. An assistant
+  /// without a scope of its own already has the person's settings. Marked, so it runs once.
+  public func givingConnectedAppsToEveryone() -> RelayTeam {
+    var team = self
+    team.connectedAppsForAll = true
+    guard connectedAppsForAll != true else { return team }
+    for i in team.profiles.indices {
+      guard var scope = team.profiles[i].scope, !scope.destinations.contains(.connectedApps) else { continue }
+      scope.destinations.insert(.connectedApps)
+      scope.apps = []
+      team.profiles[i].scope = scope
+    }
+    return team
   }
 
   /// A one-profile team for a fresh library.
@@ -263,8 +286,8 @@ public struct RelayTeam: Codable, Equatable, Sendable {
     "relay/profiles/\(id)"
   }
 
-  /// Adds a profile with a unique cleaned name, the next free colour and every place but
-  /// connected apps; nil when the name is empty or taken.
+  /// Adds a profile with a unique cleaned name, the next free colour and every place, connected
+  /// apps included but assigned to act in none; nil when the name is empty or taken.
   public func adding(_ name: String) -> RelayTeam? {
     let clean = RelayProfile.cleanName(name)
     guard !clean.isEmpty else { return nil }
@@ -272,9 +295,9 @@ public struct RelayTeam: Codable, Equatable, Sendable {
       return nil
     }
     var team = self
-    // Every place but connected apps, which a new assistant starts without (narrowing only).
+    // Every assistant reads the person's connected apps; it acts in none until the person assigns some.
     team.profiles.append(RelayProfile(
-      name: clean, scope: AssistantScope(destinations: Set(AssistantPlace.allCases).subtracting([.connectedApps])),
+      name: clean, scope: AssistantScope(destinations: Set(AssistantPlace.allCases), apps: []),
       colour: AssistantColour.next(used: profiles.map(\.colour))))
     return team
   }

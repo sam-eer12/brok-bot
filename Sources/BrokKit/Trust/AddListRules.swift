@@ -107,6 +107,8 @@ public enum AddListSection: Int, CaseIterable, Sendable {
   case assistants
   case chats
   case apps
+  /// The person's Mac and Brok's computer, used only when a message names them.
+  case connectors
   case plugins
   /// Add an app…, at the foot with no heading.
   case more
@@ -118,6 +120,7 @@ public enum AddListSection: Int, CaseIterable, Sendable {
     case .assistants: return "Assistants"
     case .chats: return "Chats"
     case .apps: return "Apps"
+    case .connectors: return "Mac & computer"
     case .plugins: return "Plugins"
     }
   }
@@ -135,6 +138,11 @@ public struct AddListRow: Equatable, Identifiable, Sendable {
     /// An app by its slug. A connected one adds "with {App}" to the draft; one that is not
     /// connected offers Connect.
     case app(String, connected: Bool)
+    /// An MCP server connected by address, by its plugin id; `ready` while it is on and reviewed.
+    case connection(String, ready: Bool)
+    /// The person's Mac or Brok's computer: picking it adds "@Mac" (its `MacUse.mention`), which
+    /// lets this message's work use it without asking first.
+    case connector(MacUse)
     /// A plugin by its id: picking it adds "with {Plugin}" to the draft.
     case plugin(String)
     case addApp
@@ -158,9 +166,21 @@ public struct AddListRow: Equatable, Identifiable, Sendable {
     case .attach, .teach: return .actions
     case .assistant: return .assistants
     case .chat: return .chats
-    case .app: return .apps
+    case .app, .connection: return .apps
+    case .connector: return .connectors
     case .plugin: return .plugins
     case .addApp: return .more
+    }
+  }
+
+  /// What the row is, at its trailing end: "Bot", "Plugin", "Mac"; nil for the actions.
+  public var kindLabel: String? {
+    switch kind {
+    case .attach, .teach, .addApp: return nil
+    case .assistant: return "Bot"
+    case .chat: return "Chat"
+    case .app, .connection, .plugin: return "Plugin"
+    case .connector(let use): return use == .computer ? "Computer" : "Mac"
     }
   }
 
@@ -171,6 +191,8 @@ public struct AddListRow: Equatable, Identifiable, Sendable {
     case .assistant(let profile): return "assistant:" + profile
     case .chat(let thread): return "chat:" + thread
     case .app(let slug, _): return "app:" + slug
+    case .connection(let plugin, _): return "connection:" + plugin
+    case .connector(let use): return "connector:" + use.rawValue
     case .plugin(let plugin): return "plugin:" + plugin
     case .addApp: return "addApp"
     }

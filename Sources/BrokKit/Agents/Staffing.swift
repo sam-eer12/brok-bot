@@ -55,7 +55,7 @@ public enum Staffing {
       if let refusal = row.flatMap({ ledger.chainRefusal(parent: $0, fromName: maker, to: "", toName: draft.name) }) {
         return .carryOn(refusal)
       }
-      // Connected apps start off for a made assistant, as `AssistantDraft.places` says.
+      // A made assistant reads connected apps within its maker's reach, and acts in none.
       return .make(seat.reach.narrowed(to: AssistantScope(destinations: draft.places, apps: [])), Lineage(madeBy: seat.who, madeIn: room.id))
     }
   }
