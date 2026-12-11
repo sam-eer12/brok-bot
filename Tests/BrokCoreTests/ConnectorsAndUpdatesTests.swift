@@ -194,6 +194,94 @@ struct ConnectorsAndUpdatesTests {
     #expect(appcastItems[0].version == SemanticVersion("0.3.0"))
   }
 
+  @Test("UpdateFeedParser selects arch-matched GitHub assets, parses digests & SHA256SUMS, and validates download hosts")
+  func githubReleaseUpdateSelectionAndChecksums() throws {
+    let armDigest = String(repeating: "1", count: 64)
+    let x86Digest = String(repeating: "2", count: 64)
+    let releasesJSON = """
+    [
+      {
+        "tag_name": "v0.1.5-beta.1",
+        "name": "Brok Bot v0.1.5-beta.1",
+        "body": "Beta build",
+        "draft": false,
+        "prerelease": true,
+        "html_url": "https://github.com/sam-eer12/brok-bot/releases/tag/v0.1.5-beta.1",
+        "assets": [
+          {
+            "name": "Brok-Bot-macOS-arm64.zip",
+            "size": 100000000,
+            "browser_download_url": "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.5-beta.1/Brok-Bot-macOS-arm64.zip"
+          }
+        ]
+      },
+      {
+        "tag_name": "v0.1.4",
+        "name": "Brok Bot v0.1.4",
+        "body": "Stable release",
+        "draft": false,
+        "prerelease": false,
+        "html_url": "https://github.com/sam-eer12/brok-bot/releases/tag/v0.1.4",
+        "assets": [
+          {
+            "name": "Brok-Bot-macOS-arm64.dmg",
+            "size": 118000000,
+            "browser_download_url": "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/Brok-Bot-macOS-arm64.dmg"
+          },
+          {
+            "name": "Brok-Bot-macOS-x86_64.zip",
+            "size": 105000000,
+            "digest": "sha256:\(x86Digest)",
+            "browser_download_url": "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/Brok-Bot-macOS-x86_64.zip"
+          },
+          {
+            "name": "Brok-Bot-macOS-arm64.zip",
+            "size": 106000000,
+            "digest": "sha256:\(armDigest)",
+            "browser_download_url": "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/Brok-Bot-macOS-arm64.zip"
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 182,
+            "browser_download_url": "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/SHA256SUMS.txt"
+          }
+        ]
+      }
+    ]
+    """
+
+    let armReleases = try UpdateFeedParser.parseGitHubReleases(data: Data(releasesJSON.utf8), preferredArch: "arm64")
+    let newerStable = try #require(UpdateFeedParser.newerRelease(currentVersion: "0.1.3", in: armReleases))
+    #expect(newerStable.tagName == "v0.1.4")
+    #expect(newerStable.assetName == "Brok-Bot-macOS-arm64.zip")
+    #expect(newerStable.assetSize == 106_000_000)
+    #expect(newerStable.expectedSHA256 == armDigest)
+    #expect(newerStable.checksumsURL?.lastPathComponent == "SHA256SUMS.txt")
+    #expect(UpdateFeedParser.newerRelease(currentVersion: "0.1.4", in: armReleases) == nil)
+    #expect(UpdateFeedParser.newerRelease(currentVersion: "0.1.4", in: armReleases, includePrereleases: true)?.tagName == "v0.1.5-beta.1")
+
+    let intelReleases = try UpdateFeedParser.parseGitHubReleases(data: Data(releasesJSON.utf8), preferredArch: "x86_64")
+    let intelStable = try #require(UpdateFeedParser.newerRelease(currentVersion: "0.1.3", in: intelReleases))
+    #expect(intelStable.assetName == "Brok-Bot-macOS-x86_64.zip")
+    #expect(intelStable.expectedSHA256 == x86Digest)
+
+    let sumsText = """
+    a0e0a6282eaf61ee2095053dc7c08497ab9698d42f8da2eebf7955735b65f994  Brok-Bot-macOS-arm64.dmg
+    35954cdfe74b77e857a9af0a13d161c29586988fad254ab6ccb7736968d8be97 *Brok-Bot-macOS-arm64.zip
+    """
+    #expect(
+      UpdateFeedParser.parseSHA256Sums(sumsText, assetName: "Brok-Bot-macOS-arm64.zip")
+        == "35954cdfe74b77e857a9af0a13d161c29586988fad254ab6ccb7736968d8be97"
+    )
+    #expect(UpdateFeedParser.parseSHA256Sums(sumsText, assetName: "missing.zip") == nil)
+
+    #expect(UpdateFeedParser.isAllowedGitHubDownloadURL(URL(string: "https://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/Brok-Bot-macOS-arm64.zip")!))
+    #expect(UpdateFeedParser.isAllowedGitHubDownloadURL(URL(string: "https://release-assets.githubusercontent.com/blob/abc")!))
+    #expect(UpdateFeedParser.isAllowedGitHubDownloadURL(URL(string: "https://objects.githubusercontent.com/blob/abc")!))
+    #expect(!UpdateFeedParser.isAllowedGitHubDownloadURL(URL(string: "http://github.com/sam-eer12/brok-bot/releases/download/v0.1.4/a.zip")!))
+    #expect(!UpdateFeedParser.isAllowedGitHubDownloadURL(URL(string: "https://evil.example/Brok-Bot-macOS-arm64.zip")!))
+  }
+
   @Test("Serein-derived Graphite dark and Paper light ThemeTokens meet >= 4.5:1 WCAG contrast")
   func themeContrastCompliance() {
     for tokens in [BrokThemeTokens.dark, BrokThemeTokens.light] {
