@@ -23,8 +23,9 @@ struct KeyConnectSheet: View {
         Text("Connect \(connector.name)").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
       }
       if let key = connector.signIn.key {
+        let headerNote = key.headerName.map { " in the \($0) header" } ?? ""
         Text(
-          "\(connector.name) connects with a \(key.name) you make. Brok keeps it in your Keychain on this Mac and sends it only to \(serverHost)."
+          "\(connector.name) connects with a \(key.name) you make. Brok keeps it in your Keychain on this Mac and sends it only to \(serverHost)\(headerNote)."
         ).role(.meta).fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 6) {
           ForEach(Array(key.steps.enumerated()), id: \.offset) { index, step in

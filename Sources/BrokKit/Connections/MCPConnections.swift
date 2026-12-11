@@ -9,8 +9,16 @@ public enum MCPServerConnection {
   /// pastes (kept in the Keychain), or nothing for a server that needs none.
   public enum Auth: String, Codable, Sendable { case oauth, token, none }
 
-  /// The Keychain name of a pasted token, sent as the bearer token (the manifest's `mcp.token`).
+  /// The Keychain name of a pasted token, sent as the bearer token (or `tokenHeader` when set).
   public static let tokenName = "API_TOKEN"
+  /// Builds the HTTP authentication header for a remote MCP token: a custom header (`x-consumer-api-key`)
+  /// sends the raw value, while the default sends `Authorization: Bearer <value>`.
+  public static func authHeader(tokenHeader: String?, value: String) -> (name: String, value: String) {
+    if let header = tokenHeader?.trimmingCharacters(in: .whitespacesAndNewlines), !header.isEmpty {
+      return (header, value)
+    }
+    return ("Authorization", "Bearer \(value)")
+  }
   /// The most tools one connection may turn on, as for any plugin manifest.
   public static let maxTools = 40
 
@@ -219,7 +227,9 @@ public enum MCPServerConnection {
   /// The local manifest for the tools switched on, checked by `PluginManifest.decode` like any
   /// plugin's. It reaches only the address's host and none of the person's files. Its version
   /// is the manifest format's, as the tool list pinned at review is what changes.
-  public static func manifest(id: String, name: String, address: URL, auth: Auth, tools: [ReviewTool]) throws -> Data {
+  public static func manifest(
+    id: String, name: String, address: URL, auth: Auth, tokenHeader: String? = nil, tools: [ReviewTool]
+  ) throws -> Data {
     let on = tools.filter(\.on)
     guard !on.isEmpty else { throw BrokError.invalid("Turn on at least one tool, or cancel.") }
     guard on.count <= maxTools else {
@@ -232,6 +242,7 @@ public enum MCPServerConnection {
     case .token:
       server["token"] = tokenName
       server["env"] = [tokenName]
+      if let tokenHeader, !tokenHeader.isEmpty { server["tokenHeader"] = tokenHeader }
     case .none: break
     }
     let object: [String: Any] = [
@@ -256,6 +267,8 @@ public enum MCPServerConnection {
     public let address: String
   }
   public static let known: [KnownServer] = [
+    // https://connect.composio.dev
+    KnownServer(name: "Composio Marketplace", address: "https://connect.composio.dev/mcp"),
     // https://developers.notion.com/docs/get-started-with-mcp
     KnownServer(name: "Notion", address: "https://mcp.notion.com/mcp"),
     // https://linear.app/docs/mcp

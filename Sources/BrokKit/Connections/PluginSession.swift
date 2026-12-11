@@ -173,15 +173,17 @@ public extension PluginSession {
   static func transport(data: Data, contentType: String) -> [String: Any]? {
     guard !data.isEmpty else { return nil }
     if contentType.lowercased().contains("text/event-stream") {
+      var fallback: [String: Any]?
       for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasPrefix("data:") else { continue }
         let payload = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
         if let object = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] {
-          return object
+          if object["id"] != nil { return object }
+          if fallback == nil { fallback = object }
         }
       }
-      return nil
+      return fallback
     }
     return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
   }

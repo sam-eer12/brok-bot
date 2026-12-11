@@ -349,7 +349,8 @@ import Security
         throw BrokError.invalid("\(manifest.name) may only reach \(allowed.joined(separator: ", ")).")
       }
       return try await remoteExchange(
-        plugin: manifest.id, name: manifest.name, url: url, oauth: server.auth == "oauth2", tokenName: server.token,
+        plugin: manifest.id, name: manifest.name, url: url, oauth: server.auth == "oauth2",
+        tokenName: server.token, tokenHeader: server.tokenHeader,
         page: isConnection(package) ? "Marketplace › Your apps" : "Marketplace › Plugins", mayRetry: mayRetry, body)
     }
     return try await commandExchange(
@@ -418,7 +419,7 @@ import Security
   /// refreshed as needed, or a pasted one), then JSON-RPC to `url` only. Also used before a
   /// connection is installed, to list the tools the person reviews.
   func remoteExchange(
-    plugin id: String, name: String, url: URL, oauth: Bool, tokenName: String?, page: String,
+    plugin id: String, name: String, url: URL, oauth: Bool, tokenName: String?, tokenHeader: String? = nil, page: String,
     mayRetry: @escaping () -> Bool = { true },
     _ body: @escaping (_ rpc: (String, [String: Any]) throws -> [String: Any]) throws -> [String: Any]
   ) async throws -> [String: Any] {
@@ -432,7 +433,8 @@ import Security
       guard let value = Self.secret(plugin: id, name: tokenName) else {
         throw BrokError.invalid("\(name) needs \(tokenName). Add it in \(page).")
       }
-      headers["Authorization"] = "Bearer \(value)"
+      let authHeader = MCPServerConnection.authHeader(tokenHeader: tokenHeader, value: value)
+      headers[authHeader.name] = authHeader.value
     }
     let remoteTimeout = Self.callTimeout
     do {
@@ -697,6 +699,8 @@ extension PluginHost {
     var canSignIn: Bool
     /// Where that sign-in happens, shown before it starts.
     var signInHost: String? = nil
+    /// Optional custom HTTP header for `.token` auth (e.g. `x-consumer-api-key`).
+    var tokenHeader: String? = nil
   }
 
   /// Reads a pasted address and finds how it signs in: OAuth discovery with app registration
@@ -709,6 +713,9 @@ extension PluginHost {
       throw BrokError.invalid("\(existing.name) is already connected. Remove it first to connect this address.")
     }
     let name = MCPServerConnection.name(for: url)
+    if let knownHeader = ConnectorCatalog.all.first(where: { $0.url == url.absoluteString })?.signIn.key?.headerName {
+      return Draft(url: url, id: id, name: name, auth: .token, canSignIn: false, tokenHeader: knownHeader)
+    }
     let metadata = try? await PluginOAuth.discover(serverURL: url)
     if let metadata, metadata.registrationEndpoint != nil {
       return Draft(url: url, id: id, name: name, auth: .oauth, canSignIn: true, signInHost: metadata.signInHost)
@@ -724,14 +731,16 @@ extension PluginHost {
       let server = package.manifest?.mcp
     else { return nil }
     let auth: MCPServerConnection.Auth = server.auth == "oauth2" ? .oauth : server.token != nil ? .token : .none
-    return Draft(url: url, id: package.id, name: package.name, auth: auth, canSignIn: auth == .oauth)
+    return Draft(url: url, id: package.id, name: package.name, auth: auth, canSignIn: auth == .oauth, tokenHeader: server.tokenHeader)
   }
 
   /// The server's whole tool list, with the draft's sign-in.
   func offeredTools(_ draft: Draft) async throws -> [[String: Any]] {
     let result = try await remoteExchange(
       plugin: draft.id, name: draft.name, url: draft.url, oauth: draft.auth == .oauth,
-      tokenName: draft.auth == .token ? MCPServerConnection.tokenName : nil, page: "Marketplace › Your apps"
+      tokenName: draft.auth == .token ? MCPServerConnection.tokenName : nil,
+      tokenHeader: draft.auth == .token ? draft.tokenHeader : nil,
+      page: "Marketplace › Your apps"
     ) { rpc in ["tools": try PluginSession.listTools(rpc)] }
     return result["tools"] as? [[String: Any]] ?? []
   }
@@ -757,7 +766,8 @@ extension PluginHost {
   func connect(
     _ draft: Draft, review: [MCPServerConnection.ReviewTool], turnOn: Bool = true, readsGoAhead: Bool? = nil
   ) async throws -> PluginPackage {
-    let data = try MCPServerConnection.manifest(id: draft.id, name: draft.name, address: draft.url, auth: draft.auth, tools: review)
+    let data = try MCPServerConnection.manifest(
+      id: draft.id, name: draft.name, address: draft.url, auth: draft.auth, tokenHeader: draft.tokenHeader, tools: review)
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("brok-connection-" + UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     defer { try? FileManager.default.removeItem(at: folder) }

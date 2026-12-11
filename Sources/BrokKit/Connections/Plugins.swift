@@ -239,8 +239,12 @@ public struct PluginManifest: Codable, Equatable, Sendable {
     /// A remote MCP server (Streamable HTTP, https only). The reviewed manifest URL is the
     /// only endpoint contacted — the sandbox is the network itself.
     public var url: String?
-    /// The name of the Keychain secret sent as a bearer token to `url`.
+    /// The name of the Keychain secret sent to `url` (as `Authorization: Bearer <value>`, or
+    /// as the raw value of `tokenHeader` when set, e.g. `x-consumer-api-key`).
     public var token: String?
+    /// Optional HTTP header name for `token` (for servers that expect a dedicated header like
+    /// `x-consumer-api-key` instead of `Authorization: Bearer`).
+    public var tokenHeader: String?
     /// `"oauth2"`: the user signs in once in the browser (PKCE, dynamic registration) and
     /// Brok keeps the tokens in the Keychain, refreshing them itself.
     public var auth: String?
@@ -346,6 +350,14 @@ public struct PluginManifest: Codable, Equatable, Sendable {
           }
           guard (server.env ?? []).contains(token) else {
             throw BrokError.invalid("mcp.token \(token) must also be listed in env, so the user can enter it.")
+          }
+        }
+        if let header = server.tokenHeader {
+          guard server.token != nil else {
+            throw BrokError.invalid("mcp.tokenHeader requires mcp.token.")
+          }
+          guard header.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil else {
+            throw BrokError.invalid("mcp.tokenHeader must be a valid HTTP header name.")
           }
         }
         if let auth = server.auth {

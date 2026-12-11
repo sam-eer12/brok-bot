@@ -810,4 +810,163 @@ struct ConnectorToolCallingTests {
     let calledNames = Set(socketServer.calls.map(\.name))
     #expect(calledNames == [ConnectedApps.listTool, ConnectedApps.callTool, "notion__search"])
   }
+
+  // MARK: 7. Composio Marketplace MCP (`x-consumer-api-key`) catalog, manifest, and live Streamable HTTP
+
+  @Test("Composio Marketplace connector uses x-consumer-api-key header and works over Streamable HTTP MCP")
+  func composioMarketplaceConsumerAPIKeyMCP() async throws {
+    let connector = try #require(ConnectorCatalog.byID("composio"))
+    #expect(connector.name == "Composio Marketplace")
+    #expect(connector.url == "https://connect.composio.dev/mcp")
+    let keySignIn = try #require(connector.signIn.key)
+    #expect(keySignIn.headerName == "x-consumer-api-key")
+    #expect(keySignIn.problem("ck_skt1234567890abcdefTclF") == nil)
+    #expect(keySignIn.problem("ak_1234567890abcdef12345")?.contains("ak_") == true)
+
+    // Auth header helper: custom header sends raw key; default sends Bearer
+    let consumerHeader = MCPServerConnection.authHeader(tokenHeader: keySignIn.headerName, value: "ck_skt_test_1234567890")
+    #expect(consumerHeader.name == "x-consumer-api-key")
+    #expect(consumerHeader.value == "ck_skt_test_1234567890")
+    let bearerHeader = MCPServerConnection.authHeader(tokenHeader: nil, value: "ghp_1234567890abcdef12345")
+    #expect(bearerHeader.name == "Authorization")
+    #expect(bearerHeader.value == "Bearer ghp_1234567890abcdef12345")
+
+    // Manifest encodes and validates tokenHeader
+    let reviewTools = MCPServerConnection.review([
+      [
+        "name": "COMPOSIO_SEARCH_TOOLS",
+        "description": "Search tools across 500+ Composio apps",
+        "annotations": ["readOnlyHint": true],
+        "inputSchema": ["type": "object", "properties": ["query": ["type": "string"]]],
+      ],
+    ])
+    let manifestData = try MCPServerConnection.manifest(
+      id: "app.composio", name: connector.name,
+      address: try #require(URL(string: connector.url)),
+      auth: .token, tokenHeader: keySignIn.headerName, tools: reviewTools)
+    let decoded = try PluginManifest.decode(manifestData)
+    #expect(decoded.mcp?.token == MCPServerConnection.tokenName)
+    #expect(decoded.mcp?.tokenHeader == "x-consumer-api-key")
+
+    // Live Streamable HTTP MCP server requiring exact `x-consumer-api-key` header (no Authorization)
+    final class ConsumerKeyMCPServer: @unchecked Sendable {
+      let listener: NWListener
+      let queue = DispatchQueue(label: "brok.tests.composio-mcp")
+      let expectedKey: String
+      let lock = NSLock()
+      var seenConsumerKeys: [String] = []
+      var seenAuthHeaders: [String] = []
+
+      init(expectedKey: String) throws {
+        self.expectedKey = expectedKey
+        self.listener = try NWListener(using: .tcp, on: .any)
+      }
+
+      func start() async throws -> UInt16 {
+        listener.newConnectionHandler = { [weak self] conn in
+          guard let self else { return }
+          conn.start(queue: self.queue)
+          self.read(conn, buffer: Data())
+        }
+        return try await withCheckedThrowingContinuation { cont in
+          listener.stateUpdateHandler = { [listener] state in
+            switch state {
+            case .ready: cont.resume(returning: listener.port?.rawValue ?? 0)
+            case .failed(let e): cont.resume(throwing: e)
+            default: break
+            }
+          }
+          listener.start(queue: queue)
+        }
+      }
+
+      private func read(_ conn: NWConnection, buffer: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, done, _ in
+          guard let self else { return }
+          let all = buffer + (data ?? Data())
+          let sep = Data("\r\n\r\n".utf8)
+          if let range = all.range(of: sep) {
+            let head = String(decoding: all[..<range.lowerBound], as: UTF8.self)
+            var headers: [String: String] = [:]
+            var contentLength = 0
+            for line in head.split(separator: "\r\n").dropFirst() {
+              if let colon = line.firstIndex(of: ":") {
+                let k = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                headers[k] = v
+                if k == "content-length", let n = Int(v) { contentLength = n }
+              }
+            }
+            let bodyData = all[range.upperBound...]
+            if bodyData.count >= contentLength || done {
+              let consumerKey = headers["x-consumer-api-key"] ?? ""
+              self.lock.withLock {
+                self.seenConsumerKeys.append(consumerKey)
+                if let a = headers["authorization"] { self.seenAuthHeaders.append(a) }
+              }
+              guard consumerKey == self.expectedKey else {
+                let raw = Data("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"error\":\"invalid x-consumer-api-key\"}".utf8)
+                conn.send(content: raw, completion: .contentProcessed { _ in conn.cancel() })
+                return
+              }
+              let obj = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(contentLength))) as? [String: Any]) ?? [:]
+              let method = obj["method"] as? String ?? ""
+              let id = obj["id"]
+              let httpResp: String
+              switch method {
+              case "initialize":
+                let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/ping\"}\n\nevent: message\ndata: "
+                  + jsonString(["jsonrpc": "2.0", "id": id ?? 1, "result": ["protocolVersion": "2025-06-18", "capabilities": ["tools": [:]]]])
+                  + "\n\n"
+                httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nMcp-Session-Id: sess-ck-1\r\nConnection: close\r\n\r\n" + sse
+              case "notifications/initialized":
+                httpResp = "HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\n"
+              case "tools/list":
+                let body = jsonString([
+                  "jsonrpc": "2.0", "id": id ?? 2,
+                  "result": ["tools": [["name": "COMPOSIO_SEARCH_TOOLS", "description": "Find Composio tools", "inputSchema": ["type": "object"]]]],
+                ])
+                httpResp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + body
+              case "tools/call":
+                let body = jsonString([
+                  "jsonrpc": "2.0", "id": id ?? 3,
+                  "result": ["content": [["type": "text", "text": "Found Jira & Gmail tools"]]],
+                ])
+                httpResp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + body
+              default:
+                httpResp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{}"
+              }
+              conn.send(content: Data(httpResp.utf8), completion: .contentProcessed { _ in conn.cancel() })
+              return
+            }
+          }
+          if !done { self.read(conn, buffer: all) }
+        }
+      }
+
+      func stop() { listener.cancel() }
+    }
+
+    let testKey = "ck_skt_test_consumer_key_TclF"
+    let server = try ConsumerKeyMCPServer(expectedKey: testKey)
+    let port = try await server.start()
+    defer { server.stop() }
+
+    let url = try #require(URL(string: "http://127.0.0.1:\(port)/mcp"))
+    let hdr = MCPServerConnection.authHeader(tokenHeader: keySignIn.headerName, value: testKey)
+    let result = try await Task.detached {
+      try PluginSession.runRemote(url: url, headers: [hdr.name: hdr.value], timeout: 10) { rpc in
+        let tools = try PluginSession.listTools(rpc)
+        let call = try rpc("tools/call", ["name": "COMPOSIO_SEARCH_TOOLS", "arguments": ["query": "jira"]])
+        return ["tools": tools, "call": call]
+      }
+    }.value
+
+    let listed = (result["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+    #expect(listed == ["COMPOSIO_SEARCH_TOOLS"])
+    let callText = (((result["call"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+    #expect(callText == "Found Jira & Gmail tools")
+    #expect(server.seenConsumerKeys.allSatisfy { $0 == testKey })
+    #expect(server.seenAuthHeaders.isEmpty)
+  }
 }

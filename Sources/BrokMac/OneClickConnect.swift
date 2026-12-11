@@ -40,7 +40,7 @@ import SwiftUI
   func offeredInChat(_ connector: ConnectorCatalog.Connector) -> Bool {
     switch connector.signIn {
     case .browser: return true
-    case .key: return isConnected(connector) || !ComposioApps.available
+    case .key: return connector.id == "composio" || isConnected(connector) || !ComposioApps.available
     case .composio: return false
     }
   }
@@ -93,36 +93,43 @@ import SwiftUI
   /// to the Keychain under the connection's id and nowhere else, the tools are listed with it, and
   /// the connection turns on with the review's defaults. A token that fails leaves the Keychain.
   func connect(_ connector: ConnectorCatalog.Connector, key raw: String) {
-    guard let key = connector.signIn.key else { return connect(connector) }
+    guard connector.signIn.key != nil else { return connect(connector) }
     if case .working = steps[connector.id] { return }
+    Task { try? await connectKey(connector, key: raw) }
+  }
+
+  /// Async variant of key connection so callers like ComposioConnectionsRows can await the result
+  /// and display exact success or failure feedback.
+  func connectKey(_ connector: ConnectorCatalog.Connector, key raw: String) async throws {
+    guard let key = connector.signIn.key else {
+      connect(connector)
+      return
+    }
     if let problem = key.problem(raw) {
       steps[connector.id] = .failed(problem)
-      return
+      throw BrokError.invalid(problem)
     }
     let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let url = MCPServerConnection.address(connector.url), let id = MCPServerConnection.id(for: url) else {
-      steps[connector.id] = .failed("\(connector.name)'s address is not one Brok connects to.")
-      return
+      let msg = "\(connector.name)'s address is not one Brok connects to."
+      steps[connector.id] = .failed(msg)
+      throw BrokError.invalid(msg)
     }
     let host = PluginHost.shared
-    if host.packages.contains(where: { $0.id == id }) {
-      steps[connector.id] = .done
-      return
-    }
-    let draft = PluginHost.Draft(url: url, id: id, name: connector.name, auth: .token, canSignIn: false)
+    let draft = PluginHost.Draft(
+      url: url, id: id, name: connector.name, auth: .token, canSignIn: false, tokenHeader: key.headerName)
     steps[connector.id] = .working("Checking your \(key.name) with \(connector.name)…")
     PluginHost.saveOAuth(plugin: id, tokens: nil)
     PluginHost.saveSecret(token, plugin: id, name: MCPServerConnection.tokenName)
-    Task {
-      do {
-        let tools = try await host.review(draft)
-        steps[connector.id] = .working("Turning on \(connector.name)…")
-        try await host.connect(draft, review: tools)
-        steps[connector.id] = .done
-      } catch {
-        if !isConnected(connector) { host.discard(draft) }
-        steps[connector.id] = .failed(error.localizedDescription)
-      }
+    do {
+      let tools = try await host.review(draft)
+      steps[connector.id] = .working("Turning on \(connector.name)…")
+      try await host.connect(draft, review: tools)
+      steps[connector.id] = .done
+    } catch {
+      if !isConnected(connector) { host.discard(draft) }
+      steps[connector.id] = .failed(error.localizedDescription)
+      throw error
     }
   }
 

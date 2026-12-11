@@ -112,6 +112,9 @@ struct MarketplaceApps: View {
     } else if case .category(let category) = place {
       grid(ConnectorCatalog.all.filter { $0.category == category })
     } else {
+      if let composioApp = ConnectorCatalog.byID("composio") {
+        composioMarketplaceCard(composioApp)
+      }
       if !recommended.isEmpty { section("Recommended for you", apps: recommended) }
       ForEach(ConnectorCatalog.Category.allCases, id: \.self) { category in
         let apps = ConnectorCatalog.all.filter { $0.category == category }
@@ -207,6 +210,53 @@ struct MarketplaceApps: View {
     case .browser: return ""
     case .key(let key): return " · with a \(key.name)"
     case .composio: return " · through Composio"
+    }
+  }
+
+  /// Featured Composio Marketplace banner at the top of Marketplace › Apps: clicking Connect opens
+  /// KeyConnectSheet for a Composio Consumer API key (`ck_...`, sent in `x-consumer-api-key`).
+  private func composioMarketplaceCard(_ app: ConnectorCatalog.Connector) -> some View {
+    let state = shownState(app)
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text("Composio Marketplace").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
+        Text("500+ apps").font(UIStyle.meta).foregroundStyle(p.faint)
+        Spacer(minLength: 8)
+        if state != .notSetUp {
+          Button("Manage") { place = .yours }.font(UIStyle.meta).foregroundStyle(p.secondary).buttonStyle(.pressable)
+        }
+      }.padding(.horizontal, 10)
+      HStack(spacing: 12) {
+        AppLogoTile(id: app.id, name: app.name, size: 42)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Connect Composio Marketplace").font(UIStyle.bodyStrong).foregroundStyle(p.ink).lineLimit(1)
+          Text(
+            state == .working
+              ? "Connected via connect.composio.dev/mcp (x-consumer-api-key). Your assistants can use all your Composio Marketplace apps."
+              : state == .notSetUp
+                ? "Paste your Composio API key (ck_…, sent in x-consumer-api-key) to access Gmail, Slack, Jira, Drive, Salesforce, and hundreds more."
+                : state.line
+          )
+          .font(UIStyle.meta)
+          .foregroundStyle(state.needsAttention ? p.warning : p.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 8)
+        switch (state, model.steps[app.id]) {
+        case (.working, _):
+          Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).font(UIStyle.meta).foregroundStyle(p.success)
+        case (.testing, _), (.notSetUp, .working?):
+          ProgressView().controlSize(.small)
+        case (.off, _), (.needsAttention, _):
+          capsule(state == .off ? "Turn on" : "Try again") { turnOn(app) }
+        default:
+          capsule("Connect", plus: true) { start(app) }
+            .accessibilityLabel("Connect Composio Marketplace")
+        }
+      }
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .background(p.track.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: UIStyle.hairline))
     }
   }
 

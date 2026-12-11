@@ -7,6 +7,7 @@ import SwiftUI
 /// the scheduled-tasks switch and the blocked tools. Off until a key answers.
 struct ComposioConnectionsRows: View {
   @ObservedObject private var apps = ComposioApps.shared
+  @ObservedObject private var plugins = PluginHost.shared
   @Environment(\.palette) private var p
   @State private var key = ""
   @State private var search = ""
@@ -57,11 +58,21 @@ struct ComposioConnectionsRows: View {
     let countText = apps.totalToolkits > 0 ? "Search all \(apps.totalToolkits) Composio apps · " : "Connect any Composio app · "
     return countText + "sign-in opens in your default browser on Composio's page, never in an agent's tab."
   }
+  private var mcpConnected: Bool {
+    guard let connector = ConnectorCatalog.byID("composio") else { return false }
+    return OneClickConnect.shared.isConnected(connector)
+  }
+
   private var composioStatus: String {
-    guard apps.on else { return "Off · connects Gmail, Slack, Notion, Jira, Salesforce and hundreds more" }
-    let count: Int = apps.accounts.count
-    let available = apps.totalToolkits > 0 ? " · \(apps.totalToolkits) available" : ""
-    return "Key works · \(count) app" + (count == 1 ? "" : "s") + " connected" + available
+    if apps.on {
+      let count: Int = apps.accounts.count
+      let available = apps.totalToolkits > 0 ? " · \(apps.totalToolkits) available" : ""
+      return "Key works · \(count) app" + (count == 1 ? "" : "s") + " connected" + available
+    }
+    if mcpConnected {
+      return "Connected via Composio Marketplace MCP (x-consumer-api-key)"
+    }
+    return "Off · connects Gmail, Slack, Notion, Jira, Salesforce and hundreds more"
   }
 
   var body: some View {
@@ -71,7 +82,7 @@ struct ComposioConnectionsRows: View {
         SettingsListRow(
           name: "Composio",
           status: composioStatus,
-          statusTint: apps.on ? p.success : nil, divider: false, expandable: false
+          statusTint: (apps.on || mcpConnected) ? p.success : nil, divider: false, expandable: false
         ) {
           BrandLogo(.composio)
         } trailing: {
@@ -119,15 +130,15 @@ struct ComposioConnectionsRows: View {
       Text(ConnectedApps.setupText).role(.meta).fixedSize(horizontal: false, vertical: true)
       Text(ConnectedApps.privacyText).role(.meta).fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
-        SecureField("Paste your Composio API key", text: $key)
+        SecureField("Paste your Composio API key (ck_… or ak_…)", text: $key)
           .textFieldStyle(.brok)
           .onSubmit(turnOn)
           .accessibilityLabel("Composio API key")
         Button("Turn On", action: turnOn).buttonStyle(PrimaryButton()).disabled(key.isEmpty || busy)
       }
       HStack(spacing: 4) {
-        Text("Your key stays in this Mac's Keychain and goes only to Composio.").role(.micro)
-        Link("Get a key", destination: URL(string: "https://dashboard.composio.dev")!).font(UIStyle.font(12))
+        Text("Consumer keys (ck_…) connect via connect.composio.dev/mcp (x-consumer-api-key); project keys (ak_…) use Composio REST API.").role(.micro)
+        Link("Get a key", destination: URL(string: "https://connect.composio.dev")!).font(UIStyle.font(12))
       }
     }
   }
@@ -318,13 +329,20 @@ struct ComposioConnectionsRows: View {
   }
 
   private func turnOn() {
-    guard !key.isEmpty, !busy else { return }
+    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, !busy else { return }
     busy = true
     status = "Checking the key…"
     Task { @MainActor in
       defer { busy = false }
       do {
-        try await apps.turnOn(key: key)
+        if trimmed.hasPrefix("ck_"), let connector = ConnectorCatalog.byID("composio") {
+          try await OneClickConnect.shared.connectKey(connector, key: trimmed)
+          key = ""
+          status = "Connected to Composio Marketplace via connect.composio.dev/mcp (x-consumer-api-key). Manage its tools above."
+          return
+        }
+        try await apps.turnOn(key: trimmed)
         key = ""
         changes = ComposioApps.changesAllowed
         unattended = ComposioApps.unattendedAllowed

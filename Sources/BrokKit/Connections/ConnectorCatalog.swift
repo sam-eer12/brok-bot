@@ -52,12 +52,19 @@ public enum ConnectorCatalog {
     public let steps: [String]
     /// A token's beginning with what to say instead, for tokens of the wrong kind.
     public let wrongKinds: [String: String]
-    public init(name: String, prefixes: [String], page: String, steps: [String], wrongKinds: [String: String] = [:]) {
+    /// Optional HTTP header name when the server expects a dedicated header (such as
+    /// `x-consumer-api-key`) instead of `Authorization: Bearer`.
+    public let headerName: String?
+    public init(
+      name: String, prefixes: [String], page: String, steps: [String],
+      wrongKinds: [String: String] = [:], headerName: String? = nil
+    ) {
       self.name = name
       self.prefixes = prefixes
       self.page = page
       self.steps = steps
       self.wrongKinds = wrongKinds
+      self.headerName = headerName
     }
     public static let lengthLimit = 512
     /// What the secure field shows before anything is typed: the first beginning, then "…".
@@ -105,6 +112,24 @@ public enum ConnectorCatalog {
   }
 
   public static let all: [Connector] = [
+    Connector(
+      id: "composio", category: .productivity, name: "Composio Marketplace",
+      url: "https://connect.composio.dev/mcp",
+      words: ["composio", "composio connect", "composio marketplace", "rube"],
+      does: "500+ apps (Gmail, Slack, Jira, Drive, Salesforce…) through one MCP key",
+      signIn: .key(KeySignIn(
+        name: "Composio API key",
+        prefixes: ["ck_"],
+        page: "https://connect.composio.dev",
+        steps: [
+          "Open connect.composio.dev and sign in to your Composio account.",
+          "Connect any apps you want from the Composio Marketplace, then open API Key.",
+          "Copy your Consumer API Key (starts with ck_) and paste it below. Brok sends it in the x-consumer-api-key header.",
+        ],
+        wrongKinds: [
+          "ak_": "That is a Composio developer project key (ak_). Paste your Consumer API Key (ck_) here, or paste your ak_ key in Marketplace › Your apps › Online apps (Composio).",
+        ],
+        headerName: "x-consumer-api-key"))),
     Connector(id: "notion", category: .productivity, name: "Notion", url: "https://mcp.notion.com/mcp", words: [], does: "Pages, docs and databases"),
     Connector(id: "linear", category: .code, name: "Linear", url: "https://mcp.linear.app/mcp", words: [], does: "Issues, projects and cycles"),
     Connector(id: "vercel", category: .code, name: "Vercel", url: "https://mcp.vercel.com", words: [], does: "Deployments, logs and projects"),
