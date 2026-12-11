@@ -550,6 +550,12 @@ import BrokKit
   /// or carried a page or a file: a typed remember then stays with its assistant (`MemoryTurn`).
   /// Each running turn's frame (TurnFrame.swift): Brok's tools read the calling turn's.
   var frames = TurnFrames()
+  /// Per chat, the Mac apps and computers the person's latest message there named with "@", and
+  /// those the person allowed on a card since (`MacUse`). Each message the person sends replaces
+  /// it. In memory only: after a relaunch every use asks again.
+  var macGrants: [String: Set<MacUse>] = [:]
+  /// Per chat, the uses the person said no to on a card since their latest message: not asked again.
+  var macDeclines: [String: Set<MacUse>] = [:]
   /// The Undo of each setting changed from the chat (`setting_change`). In memory: after a relaunch
   /// its receipts' Undo refuses.
   var settingsLedger = SettingsLedger()
@@ -1402,6 +1408,10 @@ import BrokKit
     }
     // The person's next message replaces the connect cards; a paired app's request does not.
     if userMessage { clearConnectCards() }
+    // What this message names with "@" (`@Mac`, `@Notes`…) is what its work may use there
+    // without asking; it replaces what the last message named (MacUse).
+    let namedUses: Set<MacUse> = userMessage ? MacUse.named(in: prompt) : []
+    if userMessage { noteMacUses(namedUses, in: threadID) }
     stopNotice = nil
     // "@Writer and @Scout, …": each one tagged takes a turn in this chat (RelayGroupTurn.swift).
     if userMessage, attachments.isEmpty, trail == nil, page == nil, startGroupTurn(prompt) { return true }
@@ -1420,6 +1430,8 @@ import BrokKit
       }
       guard let routed = routeMention(prompt, attachments: attachments) else { return false }
       prompt = routed
+      // "@Writer …" moved to Writer's chat: what the message named goes there too.
+      if threadID != origin { noteMacUses(namedUses, in: threadID) }
     }
     // The person talking to Relay again lifts the kill switch's pause; a paired app's request
     // never does (it waits until the person resumes Brok).

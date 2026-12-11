@@ -1454,7 +1454,8 @@ struct BrowserTask {
         let need = ConnectNeed.of(
           tool: raw, arguments: request["arguments"] as? [String: Any] ?? [:], refusal: error.localizedDescription)
       {
-        relay.noteNeed(need, thread: thread)
+        // A hand-off works in a chat the person does not see: its card goes where they asked.
+        relay.noteNeed(need, thread: isHandoffTask(id) ? relay.requestChat(forTask: id, browser: self) ?? thread : thread)
       }
       // An unattended run stopped by a site rule is recorded as blocked, not as a failure.
       if let refusal = error as? SiteRuleRefusal, refusal.assistant == nil, let relay = relayTask(id, tasks[id]), relay.runsUnattended {
@@ -1490,6 +1491,8 @@ struct BrowserTask {
     if ["mac_script", "mac_observe", "mac_act", LocalExecution.toolName].contains(raw), let refusal = assistantRefusal(.mac, taskID: id) {
       throw BrokError.invalid(refusal)
     }
+    // An assistant's work uses the person's Mac only when their message named it, else asks first.
+    if MacUse.macTools.contains(raw), task.allowMac { try await macUseGate(.mac, taskID: id) }
     if raw == LocalExecution.toolName {
       guard task.allowMac else { throw BrokError.invalid("Mac automation unavailable") }
       return try await macRun(request["arguments"] as? [String: Any] ?? [:], id: id, task: task)
@@ -1674,23 +1677,20 @@ struct BrowserTask {
       }
       if let refusal = assistantRefusal(connection.place, taskID: id) { throw BrokError.invalid(refusal) }
       guard task.allowMac else { throw BrokError.invalid("Mac automation unavailable") }
+      if let use = MacUse.of(tool: raw) { try await macUseGate(use, taskID: id) }
       return try await nativeConnectionCall(
         raw, connection, request["arguments"] as? [String: Any] ?? [:], taskID: id, operationID: operationID)
     }
-    // A plugin tool: Relay's run only, by the risk its manifest declares, recorded like a Mac step.
+    // A plugin tool: Relay's run (and a hand-off's own, for servers connected by address only),
+    // by the risk its manifest declares, recorded like a Mac step.
     if raw.contains("__"), let plugin = PluginHost.shared.tool(raw) {
-      guard task.allowRelay, let relay = RelayOrchestrator.shared else {
+      let connection = PluginHost.shared.isConnection(plugin.package)
+      guard task.allowRelay || (connection && isHandoffTask(id)), let relay = RelayOrchestrator.shared else {
         throw BrokError.invalid("Plugin tools are only available to Brok.")
       }
       // A server connected by address (Marketplace › Your apps): only for an assistant that may
       // use connected apps (AssistantScope), refused before any card.
-      let connection = PluginHost.shared.isConnection(plugin.package)
       if connection, let refusal = assistantRefusal(.connectedApps, taskID: id) {
-        throw BrokError.invalid(refusal)
-      }
-      if connection, let refusal = assistantAppRefusal(
-        key: AssistantScope.connectionAppKey(plugin.package.id), app: plugin.manifest.name, taskID: id)
-      {
         throw BrokError.invalid(refusal)
       }
       let arguments = request["arguments"] as? [String: Any] ?? [:]
@@ -1705,11 +1705,18 @@ struct BrowserTask {
       // A read is a read-rated tool whose name raises nothing.
       let reads = ApprovalGate.pluginEffect(name: plugin.tool.gateName, declared: plugin.tool.risk, effect: .read) == .read
       let appKey = "mcp:" + plugin.package.id
+      // Every assistant reads a connected server; only one assigned to act in it changes anything.
+      let actRefusal = { [self] in
+        connection && !reads
+          ? assistantActRefusal(key: AssistantScope.connectionAppKey(plugin.package.id), app: plugin.manifest.name, taskID: id) : nil
+      }
+      if let refusal = actRefusal() { throw BrokError.invalid(refusal) }
       if connection { appRunState(id) }
       // A connection's run follows its own standing, unattended or not (a webhook's included).
       let judge = { () throws -> RelayAutonomy.Decision in
         try ApprovalDoor.answer(
-          .init(.plugin(name: plugin.tool.gateName, declared: plugin.tool.risk), relay.standing),
+          .init(.plugin(name: plugin.tool.gateName, declared: plugin.tool.risk),
+                self.isHandoffTask(id) ? relay.standing(present: !self.isUnattended(task: id)) : relay.standing),
           facts: .init(
             secureField: false, botCheck: false, pays: .no, covered: false, path: nil, hostKeyChanged: nil,
             runsAnything: false, ref: "")
@@ -1757,12 +1764,9 @@ struct BrowserTask {
           answer: human, decision: decision, effectChanged: liveEffect != pluginEffect))
       }
       guard tasks[id]?.finished == false else { throw BrokError.invalid("The task ended while awaiting approval") }
-      // Asked again: the assistant's app list may have changed while the card waited.
-      if connection, let refusal = assistantAppRefusal(
-        key: AssistantScope.connectionAppKey(plugin.package.id), app: plugin.manifest.name, taskID: id)
-      {
-        throw BrokError.invalid(refusal)
-      }
+      // Asked again: the assistant's assignments may have changed while the card waited.
+      if let refusal = actRefusal() { throw BrokError.invalid(refusal) }
+      if connection, let refusal = assistantRefusal(.connectedApps, taskID: id) { throw BrokError.invalid(refusal) }
       if connection {
         // An app's data is the person's: a chat that used a connection never reaches Brok's
         // computer (personal reads), so the mark is saved before the call, read or write.
@@ -1771,10 +1775,11 @@ struct BrowserTask {
       }
       return try await PluginHost.shared.call(raw, arguments)
     }
-    // The person's connected apps (ComposioApps): Brok's run only, inside its assistant's places.
+    // The person's connected apps (ComposioApps): every assistant's run, its hand-offs included,
+    // inside its assistant's places; writes only where it is assigned to act.
     if ConnectedApps.toolNames.contains(raw) {
-      guard task.allowRelay, RelayOrchestrator.shared != nil else {
-        throw BrokError.invalid("Connected apps are only available to Brok.")
+      guard task.allowRelay || isHandoffTask(id), RelayOrchestrator.shared != nil else {
+        throw BrokError.invalid("Connected apps are only available to Brok's assistants.")
       }
       if let refusal = assistantRefusal(.connectedApps, taskID: id) { throw BrokError.invalid(refusal) }
       return try await connectedApp(
@@ -1860,6 +1865,10 @@ struct BrowserTask {
     // Brok's computer (ComputerHost): only an assistant's task that may use it; steps inside
     // need no card, and what leaves it (a file, text) goes through ApprovalGate there.
     if ComputerTools.names.contains(raw) {
+      // Asked first unless the person's message named it, once the computer could be used at all.
+      if ComputerPolicy.isEnabled(), taskAssistant(id)?.open == true, assistantRefusal(.computer, taskID: id) == nil {
+        try await macUseGate(.computer, taskID: id)
+      }
       return try await ComputerHost.shared.call(raw, request["arguments"] as? [String: Any] ?? [:], task: id, browser: self)
     }
     // An assistant kept off the Web (or this page) reads and acts on no page; finish still ends
