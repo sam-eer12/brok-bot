@@ -84,6 +84,9 @@ public struct BrokReleaseInfo: Codable, Equatable, Sendable {
   public var expectedSHA256: String?
   public var isPrerelease: Bool
   public var publishedAt: Date?
+  public var assetName: String?
+  public var assetSize: Int64?
+  public var checksumsURL: URL?
 
   public init(
     version: SemanticVersion,
@@ -94,7 +97,10 @@ public struct BrokReleaseInfo: Codable, Equatable, Sendable {
     releasePageURL: URL,
     expectedSHA256: String? = nil,
     isPrerelease: Bool = false,
-    publishedAt: Date? = nil
+    publishedAt: Date? = nil,
+    assetName: String? = nil,
+    assetSize: Int64? = nil,
+    checksumsURL: URL? = nil
   ) {
     self.version = version
     self.tagName = tagName
@@ -105,56 +111,152 @@ public struct BrokReleaseInfo: Codable, Equatable, Sendable {
     self.expectedSHA256 = expectedSHA256
     self.isPrerelease = isPrerelease
     self.publishedAt = publishedAt
+    self.assetName = assetName
+    self.assetSize = assetSize
+    self.checksumsURL = checksumsURL
   }
 }
 
 /// Parses GitHub Releases JSON (`/repos/sam-eer12/brok-bot/releases`) and Sparkle Appcast XML.
 public enum UpdateFeedParser {
-  public static let githubReleasesURL = URL(string: "https://api.github.com/repos/sam-eer12/brok-bot/releases")!
+  public static let githubRepo = "sam-eer12/brok-bot"
+  public static let githubReleasesURL = URL(string: "https://api.github.com/repos/sam-eer12/brok-bot/releases?per_page=10")!
+  public static let githubReleasesPageURL = URL(string: "https://github.com/sam-eer12/brok-bot/releases")!
   public static let appcastURL = URL(string: "https://github.com/sam-eer12/brok-bot/releases/latest/download/appcast.xml")!
 
-  public static func parseGitHubReleases(data: Data) throws -> [BrokReleaseInfo] {
-    guard let rawArray = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+  #if arch(arm64)
+  public static let currentArch = "arm64"
+  #elseif arch(x86_64)
+  public static let currentArch = "x86_64"
+  #else
+  public static let currentArch = "universal"
+  #endif
+
+  /// Only allows HTTPS downloads from official GitHub release hosts.
+  public static func isAllowedGitHubDownloadURL(_ url: URL) -> Bool {
+    guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else {
+      return false
+    }
+    return host == "github.com"
+      || host == "objects.githubusercontent.com"
+      || host == "release-assets.githubusercontent.com"
+      || host == "github-releases.githubusercontent.com"
+  }
+
+  public static func parseGitHubReleases(
+    data: Data,
+    preferredArch: String = currentArch
+  ) throws -> [BrokReleaseInfo] {
+    let json = try JSONSerialization.jsonObject(with: data)
+    let rawArray: [[String: Any]]
+    if let arr = json as? [[String: Any]] {
+      rawArray = arr
+    } else if let single = json as? [String: Any] {
+      rawArray = [single]
+    } else {
       return []
     }
     let iso = ISO8601DateFormatter()
+    let archLower = preferredArch.lowercased()
+    let otherArch = archLower == "arm64" ? "x86_64" : (archLower == "x86_64" ? "arm64" : "")
+
     return rawArray.compactMap { item in
       let draft = (item["draft"] as? Bool) ?? false
       guard !draft,
             let tag = item["tag_name"] as? String,
             let version = SemanticVersion(tag),
             let htmlURLStr = item["html_url"] as? String,
-            let htmlURL = URL(string: htmlURLStr)
+            let htmlURL = URL(string: htmlURLStr),
+            htmlURL.scheme?.lowercased() == "https"
       else { return nil }
 
       let isPrerelease = (item["prerelease"] as? Bool) ?? (version.prerelease != nil)
-      let name = (item["name"] as? String) ?? tag
+      let name = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let title = (name?.isEmpty == false ? name! : tag)
       let body = (item["body"] as? String) ?? ""
       let published = (item["published_at"] as? String).flatMap { iso.date(from: $0) }
 
       let assets = (item["assets"] as? [[String: Any]]) ?? []
-      let zipAsset = assets.first {
-        let assetName = ($0["name"] as? String ?? "").lowercased()
-        return assetName.hasSuffix(".zip") && assetName.contains("brok")
-      } ?? assets.first {
+      let zipAssets = assets.filter {
         ($0["name"] as? String ?? "").lowercased().hasSuffix(".zip")
       }
-      let downloadURL = (zipAsset?["browser_download_url"] as? String).flatMap(URL.init(string:))
-      let sha256 = extractSHA256(from: body)
+      let zipAsset = zipAssets.first {
+        let lower = ($0["name"] as? String ?? "").lowercased()
+        return lower.contains("brok") && lower.contains(archLower)
+      } ?? zipAssets.first {
+        let lower = ($0["name"] as? String ?? "").lowercased()
+        return lower.contains("brok") && lower.contains("universal")
+      } ?? zipAssets.first {
+        let lower = ($0["name"] as? String ?? "").lowercased()
+        return lower.contains("brok") && (otherArch.isEmpty || !lower.contains(otherArch))
+      } ?? zipAssets.first {
+        ($0["name"] as? String ?? "").lowercased().contains("brok")
+      } ?? zipAssets.first
+
+      let rawDownloadURL = (zipAsset?["browser_download_url"] as? String).flatMap(URL.init(string:))
+      let downloadURL = rawDownloadURL.flatMap { isAllowedGitHubDownloadURL($0) ? $0 : nil }
+      let assetName = zipAsset?["name"] as? String
+      let assetSize: Int64? = (zipAsset?["size"] as? NSNumber)?.int64Value
+
+      let checksumsAsset = assets.first {
+        let lower = ($0["name"] as? String ?? "").lowercased()
+        return lower == "sha256sums.txt" || (lower.contains("sha256") && lower.hasSuffix(".txt"))
+      }
+      let rawChecksumsURL = (checksumsAsset?["browser_download_url"] as? String).flatMap(URL.init(string:))
+      let checksumsURL = rawChecksumsURL.flatMap { isAllowedGitHubDownloadURL($0) ? $0 : nil }
+
+      let digestSHA256 = parseAssetDigest(zipAsset?["digest"] as? String)
+      let sha256 = digestSHA256 ?? extractSHA256(from: body)
 
       return BrokReleaseInfo(
         version: version,
         tagName: tag,
-        title: name,
+        title: title,
         releaseNotes: body,
         downloadURL: downloadURL,
         releasePageURL: htmlURL,
         expectedSHA256: sha256,
         isPrerelease: isPrerelease,
-        publishedAt: published
+        publishedAt: published,
+        assetName: assetName,
+        assetSize: assetSize,
+        checksumsURL: checksumsURL
       )
     }
     .sorted { $0.version > $1.version }
+  }
+
+  /// Picks the newest release strictly greater than `currentVersion`.
+  public static func newerRelease(
+    currentVersion: String,
+    in releases: [BrokReleaseInfo],
+    includePrereleases: Bool = false
+  ) -> BrokReleaseInfo? {
+    guard let current = SemanticVersion(currentVersion) else { return nil }
+    return releases
+      .filter { includePrereleases || !$0.isPrerelease }
+      .sorted { $0.version > $1.version }
+      .first { $0.version > current }
+  }
+
+  /// Parses a `SHA256SUMS.txt` file (`<64 hex>  <filename>`) for the target asset's checksum.
+  public static func parseSHA256Sums(_ text: String, assetName: String) -> String? {
+    let target = (assetName as NSString).lastPathComponent.lowercased()
+    guard !target.isEmpty else { return nil }
+    for rawLine in text.components(separatedBy: .newlines) {
+      let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+      let parts = line.split(maxSplits: 1, whereSeparator: { $0.isWhitespace })
+      guard parts.count == 2 else { continue }
+      let hash = String(parts[0]).lowercased()
+      guard isValidSHA256Hex(hash) else { continue }
+      var filename = String(parts[1]).trimmingCharacters(in: .whitespaces)
+      if filename.hasPrefix("*") { filename = String(filename.dropFirst()) }
+      if (filename as NSString).lastPathComponent.lowercased() == target {
+        return hash
+      }
+    }
+    return nil
   }
 
   public static func parseAppcastXML(data: Data) -> [BrokReleaseInfo] {
@@ -163,6 +265,19 @@ public enum UpdateFeedParser {
     xml.delegate = parser
     xml.parse()
     return parser.items.sorted { $0.version > $1.version }
+  }
+
+  private static func parseAssetDigest(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let hex = trimmed.hasPrefix("sha256:") ? String(trimmed.dropFirst("sha256:".count)) : trimmed
+    return isValidSHA256Hex(hex) ? hex : nil
+  }
+
+  private static func isValidSHA256Hex(_ hex: String) -> Bool {
+    hex.count == 64 && hex.unicodeScalars.allSatisfy {
+      ($0.value >= 48 && $0.value <= 57) || ($0.value >= 97 && $0.value <= 102)
+    }
   }
 
   private static func extractSHA256(from notes: String) -> String? {
