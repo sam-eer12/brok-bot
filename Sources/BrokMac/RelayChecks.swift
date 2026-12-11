@@ -127,10 +127,10 @@ extension SmokeTest {
     try check(bad.contains("rings.count") && bad.contains("states.idle.formation"), "look_set refuses a broken look and names every problem")
     try check((record("look_show")?["look_show"] as? [String: Any])?["showing"] as? String == "tour", "look_show plays a tour")
     try check((record("look_undo")?["look_undo"] as? [String: Any])?["wearing"] as? String == "Brok", "look_undo goes back")
-    try check(relay.look.name == "Aurora" && relay.looks.current.by == .relay && !relay.looks.current.own
+    try check(relay.look.name == "Ember" && relay.looks.current.by == .relay && !relay.looks.current.own
               && relay.looks.current.reason == "Back to a preset", "A look Relay chose when asked is worn and credited")
     let savedLook = browser.library.load(RelayLookStore.self, from: "relay/look.json")
-    try check(savedLook?.look.name == "Aurora" && (savedLook?.history.count ?? 0) >= 1, "The look and the ones before it persist")
+    try check(savedLook?.look.name == "Ember" && (savedLook?.history.count ?? 0) >= 1, "The look and the ones before it persist")
     try check(relay.activity.contains { $0.text == "Changed its look to “Check Look”: A check" }, "Changing its look shows in “What I did”")
     let memoryURL = browser.library.root.appendingPathComponent(MemoryStore.relativePath)
     let savedID = (record("remembered")?["remembered"] as? [String: Any])?["saved"] as? String ?? ""
@@ -1987,7 +1987,7 @@ while True:
         answer("Good morning. Your day is clear.")
     elif relay and "\u27e6Relay\u27e7 Check-in" in prompt:
         record({"checkin_look": call("look_set", {"preset": "Mono"})})
-        record({"checkin_look2": call("look_set", {"preset": "Reactor"})})
+        record({"checkin_look2": call("look_set", {"preset": "Mono"})})
         record({"checkin": prompt})
         answer("NOTHING")
     elif relay and "\u27e6Relay\u27e7 Something in Brok needs attention" in prompt:
@@ -2048,7 +2048,7 @@ while True:
             record({"look_bad": call("look_set", {"look": {"rings": {"count": 99}, "states": {"idle": {"formation": "blob"}}}})})
             record({"look_show": call("look_show", {"state": "tour", "seconds": 4})})
             record({"look_undo": call("look_undo", {})})
-            record({"look_preset": call("look_set", {"preset": "Aurora", "reason": "Back to a preset"})})
+            record({"look_preset": call("look_set", {"preset": "Ember", "reason": "Back to a preset"})})
             answer("Relay finished: delegated, waited, remembered and scheduled.")
     elif relay:
         raise RuntimeError("Unexpected Relay fixture prompt: " + prompt)

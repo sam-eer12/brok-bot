@@ -148,7 +148,7 @@ extension AssistantCoreChecks {
     let inbox = value(draft(["name": "  Inbox Zero  "]))
     try check(inbox?.name == "Inbox Zero", "A new name is trimmed")
     try check(inbox?.job == NameReading.job(for: "Inbox Zero") && inbox?.jobFromName == true, "With no job, the job comes from the name")
-    try check(inbox?.places == [.web, .mail, .calendar], "With no can_use, it gets the person's places except connected apps")
+    try check(inbox?.places == [.web, .mail, .calendar, .connectedApps], "With no can_use, it gets the person's places, connected apps included")
     try check(problem(draft(["name": "   "])) == .noName, "An empty name is refused")
     try check(problem(draft(["name": String(repeating: "a", count: 41)])) == .nameTooLong, "A name of 41 characters is refused")
     try check(value(draft(["name": String(repeating: "a", count: 40)])) != nil, "A name of 40 characters is allowed")
@@ -162,10 +162,10 @@ extension AssistantCoreChecks {
     try check(bob != nil && bob?.job == nil && bob?.jobFromName == false, "A name that says nothing leaves the job empty, so the assistant asks")
 
     let scout = value(draft(["name": "Scout", "can_use": ["Web", "Messages", "connected apps", "Moon"]]))
-    try check(scout?.places == [.web], "Places clip to the person's places")
-    try check(scout?.dropped == ["Messages", "Connected apps", "Moon"], "What it cannot have is listed for the card, connected apps too")
-    try check(value(draft(["name": "Scout", "can_use": "web, mail"]))?.places == [.web, .mail], "can_use can be one line with commas")
-    try check(value(draft(["name": "Scout", "can_use": [String]()]))?.places == [], "An empty can_use gives no places")
+    try check(scout?.places == [.web, .connectedApps], "Places clip to the person's places, and every assistant reads connected apps")
+    try check(scout?.dropped == ["Messages", "Moon"], "What it cannot have is listed for the card")
+    try check(value(draft(["name": "Scout", "can_use": "web, mail"]))?.places == [.web, .mail, .connectedApps], "can_use can be one line with commas")
+    try check(value(draft(["name": "Scout", "can_use": [String]()]))?.places == [.connectedApps], "An empty can_use gives no places but connected apps")
 
     var big = team
     for i in 0..<40 { big.profiles.append(RelayProfile(id: "x\(i)", name: "Helper \(i)")) }
@@ -190,7 +190,8 @@ extension AssistantCoreChecks {
     try check(plan.profile.id == "new-1" && plan.profile.createdAt == now, "The new assistant has the id and time given")
     try check(plan.face == AssistantFace(id: "new-1"), "The new assistant's face comes from its id")
     try check(plan.profile.colour == "teal", "It takes the next free tint")
-    try check(plan.profile.scope?.destinations == [.web, .mail], "It can use only the places it asked for that the person allows")
+    try check(plan.profile.scope?.destinations == [.web, .mail, .connectedApps], "It can use only the places it asked for that the person allows, and reads connected apps")
+    try check(plan.profile.scope?.apps == [], "A made assistant acts in no connected app until the person assigns one")
     try check(plan.team.activeID == team.activeID, "Making does not switch the assistant on screen")
     let job = NameReading.job(for: "Inbox Zero") ?? "?"
     try check(plan.profile.scope?.instructions.contains(job) == true, "Its job is kept in its instructions")

@@ -69,6 +69,7 @@ enum AssistantCoreChecks {
     ("signIn", AssistantCoreChecks.signIn),
     ("browserMap", AssistantCoreChecks.browserMap),
     ("appAccess", AssistantCoreChecks.appAccess),
+    ("macUse", AssistantCoreChecks.macUse),
     ("voiceRoute", AssistantCoreChecks.voiceRoute),
     ("speechModel", AssistantCoreChecks.speechModel),
     ("builtInModel", AssistantCoreChecks.builtInModel),
