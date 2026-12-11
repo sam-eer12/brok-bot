@@ -143,6 +143,18 @@ import SwiftUI
     case .plugin:
       surface.draft = AddListRules.adding(AddListRules.withWords(row.title), to: surface.draft)
       surface.requestFocus()
+    case .connection(_, let ready):
+      if ready {
+        surface.draft = AddListRules.adding(AddListRules.withWords(row.title), to: surface.draft)
+        surface.requestFocus()
+      } else {
+        // Off or waiting for its review: Marketplace › Your apps, where it is turned on.
+        surface.draft = AddListRules.clearing(surface.draft)
+        addApp?()
+      }
+    case .connector(let use):
+      surface.draft = AddListRules.adding(use.mention, to: surface.draft)
+      surface.requestFocus()
     case .addApp:
       surface.draft = AddListRules.clearing(surface.draft)
       addApp?()
@@ -236,9 +248,16 @@ import SwiftUI
     rows.append(contentsOf: assistants(relay, busy: busy, waiting: waiting))
     rows.append(contentsOf: chats(relay, hub: hub, live: live))
     rows.append(contentsOf: apps())
+    rows.append(contentsOf: connectors())
     rows.append(contentsOf: plugins())
     rows.append(AddListRow(kind: .addApp, title: "Add an app…", detail: "Connect another app"))
     return rows
+  }
+
+  /// The person's Mac and Brok's computer: picking one adds "@Mac" to the message, so its work
+  /// uses it without asking first.
+  private static func connectors() -> [AddListRow] {
+    MacUse.available.map { AddListRow(kind: .connector($0), title: $0.label, detail: $0.detail) }
   }
 
   /// Every assistant with its job; a hidden one only while it works or needs the person. The
@@ -301,17 +320,24 @@ import SwiftUI
     return AddListChat(id: thread, title: title, ownerName: owner, date: run.record.startedAt, running: true)
   }
 
-  /// Connected apps first ("Connected"), then the suggested apps that are not ("Not connected",
-  /// with Connect).
+  /// Connected apps first ("connected"), then the servers connected by address, then the
+  /// suggested apps that are not connected ("needs auth", with Connect).
   private static func apps() -> [AddListRow] {
     var seen = Set<String>()
     var rows: [AddListRow] = []
     for account in ComposioApps.shared.accounts where account.active {
       guard seen.insert(account.app).inserted else { continue }
-      rows.append(AddListRow(kind: .app(account.app, connected: true), title: ConnectedApps.name(account.app), detail: "Connected"))
+      rows.append(AddListRow(kind: .app(account.app, connected: true), title: ConnectedApps.name(account.app), detail: "connected"))
+    }
+    let host = PluginHost.shared
+    for package in host.packages where host.isConnection(package) {
+      let ready: Bool = host.isEnabled(package) && host.states[package.id]?.held != true
+      let name: String = AddListRules.oneLine(package.name, limit: AddListRules.nameLimit) ?? package.id
+      let detail: String = ready ? "connected" : host.states[package.id]?.held == true ? "needs review" : "off"
+      rows.append(AddListRow(kind: .connection(package.id, ready: ready), title: name, detail: detail))
     }
     for app in ConnectedApps.suggested where !seen.contains(app.slug) {
-      rows.append(AddListRow(kind: .app(app.slug, connected: false), title: app.name, detail: "Not connected"))
+      rows.append(AddListRow(kind: .app(app.slug, connected: false), title: app.name, detail: "needs auth"))
     }
     return rows
   }
@@ -342,6 +368,8 @@ struct ComposerAddButton: View {
   /// Add an app…: the Marketplace (Your apps, On this Mac).
   let addApp: () -> Void
   @ObservedObject private var surface = BrokSurface.main
+  /// The draft's words: "@" and a word at its start open the list.
+  @ObservedObject private var draft = BrokSurface.main.composerDraft
   @ObservedObject private var dropdown = ComposerDropdown.shared
   @Environment(\.palette) private var p
 
@@ -371,7 +399,7 @@ struct ComposerAddButton: View {
     .accessibilityLabel("Add")
     .accessibilityHint("Opens a list of things to add or go to")
     .accessibilityValue(open ? "Open" : "")
-    .onChange(of: surface.draft) { _, draft in
+    .onChange(of: draft.text) { _, draft in
       list.draftChanged(draft, relay: relay, teach: teach, addApp: addApp)
     }
     .onDisappear { list.close() }
@@ -494,6 +522,7 @@ private struct AddListRowView: View {
   }
   private var spoken: String {
     var parts: [String] = [row.title, row.detail]
+    if let kind = row.kindLabel { parts.append(kind) }
     if row.now { parts.append("working now") }
     if offersConnect { parts.append("Connect") }
     return parts.joined(separator: ", ")
@@ -511,6 +540,11 @@ private struct AddListRowView: View {
         if row.now { now }
         if offersConnect {
           Text("Connect").font(UIStyle.font(12, weight: .medium)).foregroundStyle(p.accent).fixedSize()
+        }
+        // What the row is ("Bot", "Plugin", "Mac"), at its trailing end.
+        if let kind = row.kindLabel {
+          Text(verbatim: kind).font(AssistantType.meta).foregroundStyle(p.faint).fixedSize()
+            .accessibilityHidden(true)
         }
       }
       .padding(.horizontal, 10)
@@ -548,6 +582,8 @@ private struct AddListMark: View {
     case .assistant: AssistantMark(profile: profile, size: Self.side)
     case .chat: tile("bubble.left")
     case .app(let slug, _): logo(BrandLogo(Brand.app(slug), size: 15, name: row.title))
+    case .connection(let id, _): plugin(id)
+    case .connector(let use): tile(use.symbol)
     case .plugin(let id): plugin(id)
     case .addApp: tile("plus")
     }

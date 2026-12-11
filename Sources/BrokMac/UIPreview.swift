@@ -1298,6 +1298,14 @@ struct UIPreview {
     // `--ui-brok-peek`: Brok hidden, then asked from this tab: beside it for now, with Keep
     // beside in its header.
     if CommandLine.arguments.contains("--ui-brok-peek") { BrokSurface.main.peek = true }
+    // `--ui-brok-at [word]`: "@" (and the word) in Brok's composer, so the "+" list opens with
+    // assistants, apps and the Mac & computer connectors, filtered by the word.
+    if let at = CommandLine.arguments.firstIndex(of: "--ui-brok-at") {
+      let next = CommandLine.arguments.indices.contains(at + 1) ? CommandLine.arguments[at + 1] : ""
+      try? await Task.sleep(nanoseconds: 300_000_000)
+      BrokSurface.main.draft = "@" + (next.hasPrefix("--") ? "" : next)
+      try? await Task.sleep(nanoseconds: 400_000_000)
+    }
     // `--ui-voice-pill idle|listening|sent`: the voice pill as Talk to Brok shows it, on a synthetic voice.
     let voicePill = CommandLine.arguments.firstIndex(of: "--ui-voice-pill").map { CommandLine.arguments.index(after: $0) }
     if let at = voicePill, at < CommandLine.arguments.count {
