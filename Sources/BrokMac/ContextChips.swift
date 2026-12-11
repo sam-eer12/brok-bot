@@ -24,7 +24,9 @@ struct ContextChips: View {
     context.hasChips || context.planMode || awaitingApproval || context.pointing
       || context.notice != nil || (sentToggle && lastSent != nil) || showsBudget
   }
-  var body: some View {
+  /// Reads the draft (what will be sent): follows its words on its own.
+  var body: some View { Observing(agent.composerDraft) { composerBody } }
+  @ViewBuilder private var composerBody: some View {
     // A task reply's plan while it waits for the person's yes: the plan to edit, then Start.
     let reply: AgentMessage? = awaitingApproval ? agent.messages.last(where: { $0.role == "assistant" }) : nil
     let plan: PlanDraft? = reply.flatMap { PlanDraft(reply: $0.text) }

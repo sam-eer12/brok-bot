@@ -59,7 +59,9 @@ struct TaskComposer: View {
     if agent.repliesInApp { return nil }
     return agent.sendBlockReason
   }
-  var body: some View {
+  /// Reads the draft (`expanded`, the send keys): follows its words on its own.
+  var body: some View { Observing(agent.composerDraft) { composerBody } }
+  @ViewBuilder private var composerBody: some View {
     VStack(spacing: 4) {
       box
       if taskTab { TaskOptionsRow(browser: browser, agent: agent, owner: dropdownOwner).frame(maxWidth: UIStyle.composerWidth) }

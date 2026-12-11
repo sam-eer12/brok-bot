@@ -282,7 +282,9 @@ struct CommandComposerInput: View {
   var label = "Task message"
   var onReturn: (Bool) -> Void
   @State private var selection = NSRange(location: 0, length: 0)
-  var body: some View {
+  /// The field holds the draft: follows its words on its own.
+  var body: some View { Observing(agent.composerDraft) { composerBody } }
+  private var composerBody: some View {
     ComposerInput(placeholder: placeholder, text: $agent.draft, focused: $focused,
       minHeight: minHeight, maxHeight: maxHeight, lineSpacing: lineSpacing, label: label,
       onReturn: { option in
@@ -312,7 +314,7 @@ struct CommandComposerInput: View {
   static let shared = AssistantMentions()
   static let owner = "brok"
   struct Row: Identifiable, Equatable {
-    enum Kind: Equatable { case assistant(RelayProfile), team(AssistantGroup) }
+    enum Kind: Equatable { case assistant(RelayProfile), team(AssistantGroup), connector(MacUse) }
     var kind: Kind
     var name: String
     var words: String
@@ -324,6 +326,7 @@ struct CommandComposerInput: View {
       switch kind {
       case .assistant(let profile): return "a:" + profile.id
       case .team(let group): return "t:" + group.id
+      case .connector(let use): return "c:" + use.rawValue
       }
     }
   }
@@ -369,7 +372,11 @@ struct CommandComposerInput: View {
       return Row(kind: .team(group), name: group.name,
                  words: ["\(group.memberIDs.count) assistant\(group.memberIDs.count == 1 ? "" : "s")", lead].compactMap { $0 }.joined(separator: " · "), status: status)
     }.filter { match($0.name) < 2 }.sorted { match($0.name) < match($1.name) }
-    let others = assistants.filter { !$0.current } + teams
+    // The person's Mac and Brok's computer: "@Notes" lets this message's work use them without asking.
+    let connectors = MacUse.available.map { use in
+      Row(kind: .connector(use), name: use.token, words: use.label == use.token ? use.detail : use.label)
+    }.filter { match($0.name) < 2 }.sorted { match($0.name) < match($1.name) }
+    let others = assistants.filter { !$0.current } + teams + connectors
     return others + assistants.filter(\.current)
   }
   func update(relay: RelayOrchestrator, draft: String, focused: Bool, states: [String: BrokStatus]) {
@@ -381,12 +388,15 @@ struct CommandComposerInput: View {
       close()
       return
     }
-    guard focused, relay.team.profiles.count > 1, let query = Self.query(draft) else { close(); dismissed = ""; return }
+    guard focused, let query = Self.query(draft) else { close(); dismissed = ""; return }
     let key = relay.threadID + "|" + draft
     guard key != dismissed else { close(); return }
     if self.query != query { highlighted = 0 }
     self.query = query
     rows = Self.rows(query: query, relay: relay, states: states)
+    // One assistant and nothing on the Mac matching: no list, as before connectors.
+    guard relay.team.profiles.count > 1 || rows.contains(where: { if case .connector = $0.kind { return true } else { return false } })
+    else { close(); return }
     if ComposerDropdown.shared.open?.kind != .mentions {
       ComposerDropdown.shared.open = .init(kind: .mentions, owner: Self.owner)
       startMonitor()
@@ -429,6 +439,7 @@ struct CommandComposerInput: View {
     }
   }
   /// The draft's "@wr" becomes "@Writer " at the front, so the mention routes (`routeMention`).
+  /// A connector's "@no" becomes "@Notes " in place: it routes nowhere, it lets the work use Notes.
   func choose(_ index: Int? = nil, complete: Bool = false) {
     guard rows.indices.contains(index ?? highlighted) else { return }
     let row = rows[index ?? highlighted]
@@ -436,6 +447,11 @@ struct CommandComposerInput: View {
     let surface = BrokSurface.main
     var draft = surface.draft
     if let at = draft.lastIndex(of: "@") { draft = String(draft[..<at]) }
+    if case .connector(let use) = row.kind {
+      surface.draft = draft + use.mention + " "
+      close(dismiss: true)
+      return
+    }
     let rest = draft.trimmingCharacters(in: .whitespaces)
     surface.draft = "@" + row.name + " " + rest
     close(dismiss: true)
@@ -473,7 +489,7 @@ struct AssistantMentionMenu: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack { Text("Send to").font(UIStyle.micro); Spacer() }
+      HStack { Text("Send to or use").font(UIStyle.micro); Spacer() }
         .foregroundStyle(p.secondary).padding(.horizontal, 10).frame(height: ComposerCommandMenu.headerHeight)
       Rectangle().fill(p.line).frame(height: 1)
       ScrollViewReader { proxy in
@@ -489,6 +505,8 @@ struct AssistantMentionMenu: View {
                   switch row.kind {
                   case .assistant(let profile): AssistantMark(profile: profile, size: 14)
                   case .team: Image(systemName: "person.2").font(.system(size: 12)).foregroundStyle(p.secondary).frame(width: 14)
+                  case .connector(let use):
+                    InterfaceIcon(systemName: use.symbol, size: 11).foregroundStyle(p.secondary).frame(width: 14)
                   }
                   Text(row.name).font(UIStyle.metaStrong).foregroundStyle(p.ink).lineLimit(1).layoutPriority(1)
                   Text(row.words).font(UIStyle.micro).foregroundStyle(p.secondary).lineLimit(1)
@@ -499,6 +517,8 @@ struct AssistantMentionMenu: View {
                       InterfaceIcon(systemName: "moon", size: 10).foregroundStyle(p.faint)
                     }
                   }
+                  Text(verbatim: Self.kindLabel(row.kind)).font(UIStyle.micro).foregroundStyle(p.faint).fixedSize()
+                    .accessibilityHidden(true)
                 }.padding(.horizontal, 8).frame(height: ComposerCommandMenu.rowHeight)
                   .frame(maxWidth: .infinity, alignment: .leading)
                   .opacity(row.current ? 0.5 : 1)
@@ -520,6 +540,14 @@ struct AssistantMentionMenu: View {
         Text("↵ choose   esc close")
       }.font(UIStyle.micro).foregroundStyle(p.faint)
         .padding(.horizontal, 10).frame(height: ComposerCommandMenu.footerHeight)
-    }.accessibilityElement(children: .contain).accessibilityLabel("Send to: assistants and teams")
+    }.accessibilityElement(children: .contain).accessibilityLabel("Send to: assistants and teams, or use your Mac")
+  }
+  /// What a row is, at its trailing end, as the "+" list says it.
+  static func kindLabel(_ kind: AssistantMentions.Row.Kind) -> String {
+    switch kind {
+    case .assistant: return "Bot"
+    case .team: return "Team"
+    case .connector(let use): return use == .computer ? "Computer" : "Mac"
+    }
   }
 }
