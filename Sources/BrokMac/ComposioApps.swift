@@ -116,6 +116,8 @@ import BrokKit
     GateSettings.shared.set(false, forKey: Self.unattendedKey)
     key = nil
     accounts = []
+    refreshedAt = nil
+    toolCache = [:]
     toolkits = []
     categories = []
     totalToolkits = 0
@@ -148,6 +150,7 @@ import BrokKit
   func refresh() async throws {
     let listed = try await call("GET", "/connected_accounts", query: accountQuery)
     accounts = Self.accounts(listed)
+    refreshedAt = Date()
     for account in accounts where account.status == "EXPIRED" || account.status == "FAILED" {
       RelayOrchestrator.shared?.needsRepair(
         "composio-\(account.id)-\(account.status)",
@@ -376,9 +379,22 @@ import BrokKit
     accounts.removeAll { $0.id == account.id }
     try? await refresh()
   }
-  /// The account a call uses: the one named, else the app's only connected one.
-  func account(app: String, id: String?) async throws -> ConnectedApps.Account {
-    try await refresh()
+  /// The account a call uses: the one named, else the app's only connected one. A listing under
+  /// a minute old picks it, so a burst of calls does not list every account each time; `fresh`
+  /// (a write's check after its card) always asks Composio, and a missing or not-ready account
+  /// is always looked up again before it is refused.
+  func account(app: String, id: String?, fresh: Bool = false) async throws -> ConnectedApps.Account {
+    let age = refreshedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+    let known = accounts.contains { $0.app == app && $0.active && (id == nil || $0.id == id) }
+    if fresh || age > Self.accountsFor || !known {
+      do {
+        try await refresh()
+      } catch {
+        // Composio did not answer the listing: an account seen ready in the last few minutes still
+        // serves a read; anything else, or a write's check, fails as before.
+        guard !fresh, known, age <= Self.accountsKept else { throw error }
+      }
+    }
     let mine = accounts.filter { $0.app == app }
     if let id {
       guard let named = mine.first(where: { $0.id == id }) else {
@@ -395,6 +411,36 @@ import BrokKit
     }
     return only
   }
+  /// How long a listing picks accounts without asking again, and how long one still serves a
+  /// read when Composio does not answer.
+  static let accountsFor: TimeInterval = 60
+  static let accountsKept: TimeInterval = 600
+  /// When `accounts` was last listed.
+  private var refreshedAt: Date?
+  /// Tool definitions read in the last few minutes, by slug. A write reads its tool fresh after
+  /// its card, so the version it runs is the one Composio holds then.
+  private var toolCache: [String: (tool: ConnectedApps.Tool, at: Date)] = [:]
+  static let toolsFor: TimeInterval = 300
+
+  /// The app a call names, as Composio's slug: a slug, an app's name ("Google Drive"), or, when
+  /// it is missing or names no app, the app the tool's slug starts with.
+  func resolveApp(_ raw: String?, tool: String?) -> String? {
+    let connected = Array(Set(accounts.map(\.app)))
+    if let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+      let lower = raw.lowercased()
+      let compact = lower.filter { $0.isLetter || $0.isNumber }
+      if let mine = connected.first(where: {
+        $0 == lower || ConnectedApps.name($0, in: toolkits).lowercased() == lower || $0.filter { $0.isLetter || $0.isNumber } == compact
+      }) {
+        return mine
+      }
+      if let found = ConnectedApps.resolveSlug(raw, in: toolkits), connected.contains(found) || tool == nil { return found }
+    }
+    if let tool, let owner = ConnectedApps.app(ofTool: tool, among: connected) { return owner }
+    if let raw, let found = ConnectedApps.resolveSlug(raw, in: toolkits) { return found }
+    // An app not connected yet, named only by its tool: its account is asked for by name.
+    return tool.flatMap { ConnectedApps.app(ofTool: $0, among: toolkits.map(\.slug) + ConnectedApps.suggested.map(\.slug)) }
+  }
 
   // MARK: tools
 
@@ -409,29 +455,57 @@ import BrokKit
       .filter { $0.app == app && !blocked.contains($0.slug) }
     return (tools, max(listed["total_items"] as? Int ?? tools.count, tools.count))
   }
-  /// Composio's current definition of one tool: what the classifier and the card read.
-  func tool(_ slug: String) async throws -> ConnectedApps.Tool {
+  /// Composio's current definition of one tool: what the classifier and the card read. One read in
+  /// the last few minutes serves again unless `fresh`.
+  func tool(_ slug: String, fresh: Bool = false) async throws -> ConnectedApps.Tool {
+    if !fresh, let cached = toolCache[slug], Date().timeIntervalSince(cached.at) < Self.toolsFor { return cached.tool }
     let raw = try await call("GET", "/tools/\(slug)")
     guard let tool = ConnectedApps.Tool(raw) else {
-      throw BrokError.invalid("Composio has no tool \(slug).")
+      throw BrokError.invalid("Composio has no tool \(slug). Call connected_app_tools with the app and a query (such as \"send email\") for the right slug.")
     }
+    toolCache[slug] = (tool, Date())
     return tool
   }
   /// Runs a tool for one account, at the version that was checked, with `exact` (the JSON text
-  /// the card showed) spliced in as the arguments byte for byte.
+  /// the card showed) spliced in as the arguments byte for byte. A read is tried again when
+  /// Composio is busy or out of reach; a write never is.
   func execute(_ tool: ConnectedApps.Tool, account: ConnectedApps.Account, exact: String, authorize: @escaping @MainActor () throws -> Void) async throws -> [String: Any] {
     var head: [String: Any] = ["connected_account_id": account.id, "user_id": Self.userID]
     if !tool.version.isEmpty { head["version"] = tool.version }
     let body = String(jsonString(head).dropLast()) + ",\"arguments\":" + exact + "}"
-    return try await call("POST", "/tools/execute/\(tool.slug)", body: Data(body.utf8), authorize: authorize)
+    return try await call(
+      "POST", "/tools/execute/\(tool.slug)", body: Data(body.utf8), authorize: authorize, retries: tool.kind == .read ? 2 : 0)
   }
 
   // MARK: requests
 
   /// One request with the key in its header. Paths are built only from checked slugs and ids.
   /// Errors name the status and Composio's message, redacted, with the key scrubbed out.
+  /// `retries`: how many more tries when Composio is busy (429, 5xx) or out of reach, a second
+  /// apart and then longer; a listing gets two, a write's execute none. `authorize` runs again
+  /// before every try, so a stopped task never sends a later one.
   private func call(
-    _ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, key given: String? = nil, authorize: (@MainActor () throws -> Void)? = nil
+    _ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, key given: String? = nil,
+    authorize: (@MainActor () throws -> Void)? = nil, retries: Int? = nil
+  ) async throws -> [String: Any] {
+    let tries = 1 + max(0, retries ?? (method == "GET" ? 2 : 0))
+    var attempt = 0
+    while true {
+      attempt += 1
+      do {
+        return try await callOnce(method, path, query: query, body: body, key: given, authorize: authorize)
+      } catch is Busy where attempt < tries {
+        do { try await Task.sleep(nanoseconds: UInt64(attempt) * 1_200_000_000) } catch { throw Refusal(status: 0, message: "Stopped before it was sent.") }
+      } catch let busy as Busy {
+        throw busy.error
+      }
+    }
+  }
+  /// A try that may go again: Composio busy or out of reach. `error` is what the caller hears.
+  private struct Busy: Error { let error: Error }
+  private func callOnce(
+    _ method: String, _ path: String, query: [URLQueryItem], body: Data?, key given: String?,
+    authorize: (@MainActor () throws -> Void)?
   ) async throws -> [String: Any] {
     // Failures before the request leaves are status 0: nothing was sent.
     let key: String
@@ -463,7 +537,10 @@ import BrokKit
     do {
       reply = try await Self.session.data(for: request)
     } catch {
-      throw BrokError.invalid("Brok could not reach Composio: \(error.localizedDescription)")
+      let failure = BrokError.invalid("Brok could not reach Composio: \(error.localizedDescription)")
+      // Out of reach before an answer: another try only where the caller allows one.
+      if (error as? URLError).map({ Self.transient.contains($0.code) }) == true { throw Busy(error: failure) }
+      throw failure
     }
     let (data, response) = reply
     guard let http = response as? HTTPURLResponse else { throw BrokError.invalid("No answer from Composio.") }
@@ -479,15 +556,22 @@ import BrokKit
             "composio-key", "Composio no longer accepts the saved key, so connected apps stop working. Fix: paste a new key in Marketplace › Your apps.")
         }
         throw Refusal(status: 401, message: "Composio did not accept the key.")
-      case 429: throw Refusal(status: 429, message: "Composio is limiting requests right now. Try again in a minute.")
+      case 429:
+        throw Busy(error: Refusal(status: 429, message: "Composio is limiting requests right now. Try again in a minute."))
       default:
         // Composio's message can echo the app's own words: fenced as untrusted.
         let echoed: String = shown.isEmpty ? "." : ": \(UntrustedText.outside("connected_app", shown))"
-        throw Refusal(status: http.statusCode, message: "Composio answered \(http.statusCode)\(echoed)")
+        let refusal = Refusal(status: http.statusCode, message: "Composio answered \(http.statusCode)\(echoed)")
+        if [500, 502, 503, 504].contains(http.statusCode) { throw Busy(error: refusal) }
+        throw refusal
       }
     }
     return object
   }
+  /// Transport failures that leave nothing sent or answered, worth one more try.
+  private static let transient: Set<URLError.Code> = [
+    .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost, .dnsLookupFailed, .cannotFindHost,
+  ]
   /// Composio answered with an error status, or (status 0) the request never left. A 4xx other
   /// than a timeout means it was turned down, so a write it carried did not run; anything else
   /// leaves that unknown.
@@ -527,29 +611,32 @@ extension BrowserModel {
     }
     let apps = ComposioApps.shared
     if name == ConnectedApps.listTool {
-      guard let rawApp = a["app"] as? String, !rawApp.trimmingCharacters(in: .whitespaces).isEmpty else {
+      let rawApp = (a["app"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+      let rawTool = (a["tool"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+      guard !rawApp.isEmpty || rawTool != nil else {
         try await apps.refresh()
-        return ConnectedApps.accountListing(assistantAccounts(apps.accounts, taskID: id))
+        return ConnectedApps.accountListing(apps.accounts, actsIn: actsInApp(taskID: id))
       }
-      guard let app = ConnectedApps.appSlug(rawApp) else { throw BrokError.invalid("app is a slug from connected_app_tools.") }
-      if let refusal = assistantAppRefusal(key: AssistantScope.composioAppKey(app), app: ConnectedApps.name(app), taskID: id) {
-        throw BrokError.invalid(refusal)
+      if apps.accounts.isEmpty { try? await apps.refresh() }
+      guard let app = ConnectedApps.appSlug(apps.resolveApp(rawApp, tool: rawTool.flatMap(ConnectedApps.toolSlug))) else {
+        throw BrokError.invalid("app is a slug or name from connected_app_tools.")
       }
-      if let rawTool = a["tool"] as? String, !rawTool.isEmpty {
+      if let rawTool {
         guard let slug = ConnectedApps.toolSlug(rawTool) else { throw BrokError.invalid("tool is a tool's slug.") }
         guard !ComposioApps.blocked.contains(slug) else { throw BrokError.invalid(ConnectedApps.blockedMessage(slug)) }
         let tool = try await apps.tool(slug)
-        guard tool.app == app else { throw BrokError.invalid("\(slug) is not one of \(ConnectedApps.name(app))'s tools.") }
+        guard tool.app == app else { throw BrokError.invalid(Self.otherApp(slug, owner: tool.app, asked: app)) }
         return ConnectedApps.toolDetail(tool)
       }
       let listed = try await apps.tools(app: app, query: a["query"] as? String)
       return ConnectedApps.toolListing(listed.tools, total: listed.total)
     }
-    guard let app = ConnectedApps.appSlug(a["app"] as? String), let slug = ConnectedApps.toolSlug(a["tool"] as? String) else {
-      throw BrokError.invalid("app and tool are slugs from connected_app_tools.")
+    guard let slug = ConnectedApps.toolSlug(a["tool"] as? String) else {
+      throw BrokError.invalid("tool is a tool's slug from connected_app_tools.")
     }
-    if let refusal = assistantAppRefusal(key: AssistantScope.composioAppKey(app), app: ConnectedApps.name(app), taskID: id) {
-      throw BrokError.invalid(refusal)
+    if apps.accounts.isEmpty { try? await apps.refresh() }
+    guard var app = ConnectedApps.appSlug(apps.resolveApp(a["app"] as? String, tool: slug)) else {
+      throw BrokError.invalid("app is a slug or name from connected_app_tools.")
     }
     guard !ComposioApps.blocked.contains(slug) else { throw BrokError.invalid(ConnectedApps.blockedMessage(slug)) }
     guard let exact = PageTools.exactArguments(a["arguments"]) else {
@@ -558,16 +645,19 @@ extension BrowserModel {
     let named = (a["account"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     if named != nil, ConnectedApps.accountID(named) == nil { throw BrokError.invalid("account is an id from connected_app_tools.") }
     let tool = try await apps.tool(slug)
-    guard tool.app == app else { throw BrokError.invalid("\(slug) is not one of \(ConnectedApps.name(app))'s tools.") }
+    // The tool's slug decides its app: a call that named the app differently ("Drive" for
+    // googledrive) runs in the app that owns the tool, when the user connected that app.
+    if tool.app != app {
+      guard apps.accounts.contains(where: { $0.app == tool.app }) else {
+        throw BrokError.invalid(Self.otherApp(slug, owner: tool.app, asked: app))
+      }
+      app = tool.app
+    }
     let account = try await apps.account(app: app, id: named)
     appRunState(id)
     let thread = threadID(forTask: id)
 
     if tool.kind == .read {
-      // Asked again: the assistant's app list may have changed while a lookup waited.
-      if let refusal = assistantAppRefusal(key: AssistantScope.composioAppKey(app), app: ConnectedApps.name(app), taskID: id) {
-        throw BrokError.invalid(refusal)
-      }
       tasks[id]?.appsUsed.insert(app)
       // What a connected app returns is the person's data: the chat loses Brok's computer.
       guard notePersonalRead(task: id) else { throw BrokError.invalid(Self.personalMarkFailed) }
@@ -579,7 +669,7 @@ extension BrowserModel {
           ComposioApps.available, !ComposioApps.blocked.contains(slug),
           isUnattended(task: id) == unattended, !unattended || ComposioApps.unattendedAllowed,
           actionEpoch == authorityRelay?.actionEpoch,
-          assistantAppRefusal(key: AssistantScope.composioAppKey(app), app: ConnectedApps.name(app), taskID: id) == nil
+          assistantRefusal(.connectedApps, taskID: id) == nil
         else { throw ComposioApps.Refusal(status: 0, message: ConnectedApps.offMessage) }
       }
       guard tasks[id] != nil else { throw BrokError.invalid("The task ended during this operation") }
@@ -589,9 +679,13 @@ extension BrowserModel {
     // A write's card, unattended, reaches confirmAnswer, which defers an exact approval: it
     // neither runs nor disappears before the person can answer.
     let parsed: Any? = try? JSONSerialization.jsonObject(with: Data(exact.utf8))
-    // The person's level, then the assistant's: an assistant with a scope of its own only reads.
+    // The person's level, then the assistant's: only an assistant assigned to act in this app
+    // changes anything there; one that isn't reports what to do to whoever handed it the work.
     guard ComposioApps.changesAllowed else { throw BrokError.invalid(ConnectedApps.readOnlyMessage) }
-    if let scoped = assistantScope(forTask: id) { throw BrokError.invalid(ConnectedApps.assistantReadOnly(scoped.profile.name)) }
+    let appKey = AssistantScope.composioAppKey(app)
+    if let refusal = assistantActRefusal(key: appKey, app: ConnectedApps.name(app), taskID: id) {
+      throw BrokError.invalid(refusal)
+    }
     // Without a pinned version Composio runs its latest, which may not be what the card showed.
     guard !tool.version.isEmpty, tool.version.lowercased() != "latest" else {
       throw BrokError.invalid(ConnectedApps.unversionedMessage)
@@ -601,11 +695,6 @@ extension BrowserModel {
     if HandBack.containsCardNumber(exact) { throw BrokError.invalid(HandBack.message) }
     guard let relay = relayTask(id, tasks[id]) ?? RelayOrchestrator.shared else {
       throw BrokError.invalid(ActionAdmission.needsPerson)
-    }
-    // Until each assistant has its own level, only the main assistant changes anything (an older
-    // assistant without a scope included).
-    guard let acting = relay.actingProfile, acting.id == relay.team.mainProfileID else {
-      throw BrokError.invalid(ConnectedApps.assistantReadOnly(relay.actingProfile?.name ?? "This assistant"))
     }
     // Counted before any card, so calls made side by side cannot pass the limit together.
     let count = (tasks[id]?.appWrites ?? 0) + 1
@@ -659,8 +748,8 @@ extension BrowserModel {
     guard ComposioApps.available, ComposioApps.changesAllowed, !ComposioApps.blocked.contains(slug),
       isUnattended(task: id) == unattended, (!unattended || ComposioApps.unattendedAllowed)
     else { throw BrokError.invalid(ConnectedApps.offMessage) }
-    let live = try await apps.tool(slug)
-    let liveAccount = try await apps.account(app: app, id: account.id)
+    let live = try await apps.tool(slug, fresh: true)
+    let liveAccount = try await apps.account(app: app, id: account.id, fresh: true)
     guard ApprovalGate.beforeInput(
       intent: intent, answer: answer, liveElement: "\(live.app)/\(live.slug)/\(liveAccount.id)",
       liveVersion: live.version, liveEffect: live.effect)
@@ -681,9 +770,8 @@ extension BrowserModel {
         !ComposioApps.blocked.contains(slug), isUnattended(task: id) == unattended,
         !unattended || ComposioApps.unattendedAllowed,
         authorityRelay === relay, actionEpoch == relay.actionEpoch,
-        assistantScope(forTask: id) == nil,
-        relay.actingProfile?.id == relay.team.mainProfileID,
-        assistantAppRefusal(key: AssistantScope.composioAppKey(app), app: ConnectedApps.name(app), taskID: id) == nil
+        assistantRefusal(.connectedApps, taskID: id) == nil,
+        assistantActRefusal(key: appKey, app: ConnectedApps.name(app), taskID: id) == nil
       else { throw ComposioApps.Refusal(status: 0, message: ConnectedApps.offMessage) }
     }
     try authorizeDispatch()
