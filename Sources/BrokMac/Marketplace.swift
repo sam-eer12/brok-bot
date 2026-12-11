@@ -43,6 +43,10 @@ struct MarketplacePage: View {
     .font(UIStyle.body).buttonStyle(QuietButton()).controlSize(.small).tint(p.solid)
     .toggleStyle(SettingsToggleStyle())
     .id(textSize.generation)
+    .task {
+      guard !RunMode.previewing else { return }
+      await ComposioApps.shared.ensureCatalogLoaded()
+    }
   }
 
   private func open(_ next: MarketplacePlace) {
@@ -97,15 +101,34 @@ struct MarketplaceColumn: View {
   @Environment(\.palette) private var p
 
   var body: some View {
+    let appsCount = composio.on && composio.totalToolkits > 0
+      ? "\(composio.totalToolkits)"
+      : "\(ConnectorCatalog.all.count)"
     ScrollView {
       VStack(alignment: .leading, spacing: 1) {
-        row(.apps, icon: "square.grid.2x2", trailing: "\(ConnectorCatalog.all.count)")
+        row(.apps, icon: "square.grid.2x2", trailing: appsCount)
         row(.teams, icon: "person.2")
         row(.plugins, icon: "puzzlepiece.extension")
         Text("Your apps").font(AssistantType.meta).foregroundStyle(p.secondary)
           .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 6)
           .accessibilityAddTraits(.isHeader)
         row(.yours, icon: "slider.horizontal.3")
+        ForEach(yourComposioApps, id: \.slug) { entry in
+          let isSelected: Bool = {
+            if case .composioApp(let slug, _) = selected { return slug == entry.slug }
+            return false
+          }()
+          MarketplaceColumnRow(
+            label: entry.name,
+            selected: isSelected,
+            action: { open(.composioApp(slug: entry.slug, name: entry.name)) }
+          ) {
+            ComposioLogoTile(slug: entry.slug, name: entry.name, logoURL: entry.logo, size: 18)
+          } trailing: {
+            StatusDot(state: entry.state)
+          }
+          .accessibilityValue(entry.state.title)
+        }
         ForEach(yourApps, id: \.app.id) { entry in
           MarketplaceColumnRow(label: entry.app.name, selected: selected == .app(entry.app.id), action: { open(.app(entry.app.id)) }) {
             AppLogoTile(id: entry.app.id, name: entry.app.name, size: 18)
@@ -129,6 +152,33 @@ struct MarketplaceColumn: View {
       if let trailing { Text(trailing).font(UIStyle.meta).foregroundStyle(p.faint).accessibilityHidden(true) }
     }
     .accessibilityValue(trailing ?? "")
+  }
+
+  /// Connected Composio accounts for the sidebar's Your apps list, ordered with needs-attention
+  /// first via `MarketplaceRules.yourApps`.
+  private var yourComposioApps: [(slug: String, name: String, logo: String?, state: ConnectionState)] {
+    guard composio.on, !composio.accounts.isEmpty else { return [] }
+    let builtInComposioSlugs = Set(yourApps.compactMap { $0.app.signIn.composioApp })
+    var stateBySlug: [String: ConnectionState] = [:]
+    var order: [String] = []
+    for account in composio.accounts where !builtInComposioSlugs.contains(account.app) {
+      if stateBySlug[account.app] == nil {
+        order.append(account.app)
+        stateBySlug[account.app] = account.state
+      } else if account.active {
+        stateBySlug[account.app] = .working
+      }
+    }
+    let ranked = MarketplaceRules.yourApps(order.map { (id: $0, state: stateBySlug[$0] ?? .notSetUp) })
+    return ranked.map { slug in
+      let toolkit = composio.toolkit(slug)
+      return (
+        slug: slug,
+        name: toolkit?.name ?? composio.displayName(slug),
+        logo: toolkit?.logo,
+        state: stateBySlug[slug] ?? .working
+      )
+    }
   }
 
   /// The apps the person added, what needs them first (`MarketplaceRules.yourApps`).

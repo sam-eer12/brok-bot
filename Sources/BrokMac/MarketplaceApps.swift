@@ -30,6 +30,8 @@ struct MarketplaceApps: View {
   @State private var recommended: [ConnectorCatalog.Connector] = []
   /// Why an added connection's test from here failed, shared with the column's dots.
   @ObservedObject private var failed = MarketplaceFailures.shared
+  /// Lets the user browse Brok's built-in direct MCP apps instead of the Composio catalog or key gate.
+  @State private var showBuiltInMCP = false
 
   struct AddressRequest: Identifiable {
     let id = UUID()
@@ -38,11 +40,44 @@ struct MarketplaceApps: View {
   /// The words that find the apps on this Mac in a search.
   private static let macWords = ["mail", "gmail", "outlook", "icloud", "messages", "calendar", "google calendar", "reminders", "contacts", "notes"]
 
+  private var isBuiltInRoute: Bool {
+    switch place {
+    case .category, .app: return true
+    default: return false
+    }
+  }
+
+  private var isComposioRoute: Bool {
+    switch place {
+    case .composioCategory, .composioApp: return true
+    default: return false
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 24) {
       if searching.isEmpty, case .app(let id) = place, let app = ConnectorCatalog.all.first(where: { $0.id == id }) {
         appPage(app)
+      } else if !composio.on && !showBuiltInMCP && !isBuiltInRoute && searching.isEmpty {
+        ComposioKeyGateView(
+          onSkip: { showBuiltInMCP = true },
+          onAddCustom: { adding = AddressRequest(address: "") },
+          onOpenYours: { place = .yours }
+        )
+      } else if composio.on && (!showBuiltInMCP || isComposioRoute || !searching.isEmpty) && !isBuiltInRoute {
+        ComposioMarketplaceView(
+          place: $place,
+          query: query,
+          onAddCustom: { adding = AddressRequest(address: "") },
+          onShowBuiltInApps: { showBuiltInMCP = true }
+        )
+        if !searching.isEmpty {
+          secondarySearchSections
+        }
       } else {
+        if !isBuiltInRoute && searching.isEmpty {
+          composioSwitchBanner
+        }
         header
         VStack(alignment: .leading, spacing: 26) { lists }
       }
@@ -50,6 +85,14 @@ struct MarketplaceApps: View {
     // The token sheet on its own holder, apart from Add an MCP Server's: one sheet per view.
     .background(Color.clear.sheet(item: $keyFor) { app in KeyConnectSheet(connector: app) })
     .task { await recommend() }
+    .onChange(of: composio.on) { _, nowOn in
+      if nowOn {
+        showBuiltInMCP = false
+      } else {
+        if isComposioRoute { place = .apps }
+        showBuiltInMCP = false
+      }
+    }
     .onChange(of: query) { _, now in
       registry.clear(unless: now)
       registryNote = nil
@@ -74,6 +117,51 @@ struct MarketplaceApps: View {
     }
   }
 
+  /// Shown when viewing built-in direct MCP apps so the user can return to Composio Marketplace or
+  /// connect a Composio API key in one click.
+  private var composioSwitchBanner: some View {
+    HStack(spacing: 12) {
+      AppLogoTile(id: "composio", name: "Composio", size: 32)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(composio.on ? "Composio Marketplace" : "Unlock the Composio Marketplace")
+          .font(UIStyle.bodyStrong)
+          .foregroundStyle(p.ink)
+        Text(
+          composio.on
+            ? "Switch back to your full Composio catalog (\(max(composio.totalToolkits, composio.toolkits.count)) apps divided by section)."
+            : "Connect your Composio API key to browse 1,000+ apps by section and connect directly from Brok."
+        )
+        .font(UIStyle.meta)
+        .foregroundStyle(p.secondary)
+      }
+      Spacer(minLength: 8)
+      Button(composio.on ? "Back to Composio" : "Enter API key") {
+        showBuiltInMCP = false
+        place = .apps
+      }
+      .buttonStyle(PrimaryButton())
+    }
+    .padding(.horizontal, 14).padding(.vertical, 10)
+    .background(p.track.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: UIStyle.hairline))
+  }
+
+  /// Additional search results shown below Composio catalog results: Mac apps, direct MCP apps,
+  /// and the public MCP Registry.
+  @ViewBuilder private var secondarySearchSections: some View {
+    let builtInMatches = ConnectorCatalog.all.filter { $0.id != "composio" && matches($0) }
+    if !builtInMatches.isEmpty {
+      section("Direct MCP apps", apps: builtInMatches, count: builtInMatches.count)
+    }
+    if showsMac {
+      VStack(alignment: .leading, spacing: 10) {
+        Text("On this Mac").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
+        ConnectionSettings()
+      }
+    }
+    if MCPRegistry.searchURL(searching) != nil { registrySection }
+  }
+
   // MARK: Pages
 
   private var header: some View {
@@ -82,7 +170,7 @@ struct MarketplaceApps: View {
       if case .category(let category) = place {
         return (category.title, "\(ConnectorCatalog.all.filter { $0.category == category }.count) apps")
       }
-      return ("Apps", "\(ConnectorCatalog.all.count) apps your assistants can use. Any other app with an MCP server connects by its address.")
+      return ("Direct MCP Apps", "\(ConnectorCatalog.all.count) apps with direct MCP servers. Any other app connects by its address.")
     }()
     return SettingsPageHeader(title, sentence: sentence) {
       Button { adding = AddressRequest(address: "") } label: {
@@ -303,10 +391,13 @@ struct MarketplaceApps: View {
       VStack(alignment: .leading, spacing: 8) {
         Text("Composio Apps").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-          Text("Need an app like Jira, Salesforce, Google Drive, or Airtable? Add your Composio key in Your apps to connect any app Composio offers.")
+          Text("Need an app like Jira, Salesforce, Google Drive, or Airtable? Connect your Composio API key to browse and connect every app Composio offers.")
             .font(UIStyle.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 8)
-          Button("Set up Composio") { place = .yours }
+          Button("Set up Composio") {
+            showBuiltInMCP = false
+            place = .apps
+          }
         }
       }
     }
@@ -315,7 +406,7 @@ struct MarketplaceApps: View {
   private func composioTile(_ toolkit: ConnectedApps.Toolkit) -> some View {
     let connected = composio.accounts.contains { $0.app == toolkit.slug && $0.active }
     return HStack(spacing: 12) {
-      AppLogoTile(id: toolkit.slug, name: toolkit.name, size: 40)
+      ComposioLogoTile(slug: toolkit.slug, name: toolkit.name, logoURL: toolkit.logo, size: 40)
       VStack(alignment: .leading, spacing: 2) {
         Text(toolkit.name).font(UIStyle.bodyStrong).foregroundStyle(p.ink).lineLimit(1)
         Text(toolkit.description.isEmpty ? "Connects through Composio (\(toolkit.slug))" : toolkit.description)
@@ -328,7 +419,6 @@ struct MarketplaceApps: View {
         capsule(composio.waitingFor == toolkit.slug ? "Waiting…" : "Connect") {
           Task { try? await composio.connect(app: toolkit.slug) }
         }
-        .disabled(composio.waitingFor != nil)
         .accessibilityLabel("Connect \(toolkit.name) through Composio")
       }
     }
