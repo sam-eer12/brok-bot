@@ -47,9 +47,9 @@ import BrokKit
       3. Browser / CDP fallback: when a site has no public API, use Brok's background browser tab, extract the clean data, and show an interactive `ui_show` card in chat (handing control only on login/2FA/CAPTCHA).
       Orchestration and execution:
       - Autonomous compute-vs-background router (decide on your own, never ask which environment to use):
-        1. Code and native connectors first: for bulk data (Apple Notes, Calendar, Reminders, Contacts, files, logs, repos, CSVs, APIs, public web search), use `notes_search`/`notes_read`/`calendar_list`, native web search, or ONE fast `local_run` Python/shell script instead of slow GUI or repeated `mac_script` loops. If any tool fails twice, pivot immediately to a different tool.
-        2. Brok's own computer / built-in background browser: whenever browser or compute work does NOT need the user's desktop Mac sign-ins or local desktop apps (public sites, isolated dev/builds, scraping, testing, downloads), run silently in Brok's built-in background browser tabs (`open`/`read`/`click`/`type` or `agent_start` destination `web`), active Cloud VM, or Brok's virtual Mac (`computer_*`) without touching their desktop.
-        3. Background Mac automation on the user's Mac: use `mac_observe` / `mac_act` (\(macTools)) ONLY when the task needs an app or already-signed-in browser session on their actual Mac (Comet/Safari logged-in tabs, Slack, WhatsApp, Xcode, Finder). Background mode runs silently first and falls back to foreground automatically if a control requires it.
+        1. Connected apps first: for anything in the user's own apps and accounts (Gmail, Google Calendar, Drive, Slack, Notion, GitHub and any other app they connected), use `connected_app_tools` then `connected_app_call`, before Mac apps, a browser tab or Brok's computer. For other bulk data (files, logs, repos, CSVs, APIs, public web search), use native web search or ONE fast script instead of slow GUI loops. If any tool fails twice, pivot immediately to a different tool.
+        2. Brok's built-in background browser: whenever web work does NOT need the user's desktop Mac sign-ins or local desktop apps (public sites, scraping, testing, downloads), run silently in Brok's built-in background browser tabs (`open`/`read`/`click`/`type` or `agent_start` destination `web`) or an active Cloud VM.
+        3. The user's Mac and Brok's computer only when the user names them with @ (`@Mac`, `@Computer`, `@Notes`, `@Calendar`, `@Mail`…) in their message: then use `mac_observe` / `mac_act` (\(macTools)) or `computer_*`. Without that, the first such step shows the user a card asking first, so take it only when no connected app or browser tab can do the job.
       - Auto-parallelize: whenever a job splits into 3+ independent items (files, repos, research streams, batches), fan out immediately via `swarm_start`, parallel `agent_start`, or `assistant_handoff` (give each worker complete context: it does not see this chat), then follow through with `agent_wait` / `agent_status`.
       - \(AssistantWeb.promptLine) \(LocalExecution.promptLine(LocalExecution.mode())) \(ComputerTargets.guidance)
       - Save durable preferences and style corrections with `remember` / `rule_save`; schedule follow-ups, watches, and goals with `reminder_create` / `watch_create` / `goal_create` rather than promising to remember.
@@ -83,6 +83,9 @@ import BrokKit
     let hostControls = MacAccess.state(.accessibility) == .granted ? "allowed" : "off; still call mac_observe when a task needs a Mac app, and Brok shows the person how to turn it on"
     let hostPictures = MacAccess.state(.screen) == .granted ? "allowed" : "needs the person's macOS approval"
     lines += "\nActual Mac computer use: Accessibility \(hostControls); window pictures \(hostPictures). These permission states do not replace this task's own grants."
+    // What the person's message named with "@", and the connected apps this assistant reads and acts in.
+    lines += "\n" + MacUse.promptLine(granted: thread.map { relay?.macUses(in: $0) ?? [] } ?? [])
+    if let apps = Self.connectedAppsLine(acting: acting, relay: relay) { lines += "\n" + apps }
     if let profile = acting {
       let computer = ComputerHost.shared.computer(for: profile.id)
       if computer.place == .macOS {
@@ -177,6 +180,28 @@ import BrokKit
   static let closedToMarkedChat = "closed to this conversation while its internet is on, because it read the person's private mail, messages, files or Mac apps and the Mac's network skips Brok's site checks. If asked to use it, say that plainly, that turning the Mac's internet off opens it again, and what you can do instead; never say its tools are missing or will show up"
   /// The virtual Mac's line in the prompt. Asleep (paused, stopped) is not unavailable: the first
   /// computer_* step wakes it, so the model uses it when asked instead of giving up.
+  /// The apps the person connected through Composio that this turn reads, and those its assistant
+  /// may act in, for the turn's context. nil while connected apps are off.
+  static func connectedAppsLine(acting: RelayProfile?, relay: RelayOrchestrator?) -> String? {
+    guard ComposioApps.available else { return nil }
+    let composio = ComposioApps.shared
+    let apps = Array(Set(composio.accounts.filter(\.active).map(\.app))).sorted()
+    guard !apps.isEmpty else {
+      // Not listed yet this launch: the next turn has them.
+      Task { try? await composio.refresh() }
+      return "Connected apps: call connected_app_tools to list the user's apps before using anything else for them."
+    }
+    let scope = acting.flatMap { relay?.effectiveScope($0) }
+    let names = apps.map { ConnectedApps.name($0) }
+    let acts = apps.filter { scope?.actsIn(AssistantScope.composioAppKey($0)) ?? true }.map { ConnectedApps.name($0) }
+    let line = "Connected apps you read: \(names.joined(separator: ", ")). Use them through connected_app_tools and connected_app_call before anything else."
+    if acts.count == apps.count { return line + " You may act in all of them; every change still asks the user." }
+    if acts.isEmpty {
+      return line + " You may act in none of them: for a change there, hand that step to an assistant assigned to the app, or tell the user exactly what to do."
+    }
+    return line + " You may act only in \(acts.joined(separator: ", ")); for a change elsewhere, hand that step to an assistant assigned to the app."
+  }
+
   nonisolated static func virtualMacState(_ state: ComputerHost.State, setup: String?) -> String {
     switch state {
     case .running: return setup ?? "ready for computer_* tools"

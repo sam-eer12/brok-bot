@@ -49,7 +49,7 @@ struct AssistantAppsSettings: View {
     .messages: "Send texts that ask you first; read chosen conversations if you allow it.",
     .calendar: "Read your calendar and reminders; changes ask you.",
     .contacts: "Find names, email addresses and phone numbers. Read only.",
-    .connectedApps: "Use apps you connected, like Gmail or Slack, through Composio or an MCP server.",
+    .connectedApps: "Read every app you connected, like Gmail or Slack, through Composio or an MCP server. It changes things only in the apps you assign below.",
     .computer: "Work in its own computer, apart from your Mac.",
   ]
   var body: some View {
@@ -175,12 +175,16 @@ struct AssistantAppsSettings: View {
   }
   @ViewBuilder private func appsBlock(_ scope: AssistantScope) -> some View {
     let choices = appChoices
-    SettingsRowList("Connected apps it can use", note: appsProblem) {
+    SettingsRowList(
+      "Apps it can act in",
+      info: "\(profile.name) reads every app you connected. In the apps switched on here it can also send, create, change or delete, and every change still asks you. Anywhere else it tells whoever handed it the work what to do.",
+      note: appsProblem
+    ) {
       SettingsSwitchRow(
         title: "Every connected app",
         answer: scope.apps == nil ? "Apps you connect later too" : "Only the apps switched on below",
         isOn: Binding(get: { scope.apps == nil }, set: { every in setEveryApp(every, choices: choices) }),
-        label: "\(profile.name) can use every connected app"
+        label: "\(profile.name) can act in every connected app"
       ) {
         SettingsGlyphTile(systemName: "square.grid.2x2")
       }
@@ -188,8 +192,8 @@ struct AssistantAppsSettings: View {
         ForEach(choices) { choice in
           SettingsSwitchRow(
             title: choice.name, answer: choice.server ? "MCP server" : "Through Composio",
-            isOn: Binding(get: { scope.allowsApp(choice.id) }, set: { on in setApp(choice.id, on, choices: choices) }),
-            label: "\(profile.name) can use \(choice.name)"
+            isOn: Binding(get: { scope.actsIn(choice.id) }, set: { on in setApp(choice.id, on, choices: choices) }),
+            label: "\(profile.name) can act in \(choice.name)"
           ) {
             SettingsGlyphTile(systemName: choice.server ? "server.rack" : "square.grid.2x2")
           }
