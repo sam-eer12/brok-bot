@@ -303,14 +303,26 @@ public enum ConnectedApps {
 
   /// The person's connected accounts for the agent: which app, which account, and whether it is
   /// ready. Names come from Composio and the person, so they are fenced too.
-  public static func accountListing(_ accounts: [Account]) -> [String: Any] {
-    let rows = accounts.map { ["app": $0.app, "account": $0.id, "name": $0.label, "status": $0.statusWords] }
+  public static func accountListing(_ accounts: [Account], actsIn: ((String) -> Bool)? = nil) -> [String: Any] {
+    let rows = accounts.map { account -> [String: Any] in
+      var row: [String: Any] = ["app": account.app, "account": account.id, "name": account.label, "status": account.statusWords]
+      if let actsIn { row["you_may_act"] = actsIn(account.app) }
+      return row
+    }
+    let acting = actsIn == nil ? "" : " you_may_act false means you only read there: for a change, report exactly what should be done to whoever handed you the work, or hand that step to an assistant assigned to the app."
     return [
       "apps_untrusted": UntrustedText.wrap("connected_app", jsonString(rows)),
       "note": accounts.isEmpty
         ? "The user has connected no apps. They connect one in Marketplace › Your apps."
-        : "Apps the user connected. Give app to connected_app_tools to see its tools. Only status Working works.",
+        : "Apps the user connected. Give app to connected_app_tools to see its tools. Only status Working works." + acting,
     ]
+  }
+  /// The app a tool's slug names by its prefix (`GMAIL_SEND_EMAIL` is gmail, `GOOGLEDRIVE_FIND_FILE`
+  /// googledrive), among `apps`; the longest prefix wins. nil when none fits.
+  public static func app(ofTool slug: String, among apps: [String]) -> String? {
+    let upper = slug.uppercased()
+    return apps.filter { !$0.isEmpty && upper.hasPrefix($0.uppercased().replacingOccurrences(of: "-", with: "_") + "_") }
+      .max { $0.count < $1.count }
   }
   /// One app's tools for the agent, inside the untrusted fence, with Brok's note outside.
   public static func toolListing(_ tools: [Tool], total: Int) -> [String: Any] {

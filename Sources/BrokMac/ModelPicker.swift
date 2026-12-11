@@ -247,6 +247,9 @@ struct ModelPickerView: View {
   @ObservedObject private var registry = HarnessRegistry.shared
   @ObservedObject private var favorites = ModelFavorites.shared
   @ObservedObject private var usage = RouteUsage.shared
+  /// Multimodal (the default) lists only models that take pictures and files; All models, every one.
+  @AppStorage(ModelModality.key) private var modalityRaw = ModelModality.fallback.rawValue
+  private var modality: ModelModality { ModelModality.saved(modalityRaw) }
   @State private var query = ""
   @State private var rail: Rail = .harness
   @State private var viewed: Provider = .codex
@@ -308,7 +311,18 @@ struct ModelPickerView: View {
         return greyed
       }
     }
+    // Multimodal hides the models known to take text only; the one this chat uses stays, checked.
+    let mode = modality
+    let engine = self.engine
+    let chosenID = registry.chosen(engine.provider, engine.model)?.id ?? ClaudeModelID.split(engine.model).base
     return zip(shown, routes).map { Row(provider: provider, model: $0, route: $1) }
+      .filter { mode.lists($0.model) || ($0.provider == engine.provider && $0.model.id == chosenID) }
+  }
+  /// The models this mode left out of the viewed list (or of every list while searching).
+  var hiddenByMode: Int {
+    guard modality == .multimodal else { return 0 }
+    let shown: [Provider] = searching ? providers : [rail == .brok ? .brok : viewed]
+    return shown.reduce(0) { $0 + registry.models($1).filter(ModelModality.textOnly).count }
   }
   var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
   /// Search spans every harness; favourites mix harnesses; otherwise the viewed harness
@@ -422,6 +436,10 @@ struct ModelPickerView: View {
   }
 
   var emptyText: String {
+    if hiddenByMode > 0 {
+      return searching ? "No multimodal models found. Choose All models to see the text-only ones."
+        : "No multimodal models here. Choose All models to see the text-only ones."
+    }
     if searching { return "No models found" }
     if rail == .harness { return "\(viewed.name) lists no models yet" }
     if rail == .brok { return BuiltInModelHost.refusal ?? "Brok has no model of its own here" }
@@ -548,6 +566,73 @@ struct ModelPickerView: View {
 
   // MARK: search row
 
+  /// Multimodal or All, in the picker's own look: a soft track with the chosen side washed, the
+  /// rail's press and hover, the picture glyph on Multimodal. The washed pill slides to the side
+  /// picked (`Motion.sliding`); under Reduce Motion it fades in place instead of travelling.
+  private struct ModalityToggle: View {
+    @Binding var selection: String
+    @State private var hovered: ModelModality?
+    /// The side the pill sits on: it moves inside the slide, while the list re-filters at once.
+    @State private var lit: ModelModality?
+    @Namespace private var pill
+    @Environment(\.palette) var p
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.brokReducedEffects) private var previewReducedEffects
+    private var reduceMotion: Bool { systemReduceMotion || previewReducedEffects }
+    var body: some View {
+      let dark = p.isDark
+      let chosen = lit ?? ModelModality.saved(selection)
+      HStack(spacing: 2) {
+        ForEach(ModelModality.allCases, id: \.rawValue) { mode in
+          let on = mode == chosen
+          Button {
+            guard !on else { return }
+            withAnimation(Motion.sliding(reduceMotion)) { lit = mode }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { selection = mode.rawValue }
+          } label: {
+            HStack(spacing: 4) {
+              if mode == .multimodal { InterfaceIcon(systemName: "photo", size: 10) }
+              Text(verbatim: mode == .multimodal ? "Multimodal" : "All")
+            }
+            .font(UIStyle.font(11, weight: on ? .medium : .regular))
+            .foregroundStyle(on ? KeelPicker.text(dark) : KeelPicker.muted(dark))
+            .padding(.horizontal, 8).frame(height: 22)
+            .background {
+              if on {
+                // One pill, moved between the two sides rather than drawn anew on each.
+                if reduceMotion {
+                  Capsule().fill(KeelPicker.wash(dark, 0.14)).transition(.opacity)
+                } else {
+                  Capsule().fill(KeelPicker.wash(dark, 0.14)).matchedGeometryEffect(id: "modality", in: pill)
+                }
+              } else if hovered == mode {
+                Capsule().fill(KeelPicker.ink(dark, 0.06))
+              }
+            }
+            .contentShape(Capsule())
+          }
+          .buttonStyle(.pressable)
+          .onHover { hovered = $0 ? mode : (hovered == mode ? nil : hovered) }
+          .help(mode == .multimodal
+            ? "Only models that take pictures and files as well as words, from every provider you connected"
+            : "Every model, text-only ones too")
+          .accessibilityLabel(mode.label)
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+      .padding(2)
+      .background(KeelPicker.ink(dark, 0.05), in: Capsule())
+      .overlay(Capsule().strokeBorder(KeelPicker.hairline(dark, 0.08), lineWidth: UIStyle.hairline))
+      .fixedSize()
+      // Changed elsewhere (another window's picker): the pill follows without sliding.
+      .onChange(of: selection) { _, raw in if lit != ModelModality.saved(raw) { lit = nil } }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Which models to list")
+    }
+  }
+
   var searchRow: some View {
     HStack(spacing: 8) {
       InterfaceIcon(systemName: "magnifyingglass", size: 14)
@@ -571,6 +656,8 @@ struct ModelPickerView: View {
           return .handled
         }
         .accessibilityLabel("Search models")
+      // Multimodal or every model, for every provider connected.
+      ModalityToggle(selection: $modalityRaw)
       if let update { UpdateButton(update: update, busy: registry.refreshing.contains(update.driver)) { done() } }
     }.padding(.horizontal, 10).frame(height: KeelPicker.searchHeight)
       .overlay(alignment: .bottom) { Rectangle().fill(KeelPicker.hairline(dark, 0.08)).frame(height: 1) }
@@ -842,6 +929,7 @@ struct ModelPill: View {
   /// Under Brok's message bar: the name alone in `meta`, no tile or chevron.
   var quiet = false
   @ObservedObject private var registry = HarnessRegistry.shared
+  /// `--ui-model-picker`: a preview opens the composer's picker (the quiet pill under the bar).
   @State private var open = false
   @Environment(\.palette) var p
   init(agent: AgentModel, chat: String? = nil, compact: Bool = false, assistant: (id: String, name: String)? = nil,
@@ -852,6 +940,7 @@ struct ModelPill: View {
     self.compact = compact
     self.assistant = assistant
     self.headerHeight = headerHeight
+    _open = State(initialValue: quiet && RunMode.previewing && CommandLine.arguments.contains("--ui-model-picker"))
   }
   var body: some View {
     let engine = assistant.flatMap { who in RelayOrchestrator.shared?.chatEngine(ofAssistant: who.id) }

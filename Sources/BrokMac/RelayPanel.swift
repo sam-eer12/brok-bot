@@ -1640,6 +1640,16 @@ private struct ChatFollowReading: ViewModifier {
 }
 private final class ChatScrollMark { var top: CGFloat? }
 
+/// Runs `action` after the draft changes, as `.onChange` would, without redrawing the view it
+/// is on: only this modifier follows the draft.
+struct OnDraftChange: ViewModifier {
+  @ObservedObject var draft: ComposerDraft
+  let action: () -> Void
+  func body(content: Content) -> some View {
+    content.onChange(of: draft.text) { action() }
+  }
+}
+
 struct RelayPanelView: View {
   @ObservedObject var relay: RelayOrchestrator
   @ObservedObject var agent: AgentModel
@@ -2095,7 +2105,10 @@ struct RelayPanelView: View {
         }
         aboveComposer
         Group {
-          if controller.callMode { CallView(controller: controller, relay: relay, p: p) } else { composer }
+          // Only the composer follows the draft: a keystroke never redraws the chat above it.
+          if controller.callMode { CallView(controller: controller, relay: relay, p: p) } else {
+            Observing(surface.composerDraft) { composer }
+          }
         }.modifier(FullComposerCard(full: full, p: p))
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2125,10 +2138,10 @@ struct RelayPanelView: View {
 
   private var panelStateChanges: some View {
     panelContent
-    .onChange(of: surface.draft) {
+    .modifier(OnDraftChange(draft: surface.composerDraft) {
       if docked { HintCenter.shared.recordInteraction() }
       if surface.draft.isEmpty { welcomeIfVisible() } else if docked { relay.cancelWelcome() }
-    }
+    })
     .onChange(of: relay.threadID) { welcomeIfVisible() }
     .onChange(of: relay.working) { if !relay.working { welcomeIfVisible() } }
     .onChange(of: relay.heldHere.count) { welcomeIfVisible() }

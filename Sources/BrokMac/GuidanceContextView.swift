@@ -25,6 +25,8 @@ private struct GuidanceContextContent: View {
   @ObservedObject var hub: AgentHub
   var setupShowing: Bool
   @ObservedObject private var surface = BrokSurface.main
+  /// The draft's words (only `composerHasText` and the quiet period read them).
+  @ObservedObject private var surfaceDraft = BrokSurface.main.composerDraft
   @ObservedObject private var taskInput = GuidanceTaskInput.shared
   @ObservedObject private var placement = BrokSurface.main.placement
   @ObservedObject private var guide = GuideCenter.shared
@@ -84,7 +86,10 @@ private struct GuidanceContextContent: View {
       return scheme == "http" || scheme == "https"
     }.removeDuplicates().eraseToAnyPublisher()
   }
-  var body: some View {
+  /// Reads both drafts (`composerHasText`, the quiet period): follows the task composer's words
+  /// on its own (`surfaceDraft` follows Brok's).
+  var body: some View { Observing(agent.composerDraft) { guidanceBody } }
+  private var guidanceBody: some View {
     GuidanceWindowProbe(observer: native)
       .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
       .onReceive(pagePublisher) { webPage = $0 }

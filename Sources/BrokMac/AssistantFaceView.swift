@@ -261,3 +261,28 @@ struct BrokAppIconImage: View {
     BabbageAvatar(size: size, animated: size >= 24).frame(width: size, height: size).accessibilityHidden(true)
   }
 }
+
+/// The Brok Bot logo itself (Icons/brok-app-icon.svg, its light version in light appearance), in a
+/// circle: the main assistant's picture in the chat's top and the panel on the right.
+struct BrokLogo: View {
+  var size: CGFloat
+  @Environment(\.palette) private var p
+  private static func load(_ name: String) -> NSImage? {
+    guard let url = Bundle.assets.url(forResource: name, withExtension: "svg", subdirectory: "Icons") else { return nil }
+    return NSImage(contentsOf: url)
+  }
+  private static let dark = load("brok-app-icon")
+  private static let light = load("brok-app-icon-light")
+  var body: some View {
+    let image: NSImage? = p.isDark ? Self.dark : (Self.light ?? Self.dark)
+    Group {
+      if let image {
+        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+      } else {
+        BrokMark(size: size)
+      }
+    }
+    .frame(width: size, height: size).clipShape(Circle())
+    .accessibilityLabel("Brok")
+  }
+}

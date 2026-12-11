@@ -716,12 +716,10 @@ private struct InspectorFace: View {
     let state: RelayLook.State = RelayPanelView.avatarState(relay: relay, listening: false, speaking: false)
     VStack(spacing: isBrok ? 12 : 16) {
       Group {
-        if isBrok, customising {
-          BrokHologramMark(size: Self.side * 0.72, turning: relay.working)
-        } else if isBrok {
-          ChatTopHologramView(
-            state: state, relay: relay, paused: false, needsYou: false, open: { customising = true },
-            help: "Customise \(profile.name)", glides: true)
+        if isBrok {
+          // The Brok logo; pressing it customises, as Customise does.
+          Button { customising = true } label: { BrokLogo(size: Self.side) }
+            .buttonStyle(AssistantPressStyle()).help("Customise \(profile.name)")
         } else {
           AssistantLiveMark(relay: relay, profile: profile, size: Self.side)
         }

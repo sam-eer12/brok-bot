@@ -89,8 +89,15 @@ struct BrokAttachment: Identifiable, Equatable {
       if placement.taskDetails { placement.taskDetails = false }
     }
   }
-  /// What the user is writing to Brok, kept across full and beside.
-  @Published var draft = ""
+  /// What the user is writing to Brok, kept across full and beside. Kept on `composerDraft`, so
+  /// a keystroke redraws the composer and the few views that read the words, not every view
+  /// that follows the surface (the chat, the sidebar, the dock).
+  var draft: String {
+    get { composerDraft.text }
+    set { composerDraft.text = newValue }
+  }
+  /// The draft, observed on its own (`Observing`), as `placement` is.
+  let composerDraft = ComposerDraft()
   /// The message the next one replies to (a message's Reply): the composer shows it in a bar
   /// with ×, and sending quotes it ahead of the words (`DraftQuote`). The draft stays the person's.
   @Published var replyingTo: ReplyTarget?
@@ -252,6 +259,24 @@ struct BrokAttachment: Identifiable, Equatable {
   @Published var fits = true
   /// The retired task panel's flag: never set, so Brok beside always has the right side.
   @Published var panelOpen = false
+}
+
+/// A composer's words, observed on their own (`BrokSurface.composerDraft`,
+/// `AgentModel.composerDraft`): a keystroke publishes here, not on the model that owns the draft.
+@MainActor final class ComposerDraft: ObservableObject {
+  @Published var text = ""
+}
+
+/// Draws `content` while observing `object`: a change to it redraws this content alone, not the
+/// view that holds it. `content` may read that view's state; it is rebuilt with it.
+struct Observing<Object: ObservableObject, Content: View>: View {
+  @ObservedObject var object: Object
+  let content: () -> Content
+  init(_ object: Object, @ViewBuilder content: @escaping () -> Content) {
+    self.object = object
+    self.content = content
+  }
+  var body: some View { content() }
 }
 
 /// The main body's or the column's Brok. With no assistant in this window (checks, stress

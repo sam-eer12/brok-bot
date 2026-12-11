@@ -374,7 +374,16 @@ import BrokHarness
       }
     }
     let now = Date()
-    return ProviderStore.shared.decorate(all, driver: driver).map { model in
+    var decorated = ProviderStore.shared.decorate(all, driver: driver)
+    // Brok Native lists no default of its own. With Multimodal on (ModelModality), the first model
+    // that takes pictures and uses tools is its default, so a pick of Brok Native lands on one.
+    if driver == .brok, !decorated.contains(where: \.isDefault),
+      ModelModality.saved(UserDefaults.standard.string(forKey: ModelModality.key)) == .multimodal,
+      let first = decorated.firstIndex(where: { $0.facts?.vision == true && $0.facts?.tools == true })
+    {
+      decorated[first].isDefault = true
+    }
+    return decorated.map { model in
       var model = model
       if !model.isNew, watch.isNew(provider.rawValue, model.id, now: now) { model.isNew = true }
       return model

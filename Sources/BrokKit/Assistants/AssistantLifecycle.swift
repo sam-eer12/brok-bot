@@ -185,10 +185,11 @@ public struct AssistantDraft: Equatable, Sendable {
   public var job: String?
   /// The job is a guess from the name (`NameReading`), not words the person or model gave.
   public var jobFromName: Bool
-  /// Only places the person allows, and never connected apps: apps start off.
+  /// Only places the person allows. Connected apps come with them (every assistant reads the
+  /// person's connected apps), assigned to act in none until the person picks some.
   public var places: Set<AssistantPlace>
   /// What it asked to use and cannot have now, as the card shows it: places the person does not
-  /// allow, words that name no place, and connected apps.
+  /// allow and words that name no place.
   public var dropped: [String]
 
   public init(name: String, job: String?, jobFromName: Bool = false, places: Set<AssistantPlace>, dropped: [String] = []) {
@@ -200,7 +201,8 @@ public struct AssistantDraft: Equatable, Sendable {
   }
 
   /// Reads the tool's arguments. `person` is the places the person allows. Without `can_use`, the
-  /// new assistant gets every place the person allows except connected apps, as New assistant does.
+  /// new assistant gets every place the person allows, as New assistant does; either way it gets
+  /// Connected apps whenever the person has them.
   /// A full roster is not a draft's problem: `RelayTeam.making` refuses it, and an assistant's
   /// make hears it from `Staffing.decide` with the way on.
   public static func parse(_ a: [String: Any], person: Set<AssistantPlace>, team: RelayTeam) -> Result<AssistantDraft, Problem> {
@@ -221,7 +223,7 @@ public struct AssistantDraft: Equatable, Sendable {
         let clean = word.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { continue }
         let place = AssistantPlace.parse(clean)
-        if let place, place != .connectedApps, person.contains(place) {
+        if let place, person.contains(place) {
           places.insert(place)
         } else {
           let shown = place?.label ?? String(clean.prefix(40))
@@ -229,8 +231,9 @@ public struct AssistantDraft: Equatable, Sendable {
         }
       }
     } else {
-      places = person.subtracting([.connectedApps])
+      places = person
     }
+    if person.contains(.connectedApps) { places.insert(.connectedApps) }
     let draft = AssistantDraft(name: name, job: job, jobFromName: guessed != nil, places: places, dropped: dropped)
     return .success(draft)
   }
@@ -285,9 +288,10 @@ extension RelayTeam {
   ) -> Result<MakePlan, AssistantDraft.Problem> {
     let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
     if let problem = AssistantDraft.nameProblem(name, team: self) { return .failure(problem) }
-    let places = draft.places.intersection(person).subtracting([.connectedApps])
+    let places = draft.places.intersection(person)
     let member = TeamProposal.Member(name: name, persona: draft.job ?? "", places: places, dropped: [], instructions: "")
-    let scope = AssistantScope(destinations: places, instructions: TeamProposal.saved(member))
+    // Reads every connected app; acts in none until the person assigns some.
+    let scope = AssistantScope(destinations: places, instructions: TeamProposal.saved(member), apps: [])
     let newID = profiles.contains(where: { $0.id == id }) ? UUID().uuidString : id
     let colour = AssistantColour.next(used: profiles.map(\.colour))
     let profile = RelayProfile(id: newID, name: name, createdAt: now, scope: scope, colour: colour)

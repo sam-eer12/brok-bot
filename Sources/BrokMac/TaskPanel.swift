@@ -375,7 +375,9 @@ struct PanelComposer: View {
     if agent.repliesInApp { return nil }
     return agent.sendBlockReason
   }
-  var body: some View {
+  /// Reads the draft (`hasText`): follows its words on its own.
+  var body: some View { Observing(agent.composerDraft) { composerBody } }
+  @ViewBuilder private var composerBody: some View {
     VStack(alignment: .leading, spacing: 0) {
       ContextChips(browser: browser, agent: agent)
       PanelPageOffer(browser: browser, agent: agent)

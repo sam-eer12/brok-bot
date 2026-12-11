@@ -223,10 +223,19 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
   }
   /// How much the next run may do without stopping (Supervised by default; per thread).
   @Published var permission: RunPermissionMode = .supervised
-  @Published var draft = "" {
-    // The first keystroke starts the router's helper, so a send does not wait for it.
-    didSet { if oldValue.isEmpty && !draft.isEmpty && !draft.hasPrefix("/") { prewarmHelper() } }
+  /// What the user is writing in the task composer. Kept on `composerDraft`, so a keystroke
+  /// redraws the composer, not every view that follows this model.
+  var draft: String {
+    get { composerDraft.text }
+    set {
+      let oldValue = composerDraft.text
+      composerDraft.text = newValue
+      // The first keystroke starts the router's helper, so a send does not wait for it.
+      if oldValue.isEmpty && !newValue.isEmpty && !newValue.hasPrefix("/") { prewarmHelper() }
+    }
   }
+  /// The draft, observed on its own (`Observing`) by the views that read its words.
+  let composerDraft = ComposerDraft()
   @Published var messages: [AgentMessage] = []
   @Published var running = false
   /// Threads that have a tab (sidebar or band), in opening order. A thread joins when it is
@@ -979,9 +988,13 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
       // assistant has someone to hand work to, and a hand-off's own run while its chain has room.
       let offersHandoff = relay ? RelayOrchestrator.shared?.offersHandoff == true
         : initiator == .handoff && RelayOrchestrator.shared?.offersHandoff(inHandoff: conversationID) == true
-      // Connected apps, read once like the hand-off: Brok's run only, while a Composio key is
-      // saved and the assistant it acts for may use them (the host checks both again per call).
-      let offersApps = relay && ComposioApps.available && RelayOrchestrator.shared?.placeRefusal(.connectedApps) == nil
+      // Connected apps, read once like the hand-off: every assistant's run while a Composio key is
+      // saved and the assistant it acts for may use them, its hand-offs included (the host checks
+      // both again per call, and what the assistant is assigned to act in on every write).
+      let handoffApps = !relay && initiator == .handoff
+        && RelayOrchestrator.shared?.handoffAllows(.connectedApps, thread: conversationID) == true
+      let offersApps = ComposioApps.available
+        && (relay ? RelayOrchestrator.shared?.placeRefusal(.connectedApps) == nil : handoffApps)
       // Brok's computer (ComputerTools), read once like the others: only for an assistant's run
       // while the person's switch is on and the assistant may use it; the host checks every call.
       // Not for a chat that read the person's mail, messages or Mac apps, nor the text it handed
@@ -1042,9 +1055,11 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
         if computerPlace == .ownMachine { helperList.append("--computer-own") }
         if computerPlace == .macOS { helperList.append("--computer-mac") }
       }
-      if relay { helperList += try PluginHost.shared.writeToolList(for: task) }
+      // Plugin tools: every plugin for Brok's own run; a hand-off that may use connected apps gets
+      // the servers connected by address only.
+      let pluginTools = relay ? PluginHost.shared.relayTools : handoffApps ? PluginHost.shared.connectionTools : []
+      if relay || handoffApps { helperList += try PluginHost.shared.writeToolList(for: task, tools: pluginTools) }
       let helperArgs: [String] = helperList
-      let pluginTools = relay ? PluginHost.shared.relayTools : []
       // The helper's tools this turn, from its own arguments (ToolSchema.offered, as the helper
       // reads them), in one list for every CLI: the served set the decision prompt names (R31).
       let browserTools: [[String: Any]] = ToolSchema.offered(helperArgs) + pluginTools
@@ -1098,7 +1113,9 @@ enum TaskMode: String, Codable, CaseIterable, Identifiable {
         \(level.levelSentence)
         Mode: \(mode.rawValue)\(withPage ? " with the user's current tab" : "").
         Website clicks/typing are \(allowActions ? "enabled for this task" : "disabled; read-only research").\(allowMac && mode != .anywhere ? " Mac app actions (mac_* tools) are enabled for this task." : "")
-        In Anywhere mode, use only the dedicated Mac MCP tools: \(NativeConnection.macGuidance(connections, scripting: true)); \(LocalExecution.promptLine(LocalExecution.mode())) mac_observe then mac_act to look at and operate any Mac app one step at a time. Observe again after acting before you report.
+        \(relay || initiator == .handoff
+          ? "On the user's Mac, only when their message names it with @ (otherwise the first step asks them on a card), and only when no connected app can do the job: \(NativeConnection.macGuidance(connections, scripting: true)); \(LocalExecution.promptLine(LocalExecution.mode())) mac_observe then mac_act to look at and operate a Mac app one step at a time. Observe again after acting before you report."
+          : "In Anywhere mode, use only the dedicated Mac MCP tools: \(NativeConnection.macGuidance(connections, scripting: true)); \(LocalExecution.promptLine(LocalExecution.mode())) mac_observe then mac_act to look at and operate any Mac app one step at a time. Observe again after acting before you report.")
         \(withPage ? "The user's current tab is shared with this project task: read it for context, and work in the project folder for file changes." : "")
         \(mode == .research || mode == .page || withPage ? WebTaskPrompt.text(isolated: task.isolated, actions: allowActions, fastSteps: FastSteps.available, repl: Repl.available) : "")
         """

@@ -31,6 +31,7 @@ import SwiftUI
     browser.shutdown()
     try? FileManager.default.removeItem(at: root)
   }
+  try await checkComposerDraftIsolation(agent: agent)
   let spec = RunSpec(threadID: agent.conversationID, provider: .codex, executable: "/bin/false",
     model: "synthetic", effort: "low", mode: .answer, projectID: nil, projectName: nil,
     title: "Synthetic stream", scope: "", autoRouting: false, grants: RunGrants(),

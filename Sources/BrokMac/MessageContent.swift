@@ -354,9 +354,25 @@ private func messageDisplayCode(_ code: String) -> String {
   return String(code[..<end])
 }
 
-private func messageHalfLeading(size: CGFloat, lineHeight: CGFloat, mono: Bool = false, weight: Font.Weight = .regular) -> CGFloat {
-  let font = messageNativeFont(size: size, weight: weight, mono: mono, textScale: 1)
-  return max(0, lineHeight - NSLayoutManager().defaultLineHeight(for: font)) / 2
+private struct MessageLineHeightKey: Hashable {
+  let size: CGFloat
+  let weight: Font.Weight
+  let mono: Bool
+}
+/// Each message font's natural line height, measured once: every text block asks on every redraw.
+@MainActor private var messageNaturalLineHeights: [MessageLineHeightKey: CGFloat] = [:]
+
+@MainActor private func messageHalfLeading(size: CGFloat, lineHeight: CGFloat, mono: Bool = false, weight: Font.Weight = .regular) -> CGFloat {
+  let key = MessageLineHeightKey(size: size, weight: weight, mono: mono)
+  let natural: CGFloat
+  if let known = messageNaturalLineHeights[key] {
+    natural = known
+  } else {
+    let font = messageNativeFont(size: size, weight: weight, mono: mono, textScale: 1)
+    natural = NSLayoutManager().defaultLineHeight(for: font)
+    messageNaturalLineHeights[key] = natural
+  }
+  return max(0, lineHeight - natural) / 2
 }
 
 @MainActor func messageInlineText(_ source: String, size: CGFloat, weight: Font.Weight, color: Color, accent: Color) -> AttributedString {

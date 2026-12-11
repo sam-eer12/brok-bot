@@ -35,7 +35,9 @@ struct ComposerControls: View {
   var canSendDraft: Bool {
     !agent.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (sendBlockReason == nil || SlashCommands.parse(agent.draft) != nil)
   }
-  var body: some View {
+  /// Reads the draft (Send, Resume, New task): follows its words on its own.
+  var body: some View { Observing(agent.composerDraft) { composerBody } }
+  private var composerBody: some View {
     ViewThatFits(in: .horizontal) {
       controlsRow(.full)
       controlsRow(.compact)

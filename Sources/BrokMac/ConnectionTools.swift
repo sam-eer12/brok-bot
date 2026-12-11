@@ -18,6 +18,8 @@ extension BrowserModel {
     if tool == .messagesRead, !Connections.readsMessages() { throw BrokError.invalid(Connections.readingOffRefusal) }
     // The assistant this run acts for may be kept off Mail or Messages (AssistantScope): only narrows.
     if let refusal = assistantRefusal(connection.place, taskID: id) { throw BrokError.invalid(refusal) }
+    // The Mail and Messages apps on the person's Mac: only when their message named them, else asked first.
+    try await macUseGate(connection == .mail ? .mail : .messages, taskID: id)
     let unattended = isUnattended(task: id)
     switch tool {
     case .mailSearch:

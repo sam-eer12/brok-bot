@@ -111,7 +111,12 @@ import Security
   var relayTools: [[String: Any]] {
     // Without Brok's assistant there is no one to check the place for: connections stay out.
     let connections = RelayOrchestrator.shared.map { $0.placeRefusal(.connectedApps) == nil } ?? false
-    return packages.filter { isEnabled($0) && $0.manifest?.mcp != nil && (connections || !isConnection($0)) }
+    return tools(connections: connections, others: true)
+  }
+  /// The servers connected by address only, for a hand-off's run that may use connected apps.
+  var connectionTools: [[String: Any]] { tools(connections: true, others: false) }
+  private func tools(connections: Bool, others: Bool) -> [[String: Any]] {
+    packages.filter { isEnabled($0) && $0.manifest?.mcp != nil && (isConnection($0) ? connections : others) }
       .flatMap { package -> [[String: Any]] in
       let json = states[package.id]?.toolsJSON ?? "[]"
       return (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
@@ -527,8 +532,8 @@ extension PluginHost {
   static func toolListFile(for task: BrowserTask) -> URL {
     task.file.deletingPathExtension().appendingPathExtension("plugins.json")
   }
-  func writeToolList(for task: BrowserTask) throws -> [String] {
-    let tools = relayTools
+  func writeToolList(for task: BrowserTask, tools given: [[String: Any]]? = nil) throws -> [String] {
+    let tools = given ?? relayTools
     guard !tools.isEmpty else { return [] }
     let file = Self.toolListFile(for: task)
     try Data(jsonString(tools).utf8).write(to: file, options: .atomic)

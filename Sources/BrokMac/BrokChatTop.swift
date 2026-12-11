@@ -69,8 +69,17 @@ struct BrokChatTop: View {
             .contentShape(Rectangle())
         }.buttonStyle(AssistantPressStyle()).accessibilityHidden(true)
       } else if relay.team.activeID == relay.team.main?.id {
-        ChatTopHologramView(state: state, relay: relay, paused: paused, needsYou: needsYou, open: details, glides: true)
-          .frame(width: Self.picture, height: Self.picture)
+        // Brok's own chat: the Brok logo, with the dot while it needs the person.
+        Button(action: details) {
+          BrokLogo(size: Self.picture)
+            .overlay(alignment: .bottomTrailing) {
+              if needsYou {
+                Circle().fill(p.warning).frame(width: 9, height: 9)
+                  .overlay(Circle().strokeBorder(p.background, lineWidth: 1.5)).offset(x: 2, y: 2)
+              }
+            }
+            .contentShape(Circle())
+        }.buttonStyle(AssistantPressStyle()).help("Show details and customise").accessibilityHidden(true)
       } else {
         Button(action: details) {
           AssistantLiveMark(relay: relay, profile: relay.team.active, size: Self.picture)

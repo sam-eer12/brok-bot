@@ -52,7 +52,9 @@ enum ConnectNeed: Hashable {
     }
     if ConnectedApps.toolNames.contains(tool) {
       if refusal == ConnectedApps.offMessage, !ComposioApps.available { return .connectedApps }
-      if let app = ConnectedApps.appSlug(arguments["app"] as? String), refusal == ConnectedApps.noAccountMessage(app) {
+      // The app as the call resolved it: a name ("Google Drive") or the tool's own prefix.
+      let named = ComposioApps.shared.resolveApp(arguments["app"] as? String, tool: ConnectedApps.toolSlug(arguments["tool"] as? String))
+      if let app = ConnectedApps.appSlug(named), refusal == ConnectedApps.noAccountMessage(app) {
         return .app(app)
       }
     }

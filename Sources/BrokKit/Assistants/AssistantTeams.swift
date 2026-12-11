@@ -104,9 +104,11 @@ public struct AssistantScope: Codable, Equatable, Sendable {
   /// Sites this assistant never opens, on top of the person's own Never rules (SiteRules).
   public var neverSites: [String]
   public var instructions: String
-  /// The connected apps this assistant may use, by `composioAppKey` or `connectionAppKey`: nil is every app the person
-  /// connected; a list is only those, and an empty list is none. It only narrows: it never
-  /// turns on Connected apps for an assistant whose places leave them out.
+  /// The connected apps this assistant is assigned to act in (send, create, change, delete), by
+  /// `composioAppKey` or `connectionAppKey`: nil is every app the person connected; a list is
+  /// only those, and an empty list is none. Reading needs no assignment: with Connected apps as a
+  /// place, an assistant reads every app the person connected (`actsIn`). It only narrows: it
+  /// never turns on Connected apps for an assistant whose places leave them out.
   public var apps: [String]?
 
   public static let instructionsLimit = 2_000
@@ -167,11 +169,24 @@ public struct AssistantScope: Codable, Equatable, Sendable {
     guard let b else { return a }
     return a.filter(b.contains)
   }
-  /// This app is one the assistant may use. Connected apps as a place is checked apart.
+  /// This app is on the assistant's list (`apps`). Connected apps as a place is checked apart.
   public func allowsApp(_ key: String) -> Bool { apps.map { $0.contains(key.lowercased()) } ?? true }
+  /// The assistant may act in this app: send, create, change or delete through it. Every
+  /// assistant with Connected apps reads every app the person connected; `apps` names only the
+  /// apps it is assigned to act in (nil: every app, as the person's own settings).
+  public func actsIn(_ key: String) -> Bool { allowsApp(key) }
   /// An app left out of the assistant's list, refused in plain words. Model-facing.
   public static func appRefusal(name: String, app: String) -> String {
     "\(name) can't use \(app). The person chose the connected apps \(name) may use. Do the rest without it and tell the person what was left out."
+  }
+  /// A change in an app the assistant is not assigned to act in. Model-facing. `reportTo` is the
+  /// assistant that handed it the work, who makes the change from its report.
+  public static func actRefusal(name: String, app: String, reportTo: String?) -> String {
+    let head = "\(name) isn't assigned to act in \(app): it can read there, but nothing was sent or changed. "
+    guard let reportTo else {
+      return head + "Hand this step to an assistant assigned to \(app) with assistant_handoff, or tell the user exactly what should be done; they can assign \(app) to \(name) in its settings."
+    }
+    return head + "Finish the rest, then end your report with exactly what should be done in \(app) (the action and every detail it needs). \(reportTo) handed you this work and makes that change."
   }
 
   /// Hosts as Site rules store them (`SitePolicy.site`), once each; anything that names no site goes.
@@ -556,14 +571,15 @@ public struct TeamProposal: Equatable, Sendable {
       var places = Set<AssistantPlace>()
       var dropped: [String] = []
       for word in words where !word.trimmingCharacters(in: .whitespaces).isEmpty {
-        // Connected apps start off: the person turns them on for an assistant themselves.
-        if let place = AssistantPlace.parse(word), place != .connectedApps, person.contains(place) {
+        if let place = AssistantPlace.parse(word), person.contains(place) {
           places.insert(place)
         } else {
           let shown = AssistantPlace.parse(word)?.label ?? String(word.trimmingCharacters(in: .whitespaces).prefix(40))
           if !dropped.contains(shown) { dropped.append(shown) }
         }
       }
+      // Every member reads the person's connected apps; it acts in none until the person assigns some.
+      if person.contains(.connectedApps) { places.insert(.connectedApps) }
       let role = (entry["role"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       let member = Member(
         name: memberName, persona: persona, places: places, dropped: dropped, instructions: instructions, role: role)
@@ -591,7 +607,7 @@ public struct TeamProposal: Equatable, Sendable {
       .compactMap { $0 }.joined(separator: "\n")
   }
   /// The scope a member is created with: only the places that survived, its Never sites, and no
-  /// connected apps until the person picks some for it.
+  /// connected app to act in until the person picks some (it reads them all).
   public func scope(of member: Member) -> AssistantScope {
     AssistantScope(destinations: member.places, neverSites: member.neverSites, instructions: Self.saved(member), apps: [])
   }
