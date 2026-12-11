@@ -412,6 +412,40 @@ public enum ConnectedApps {
     "Composio keeps the sign-ins for the apps you connect and your data passes through its servers. Brok keeps only your Composio key, in Keychain. Composio may charge for use."
   public static let privacyText =
     "What Brok reads from these apps is sent to the AI app you chose for this assistant so it can answer. Sending, moving or deleting always asks you first."
+  /// One category in Composio's catalog (`GET /toolkits/categories`).
+  public struct ToolkitCategory: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+
+    public init(id: String, name: String) {
+      self.id = id
+      self.name = name
+    }
+
+    public init?(_ raw: [String: Any]) {
+      let rawID = (raw["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let rawName = (raw["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let resolvedName = rawName.isEmpty ? ConnectedApps.humanizeCategory(rawID) : rawName
+      let resolvedID = ConnectedApps.categorySlug(rawID.isEmpty ? resolvedName : rawID)
+      guard !resolvedID.isEmpty, !resolvedName.isEmpty else { return nil }
+      self.id = resolvedID
+      self.name = String(resolvedName.prefix(80))
+    }
+  }
+
+  /// One grouped section of Composio toolkits for the Marketplace.
+  public struct ToolkitSection: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let toolkits: [Toolkit]
+
+    public init(id: String, title: String, toolkits: [Toolkit]) {
+      self.id = id
+      self.title = title
+      self.toolkits = toolkits
+    }
+  }
+
   /// One toolkit (app) in Composio's catalog (`GET /toolkits`).
   public struct Toolkit: Identifiable, Equatable, Sendable {
     public var id: String { slug }
@@ -422,10 +456,15 @@ public enum ConnectedApps {
     public let categories: [String]
     public let noAuth: Bool
     public let managedAuthSchemes: [String]
+    public let authSchemes: [String]
+    public let toolsCount: Int
+    public let triggersCount: Int
+    public let appURL: String?
 
     public init(
       slug: String, name: String, description: String = "", logo: String? = nil,
-      categories: [String] = [], noAuth: Bool = false, managedAuthSchemes: [String] = []
+      categories: [String] = [], noAuth: Bool = false, managedAuthSchemes: [String] = [],
+      authSchemes: [String] = [], toolsCount: Int = 0, triggersCount: Int = 0, appURL: String? = nil
     ) {
       self.slug = slug
       self.name = name
@@ -434,6 +473,10 @@ public enum ConnectedApps {
       self.categories = categories
       self.noAuth = noAuth
       self.managedAuthSchemes = managedAuthSchemes
+      self.authSchemes = authSchemes
+      self.toolsCount = toolsCount
+      self.triggersCount = triggersCount
+      self.appURL = appURL
     }
 
     public init?(_ raw: [String: Any]) {
@@ -449,17 +492,36 @@ public enum ConnectedApps {
         guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         return address
       }
+      let rawAppURL = (meta?["app_url"] as? String) ?? (raw["app_url"] as? String)
+      let validAppURL: String? = rawAppURL.flatMap { address in
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
+        return address
+      }
       var parsedCategories: [String] = []
+      var seenCategoryKeys: Set<String> = []
       if let list = (meta?["categories"] as? [Any]) ?? (raw["categories"] as? [Any]) {
         for item in list {
-          if let text = item as? String, !text.isEmpty { parsedCategories.append(text) }
-          else if let obj = item as? [String: Any], let text = obj["name"] as? String, !text.isEmpty { parsedCategories.append(text) }
+          let label: String
+          if let text = item as? String {
+            label = ConnectedApps.humanizeCategory(text)
+          } else if let obj = item as? [String: Any] {
+            let name = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let id = (obj["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            label = name.isEmpty ? ConnectedApps.humanizeCategory(id) : name
+          } else {
+            continue
+          }
+          let normalized = ConnectedApps.categorySlug(label)
+          guard !label.isEmpty, !normalized.isEmpty, seenCategoryKeys.insert(normalized).inserted else { continue }
+          parsedCategories.append(String(label.prefix(80)))
         }
       }
       let schemes = (raw["composio_managed_auth_schemes"] as? [String] ?? []).map { $0.lowercased() }
-      let authSchemes = (raw["auth_schemes"] as? [String] ?? []).map { $0.lowercased() }
+      let allAuthSchemes = (raw["auth_schemes"] as? [String] ?? []).map { $0.lowercased() }
       let isNoAuth = (raw["no_auth"] as? Bool == true)
-        || (authSchemes.count == 1 && authSchemes[0] == "no_auth")
+        || (allAuthSchemes.count == 1 && allAuthSchemes[0] == "no_auth")
+      let tools = (meta?["tools_count"] as? Int) ?? (raw["tools_count"] as? Int) ?? 0
+      let triggers = (meta?["triggers_count"] as? Int) ?? (raw["triggers_count"] as? Int) ?? 0
       self.slug = slug
       self.name = String(display.prefix(80))
       self.description = String(rawDesc.prefix(240))
@@ -467,6 +529,10 @@ public enum ConnectedApps {
       self.categories = Array(parsedCategories.prefix(6))
       self.noAuth = isNoAuth
       self.managedAuthSchemes = schemes
+      self.authSchemes = allAuthSchemes
+      self.toolsCount = max(0, tools)
+      self.triggersCount = max(0, triggers)
+      self.appURL = validAppURL
     }
 
     public func matches(_ query: String) -> Bool {
@@ -476,6 +542,128 @@ public enum ConnectedApps {
       if description.lowercased().contains(needle) { return true }
       return categories.contains { $0.lowercased().contains(needle) }
     }
+
+    /// Plain description of how this toolkit signs in.
+    public var authSummary: String {
+      if noAuth { return "No sign-in required" }
+      if !managedAuthSchemes.isEmpty {
+        if managedAuthSchemes.contains("oauth2") || managedAuthSchemes.contains("oauth1") {
+          return "One-click OAuth via Composio"
+        }
+        return "Managed sign-in via Composio"
+      }
+      if authSchemes.contains("dcr_oauth") { return "OAuth sign-in via Composio" }
+      if authSchemes.contains("oauth2") || authSchemes.contains("oauth1") { return "OAuth sign-in" }
+      if authSchemes.contains("api_key") { return "API key via Composio" }
+      if authSchemes.contains("bearer_token") { return "Bearer token via Composio" }
+      if authSchemes.contains("basic") || authSchemes.contains("basic_with_jwt") { return "Basic auth via Composio" }
+      return "Composio sign-in"
+    }
+
+    /// Preferred user-supplied auth scheme (uppercase, for `POST /auth_configs` with `use_custom_auth`)
+    /// when Composio managed auth is not offered for this toolkit.
+    public var preferredCustomAuthScheme: String? {
+      guard !noAuth else { return nil }
+      let priority = ["dcr_oauth", "api_key", "bearer_token", "basic", "basic_with_jwt"]
+      return priority.first { authSchemes.contains($0) }?.uppercased()
+    }
+  }
+
+  /// Normalizes a category id or display label into a stable lowercase slug (`"Developer Tools"` -> `"developer-tools"`).
+  public static func categorySlug(_ raw: String) -> String {
+    let parts = raw.lowercased().split { !($0.isLetter || $0.isNumber) }.map(String.init).filter { !$0.isEmpty }
+    return parts.joined(separator: "-")
+  }
+
+  /// Turns a slug-like category name (`"developer-tools"`, `"crm"`) into a readable section heading.
+  public static func humanizeCategory(_ raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return "" }
+    let acronyms: Set<String> = ["ai", "api", "b2b", "cms", "crm", "erp", "hr", "it", "pr", "seo", "sms", "sql"]
+    let hasUpper = trimmed.contains { $0.isUppercase }
+    let hasSeparator = trimmed.contains("-") || trimmed.contains("_")
+    guard !hasUpper || hasSeparator else { return trimmed }
+    let tokens = trimmed.split { $0 == "-" || $0 == "_" || $0.isWhitespace }.map(String.init).filter { !$0.isEmpty }
+    guard !tokens.isEmpty else { return trimmed }
+    return tokens.map { token in
+      let lower = token.lowercased()
+      if acronyms.contains(lower) { return lower.uppercased() }
+      return lower.prefix(1).uppercased() + lower.dropFirst()
+    }.joined(separator: " ")
+  }
+
+  /// Divides Composio's catalog into sections by category while preserving the incoming popularity
+  /// order inside each section. Categories with the most apps appear first; uncategorized apps
+  /// collect in `"Other"` at the end.
+  public static func sections(toolkits: [Toolkit], categories: [ToolkitCategory] = []) -> [ToolkitSection] {
+    guard !toolkits.isEmpty else { return [] }
+    var canonicalTitles: [String: String] = [:]
+    for cat in categories {
+      let key = categorySlug(cat.id)
+      if !key.isEmpty { canonicalTitles[key] = cat.name }
+      let nameKey = categorySlug(cat.name)
+      if !nameKey.isEmpty { canonicalTitles[nameKey] = cat.name }
+    }
+
+    var buckets: [String: [Toolkit]] = [:]
+    var titles: [String: String] = [:]
+    for toolkit in toolkits {
+      if toolkit.categories.isEmpty {
+        buckets["other", default: []].append(toolkit)
+        titles["other"] = "Other"
+        continue
+      }
+      var placedKeys: Set<String> = []
+      var placed = false
+      for rawCategory in toolkit.categories {
+        let key = categorySlug(rawCategory)
+        guard !key.isEmpty, placedKeys.insert(key).inserted else { continue }
+        buckets[key, default: []].append(toolkit)
+        if titles[key] == nil {
+          titles[key] = canonicalTitles[key] ?? humanizeCategory(rawCategory)
+        }
+        placed = true
+      }
+      if !placed {
+        buckets["other", default: []].append(toolkit)
+        titles["other"] = "Other"
+      }
+    }
+
+    return buckets.compactMap { key, items -> ToolkitSection? in
+      guard !items.isEmpty else { return nil }
+      return ToolkitSection(id: key, title: titles[key] ?? humanizeCategory(key), toolkits: items)
+    }.sorted { a, b in
+      let aOther = a.id == "other"
+      let bOther = b.id == "other"
+      if aOther != bOther { return !aOther }
+      if a.toolkits.count != b.toolkits.count { return a.toolkits.count > b.toolkits.count }
+      return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+    }
+  }
+
+  /// Searches toolkits and ranks exact, prefix, and name/slug hits above description/category hits,
+  /// preserving Composio's usage order within each tier.
+  public static func search(toolkits: [Toolkit], query: String) -> [Toolkit] {
+    let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !needle.isEmpty else { return toolkits }
+    return toolkits.enumerated().compactMap { index, toolkit -> (tier: Int, index: Int, toolkit: Toolkit)? in
+      guard toolkit.matches(needle) else { return nil }
+      let nameLower = toolkit.name.lowercased()
+      let tier: Int
+      if toolkit.slug == needle || nameLower == needle {
+        tier = 0
+      } else if toolkit.slug.hasPrefix(needle) || nameLower.hasPrefix(needle) {
+        tier = 1
+      } else if toolkit.slug.contains(needle) || nameLower.contains(needle) {
+        tier = 2
+      } else {
+        tier = 3
+      }
+      return (tier, index, toolkit)
+    }
+    .sorted { ($0.tier, $0.index) < ($1.tier, $1.index) }
+    .map(\.toolkit)
   }
 
   /// Resolves user input (either a slug like `googledrive` or a display name like `Google Drive`)
