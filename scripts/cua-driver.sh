@@ -3,7 +3,7 @@
 # computer's seed and Brok's Docker box: scripts/cua-driver.sh <the resource bundle's Computer folder>.
 # Both Linux builds are staged: linux-arm64 as `cua-driver`, linux-x86_64 as `cua-driver-amd64`.
 #
-# The pins are CuaDriverRelease's in Sources/BrokKit/CuaDriver.swift (one source of truth). The
+# The pins are CuaDriverRelease's in Sources/BrokKit/Computer/CuaDriver.swift. The
 # archive comes from Cua's own GitHub release; its SHA-256 must be the pinned one and the one the
 # release's SHA256SUMS lists, and the binary, LICENSE and THIRD_PARTY_NOTICES.md inside must match
 # their own pins. With cosign installed, the release's Sigstore bundle must verify for Cua's
@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TARGET="${1:?usage: scripts/cua-driver.sh <Computer resources folder>}"
-PINS=Sources/BrokKit/CuaDriver.swift
+PINS=Sources/BrokKit/Computer/CuaDriver.swift
 pin() { sed -n "s/.*static let $1 = \"\\([^\"]*\\)\".*/\\1/p" "$PINS" | head -1; }
 TAG="$(pin tag)"
 LICENSE_SHA="$(pin licenseSHA256)"

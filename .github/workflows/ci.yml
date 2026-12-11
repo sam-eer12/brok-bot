@@ -28,7 +28,7 @@ jobs:
         run: python3 scripts/verify_package.py
 
       # The app animates Babbage from layers cut out of assets/ by scripts/split_mascot.py.
-      - name: Mascot layers and app icon match assets/
+      - name: Check generated mascot layers and app icons
         run: |
           python3 scripts/split_mascot.py
           if [ -n "$(git status --porcelain -- Sources/BrokMac/Mascot Sources/BrokMac/Icons)" ]; then
@@ -115,6 +115,9 @@ jobs:
           restore-keys: |
             spm-deps-${{ runner.os }}-
 
-      # Release compiles the non-DEBUG side of #if DEBUG and runs the optimizer, which debug CI skips.
-      - name: Build every product in release
-        run: swift build -c release
+      # The packaging script builds every release product, stages resources and checks the signature.
+      - name: Build and package Brok.app
+        run: ./scripts/build.sh
+
+      - name: Verify app bundle contents
+        run: python3 scripts/verify_package.py --app dist/Brok.app

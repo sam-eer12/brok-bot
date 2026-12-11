@@ -2,9 +2,9 @@
   <defs>
     
     <radialGradient id="bgGrad" cx="46%" cy="38%" r="68%">
-      <stop offset="0%" stop-color="#1e1e1e" />
-      <stop offset="55%" stop-color="#141414" />
-      <stop offset="100%" stop-color="#0d0d0d" />
+      <stop offset="0%" stop-color="#f7f7f5" />
+      <stop offset="55%" stop-color="#ecebe7" />
+      <stop offset="100%" stop-color="#dfddd6" />
     </radialGradient>
 
     

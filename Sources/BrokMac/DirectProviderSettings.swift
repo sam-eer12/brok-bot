@@ -98,39 +98,153 @@ private struct ProviderDirectory: View {
   @ObservedObject var store: ProviderStore
   let select: (ProviderEntry) -> Void
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.palette) private var p
   @State private var query = ""
   @State private var showMore = false
+
   var body: some View {
-    let entries = ProviderTable.all(store.catalog)
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Connect a provider").font(.headline)
-      TextField("Search providers", text: $query)
-      List {
-        ForEach(ProviderSection.allCases, id: \.self) { section in
-          let rows = entries.filter { $0.section == section && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)) }
-          if !rows.isEmpty {
-            Section(section.rawValue.capitalized) {
-              if section == .more && query.isEmpty { Toggle("Show additional providers", isOn: $showMore) }
-              if section != .more || showMore || !query.isEmpty {
-                ForEach(rows) { row in
-                  Button { select(row) } label: {
-                    HStack {
-                      Text(row.name)
-                      if row.wire == .anthropic { Text("Anthropic API").font(.caption).foregroundStyle(.secondary) }
-                      Spacer()
-                      if store.connection(row.id) != nil { Text("Connected") }
-                      if row.localPort != nil { Text(store.running.contains(row.id) ? "Running" : "Not running") }
-                    }
-                  }.buttonStyle(.plain)
-                }
+    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    let matches = ProviderTable.all(store.catalog).filter {
+      term.isEmpty || $0.name.localizedCaseInsensitiveContains(term) || $0.id.localizedCaseInsensitiveContains(term)
+    }
+    let groups = Dictionary(grouping: matches, by: \.section)
+
+    VStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 14) {
+        HStack(spacing: 10) {
+          BrokMark(size: 19).frame(width: 34, height: 34)
+            .background(p.track, in: RoundedRectangle(cornerRadius: UIStyle.rowRadius))
+            .accessibilityHidden(true)
+          Text("Connect a provider").role(.title).foregroundStyle(p.ink)
+            .accessibilityAddTraits(.isHeader)
+          Spacer()
+          Button("Done") { dismiss() }
+            .buttonStyle(QuietButton(bordered: true)).keyboardShortcut(.cancelAction)
+        }
+        ChatSearchField(query: $query, prompt: "Search providers")
+          .overlay(Capsule().strokeBorder(p.line, lineWidth: UIStyle.hairline).allowsHitTesting(false))
+      }
+      .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 14)
+
+      Rectangle().fill(p.line).frame(height: UIStyle.hairline)
+
+      if matches.isEmpty {
+        Text("No matching providers").role(.meta)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(ProviderSection.allCases, id: \.self) { section in
+              if let rows = groups[section] {
+                group(section, rows: rows, searching: !term.isEmpty)
               }
             }
           }
+          .padding(.horizontal, 22).padding(.vertical, 14)
         }
       }
-      Button("Done") { dismiss() }
-    }.padding().frame(width: 480, height: 520)
-      .task { await store.probeLocal(connect: false) }
+    }
+    .frame(width: UIStyle.wide(480), height: 520)
+    .background(p.background)
+    .task { await store.probeLocal(connect: false) }
+  }
+
+  private func group(_ section: ProviderSection, rows: [ProviderEntry], searching: Bool) -> some View {
+    let shape = RoundedRectangle(cornerRadius: UIStyle.panelRadius)
+    let canCollapse = section == .more && !searching
+    return VStack(alignment: .leading, spacing: 6) {
+      if !canCollapse {
+        Text(section.pickerTitle).font(UIStyle.metaStrong).foregroundStyle(p.secondary)
+          .padding(.leading, 4).accessibilityAddTraits(.isHeader)
+      }
+      LazyVStack(spacing: 0) {
+        if canCollapse {
+          Button { showMore.toggle() } label: {
+            HStack {
+              Text(section.pickerTitle).font(UIStyle.bodyStrong).foregroundStyle(p.ink)
+              Spacer()
+              InterfaceIcon(systemName: showMore ? "chevron.up" : "chevron.down", size: 12)
+                .foregroundStyle(p.secondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 10).frame(minHeight: 40)
+            .hoverWash(in: RoundedRectangle(cornerRadius: UIStyle.rowRadius))
+            .keyboardFocusRing(RoundedRectangle(cornerRadius: UIStyle.rowRadius))
+          }
+          .buttonStyle(.pressable).accessibilityValue(showMore ? "Expanded" : "Collapsed")
+        }
+        if !canCollapse || showMore {
+          ForEach(rows) { row in
+            if canCollapse || row.id != rows.first?.id {
+              Rectangle().fill(p.line).frame(height: UIStyle.hairline).padding(.horizontal, 8)
+            }
+            providerRow(row)
+          }
+        }
+      }
+      .padding(5)
+      .background(p.card, in: shape)
+      .overlay(shape.strokeBorder(p.line, lineWidth: UIStyle.hairline).allowsHitTesting(false))
+    }
+  }
+
+  private func providerRow(_ row: ProviderEntry) -> some View {
+    let shape = RoundedRectangle(cornerRadius: UIStyle.rowRadius)
+    let running = store.running.contains(row.id)
+    return Button { select(row) } label: {
+      HStack(spacing: 10) {
+        providerMark(row)
+        Text(row.name).font(UIStyle.bodyStrong).foregroundStyle(p.ink)
+        Spacer(minLength: 8)
+        if store.connection(row.id) != nil {
+          Label {
+            Text("Connected")
+          } icon: {
+            InterfaceIcon(systemName: "checkmark", size: 10)
+          }
+          .font(UIStyle.meta).foregroundStyle(p.success)
+        }
+        if row.localPort != nil {
+          Text(running ? "Running" : "Not running").font(UIStyle.meta)
+            .foregroundStyle(running ? p.success : p.secondary)
+        } else if row.wire == .anthropic && row.id != "anthropic" {
+          Text("Anthropic API").role(.meta)
+        }
+        InterfaceIcon(systemName: "chevron.right", size: 11)
+          .foregroundStyle(p.faint).accessibilityHidden(true)
+      }
+      .padding(.horizontal, 10).padding(.vertical, 5).frame(minHeight: 40)
+      .hoverWash(in: shape)
+      .keyboardFocusRing(shape)
+    }
+    .buttonStyle(.pressable)
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private func providerMark(_ row: ProviderEntry) -> some View {
+    let symbols = ["anthropic": "brand.claude", "openai": "brand.codex", "xai": "harness.grok"]
+    if let symbol = symbols[row.id] ?? (row.localPort == nil ? nil : "desktopcomputer") {
+      InterfaceIcon(systemName: symbol, size: 14).foregroundStyle(p.ink)
+        .frame(width: 26, height: 26)
+        .background(p.track, in: RoundedRectangle(cornerRadius: UIStyle.controlRadius))
+        .accessibilityHidden(true)
+    } else {
+      AppLogoTile(id: row.id == "google" ? "gemini" : row.id, name: row.name, size: 26)
+    }
+  }
+}
+
+private extension ProviderSection {
+  var pickerTitle: String {
+    switch self {
+    case .major: return "Major providers"
+    case .open: return "Open model providers"
+    case .fast: return "Fast inference"
+    case .router: return "Model gateways"
+    case .enterprise: return "Enterprise"
+    case .local: return "Local models"
+    case .custom: return "Custom connections"
+    case .more: return "Additional providers"
+    }
   }
 }
 

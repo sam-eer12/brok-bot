@@ -3,13 +3,13 @@
 # model (BuiltInModel): scripts/llama-server.sh <Brok.app>. The server goes to Contents/MacOS,
 # its libraries to Contents/Frameworks; signing is build.sh's.
 #
-# The pins are BuiltInModel.Server's in Sources/BrokKit/BuiltInModel.swift (one source of
+# The pins are BuiltInModel.Server's in Sources/BrokKit/Harness/BuiltInModel.swift (one source of
 # truth). The archive comes from llama.cpp's own GitHub release and must match the pinned SHA-256.
 # Apple silicon only: Intel Macs get no built-in model. BROK_BUILTIN_MODEL=0 builds without it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="${1:?usage: scripts/llama-server.sh <Brok.app>}"
-PINS=Sources/BrokKit/BuiltInModel.swift
+PINS=Sources/BrokKit/Harness/BuiltInModel.swift
 pin() { sed -n "s/.*static let $1 = \"\\([^\"]*\\)\".*/\\1/p" "$PINS" | head -1; }
 TAG="$(pin tag)"
 ARCHIVE="$(pin archive)"

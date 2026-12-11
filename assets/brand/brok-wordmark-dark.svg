@@ -1,0 +1,458 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 88" width="380" height="88">
+  <title>Brok Bot</title>
+  <defs>
+    <clipPath id="appIconSquircle">
+      <rect x="0" y="0" width="1000" height="1000" rx="225" ry="225"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(8 8) scale(0.072)">
+    <g clip-path="url(#appIconSquircle)">
+<defs>
+    
+    <radialGradient id="bgGrad" cx="46%" cy="38%" r="68%">
+      <stop offset="0%" stop-color="#1e1e1e" />
+      <stop offset="55%" stop-color="#141414" />
+      <stop offset="100%" stop-color="#0d0d0d" />
+    </radialGradient>
+
+    
+    <radialGradient id="headBaseGrad" cx="55%" cy="46%" fx="58%" fy="38%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="32%" stop-color="#f8f8f8" />
+      <stop offset="58%" stop-color="#ebebeb" />
+      <stop offset="80%" stop-color="#d8d8d8" />
+      <stop offset="100%" stop-color="#bebebe" />
+    </radialGradient>
+
+    <radialGradient id="headSpecGrad" cx="58%" cy="40%" r="36%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="headLeftShade" x1="0%" y1="78%" x2="48%" y2="55%">
+      <stop offset="0%" stop-color="#b4b4b4" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#d0d0d0" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="headBottomRightShade" x1="92%" y1="98%" x2="62%" y2="62%">
+      <stop offset="0%" stop-color="#adadad" stop-opacity="0.65" />
+      <stop offset="55%" stop-color="#cccccc" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <radialGradient id="crownBaseGrad" cx="38%" cy="22%" fx="37%" fy="14%" r="68%">
+      <stop offset="0%" stop-color="#4e4e4e" />
+      <stop offset="22%" stop-color="#333333" />
+      <stop offset="52%" stop-color="#1b1b1b" />
+      <stop offset="82%" stop-color="#101010" />
+      <stop offset="100%" stop-color="#070707" />
+    </radialGradient>
+
+    <linearGradient id="crownRimLight" x1="18%" y1="15%" x2="72%" y2="35%">
+      <stop offset="0%" stop-color="#7c7c7c" stop-opacity="0.55" />
+      <stop offset="45%" stop-color="#9e9e9e" stop-opacity="0.72" />
+      <stop offset="85%" stop-color="#626262" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#222222" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="ribbonBaseGrad" x1="0%" y1="55%" x2="100%" y2="35%">
+      <stop offset="0%" stop-color="#0a0a0a" />
+      <stop offset="28%" stop-color="#171717" />
+      <stop offset="62%" stop-color="#2a2a2a" />
+      <stop offset="82%" stop-color="#3a3a3a" />
+      <stop offset="94%" stop-color="#202020" />
+      <stop offset="100%" stop-color="#0d0d0d" />
+    </linearGradient>
+
+    <linearGradient id="ribbonSheenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.04" />
+      <stop offset="76%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="88%" stop-color="#ffffff" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="brimBodyGrad" x1="42%" y1="0%" x2="54%" y2="100%">
+      <stop offset="0%" stop-color="#454545" />
+      <stop offset="22%" stop-color="#2c2c2c" />
+      <stop offset="52%" stop-color="#151515" />
+      <stop offset="84%" stop-color="#0a0a0a" />
+      <stop offset="100%" stop-color="#040404" />
+    </linearGradient>
+
+    <linearGradient id="brimHighlightGrad" x1="0%" y1="75%" x2="100%" y2="18%">
+      <stop offset="0%" stop-color="#606060" stop-opacity="0.7" />
+      <stop offset="18%" stop-color="#767676" stop-opacity="0.85" />
+      <stop offset="52%" stop-color="#636363" stop-opacity="0.72" />
+      <stop offset="84%" stop-color="#808080" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#4a4a4a" stop-opacity="0.5" />
+    </linearGradient>
+
+    <radialGradient id="brimHollowGrad" cx="45%" cy="55%" r="60%">
+      <stop offset="0%" stop-color="#050505" />
+      <stop offset="68%" stop-color="#101010" />
+      <stop offset="100%" stop-color="#353535" />
+    </radialGradient>
+
+    
+    <linearGradient id="eyeGrad" x1="20%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#151515" />
+      <stop offset="40%" stop-color="#090909" />
+      <stop offset="100%" stop-color="#040404" />
+    </linearGradient>
+
+    
+    <linearGradient id="stacheLeftGrad" x1="42%" y1="0%" x2="56%" y2="100%">
+      <stop offset="0%" stop-color="#363636" />
+      <stop offset="28%" stop-color="#1e1e1e" />
+      <stop offset="68%" stop-color="#0e0e0e" />
+      <stop offset="100%" stop-color="#050505" />
+    </linearGradient>
+
+    <linearGradient id="stacheRightGrad" x1="48%" y1="0%" x2="54%" y2="100%">
+      <stop offset="0%" stop-color="#3a3a3a" />
+      <stop offset="30%" stop-color="#1f1f1f" />
+      <stop offset="70%" stop-color="#0d0d0d" />
+      <stop offset="100%" stop-color="#050505" />
+    </linearGradient>
+
+    
+    <linearGradient id="goldOuterDark" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#8c621d" />
+      <stop offset="30%" stop-color="#5a3b0b" />
+      <stop offset="55%" stop-color="#8e651e" />
+      <stop offset="82%" stop-color="#4e3208" />
+      <stop offset="100%" stop-color="#7c5617" />
+    </linearGradient>
+
+    <linearGradient id="goldMain" x1="18%" y1="8%" x2="84%" y2="92%">
+      <stop offset="0%" stop-color="#f7de8d" />
+      <stop offset="18%" stop-color="#d4a341" />
+      <stop offset="38%" stop-color="#9e6f1e" />
+      <stop offset="55%" stop-color="#fae69e" />
+      <stop offset="74%" stop-color="#c99635" />
+      <stop offset="88%" stop-color="#8a5e16" />
+      <stop offset="100%" stop-color="#f3d67d" />
+    </linearGradient>
+
+    <linearGradient id="goldSpec" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#fffbe6" />
+      <stop offset="24%" stop-color="#f5d980" />
+      <stop offset="48%" stop-color="#b4832b" />
+      <stop offset="68%" stop-color="#fff7d1" />
+      <stop offset="86%" stop-color="#d8a846" />
+      <stop offset="100%" stop-color="#fff3be" />
+    </linearGradient>
+
+    <linearGradient id="chainGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff4c4" />
+      <stop offset="32%" stop-color="#deb04c" />
+      <stop offset="68%" stop-color="#986a1c" />
+      <stop offset="100%" stop-color="#f3d478" />
+    </linearGradient>
+
+    
+    <radialGradient id="glassTint" cx="44%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16" />
+      <stop offset="60%" stop-color="#eef2f5" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#d5c69a" stop-opacity="0.12" />
+    </radialGradient>
+
+    <linearGradient id="glassGlare" x1="25%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52" />
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <filter id="feltNoise" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4" seed="11" result="noise" />
+      <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise" />
+      <feComponentTransfer in="grayNoise" result="softNoise">
+        <feFuncA type="linear" slope="0.095" />
+      </feComponentTransfer>
+      <feComposite operator="in" in="softNoise" in2="SourceGraphic" result="clippedNoise" />
+      <feBlend mode="screen" in="clippedNoise" in2="SourceGraphic" />
+    </filter>
+
+    <filter id="blurSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" />
+    </filter>
+
+    <filter id="blurMed" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" />
+    </filter>
+
+    <filter id="blurTight" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.6" />
+    </filter>
+
+    <filter id="brimShadowBlur" x="-15%" y="-25%" width="130%" height="160%">
+      <feGaussianBlur stdDeviation="16" />
+    </filter>
+
+    <filter id="stacheShadow" x="-20%" y="-25%" width="140%" height="165%">
+      <feDropShadow dx="0" dy="9" stdDeviation="7.5" flood-color="#000000" flood-opacity="0.28" />
+    </filter>
+
+    <filter id="monocleShadow" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="-2" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.26" />
+    </filter>
+
+    <filter id="chainShadow" x="-30%" y="-15%" width="160%" height="130%">
+      <feDropShadow dx="-4" dy="7" stdDeviation="4.2" flood-color="#000000" flood-opacity="0.25" />
+    </filter>
+
+    
+    <clipPath id="headClip">
+      <path d="M 0,504 C 36,449 96,386 184,332 C 334,240 536,212 672,272 C 815,335 948,485 1000,745 L 1000,1000 L 0,1000 Z" />
+    </clipPath>
+
+    <clipPath id="crownClip">
+      <path d="M 108,320 C 96,216 122,124 228,74 C 324,29 456,28 525,80 C 574,117 596,184 612,250 L 108,320 Z" />
+    </clipPath>
+
+    <clipPath id="ribbonClip">
+      <path d="M 110,305 C 242,254 446,208 595,194 L 614,246 C 464,262 252,300 112,334 Z" />
+    </clipPath>
+
+    <clipPath id="brimClip">
+      <path d="M 24,398 C 22,360 44,328 112,311 C 236,304 420,295 560,262 C 632,244 670,214 667,192 C 665,180 638,176 592,188 L 584,179 C 646,166 694,175 701,212 C 708,246 682,274 636,292 C 542,328 386,348 228,369 C 132,382 76,412 46,446 C 32,434 25,416 24,398 Z" />
+    </clipPath>
+
+    <clipPath id="lensClip">
+      <ellipse cx="779" cy="554" rx="77" ry="82" transform="rotate(-11 779 554)" />
+    </clipPath>
+
+    <clipPath id="stacheLeftClip">
+      <path d="M 684,738 C 664,715 634,717 611,742 C 590,765 574,785 559,782 C 548,779 548,763 558,756 C 566,750 574,756 570,762 C 578,754 574,743 561,746 C 541,750 532,772 542,794 C 555,818 595,824 635,808 C 665,796 680,774 686,756 Z" />
+    </clipPath>
+
+    <clipPath id="stacheRightClip">
+      <path d="M 684,738 C 696,710 726,705 752,722 C 775,738 794,742 802,731 C 808,722 802,707 791,705 C 783,704 778,711 782,716 C 775,711 777,699 788,696 C 807,692 823,711 819,734 C 813,764 780,786 742,786 C 712,786 693,772 686,756 Z" />
+    </clipPath>
+  </defs>
+
+  
+  <rect width="1000" height="1000" fill="url(#bgGrad)" />
+
+  
+  <g id="head">
+    <path d="M 0,504 C 36,449 96,386 184,332 C 334,240 536,212 672,272 C 815,335 948,485 1000,745 L 1000,1000 L 0,1000 Z" fill="url(#headBaseGrad)" />
+    <g clip-path="url(#headClip)">
+      
+      <ellipse cx="565" cy="405" rx="340" ry="260" fill="url(#headSpecGrad)" />
+      <rect x="0" y="450" width="520" height="550" fill="url(#headLeftShade)" />
+      <rect x="520" y="550" width="480" height="450" fill="url(#headBottomRightShade)" />
+
+      
+      <path d="M 35,442 C 92,394 185,372 340,352 C 495,332 612,304 686,262 L 692,286 C 618,332 492,362 345,382 C 190,404 108,425 48,468 Z" fill="#141414" opacity="0.46" filter="url(#brimShadowBlur)" />
+      <path d="M 42,444 C 88,402 184,376 340,354 C 496,333 616,304 680,264 L 682,275 C 618,314 494,344 342,364 C 188,386 96,412 46,452 Z" fill="#0a0a0a" opacity="0.62" filter="url(#blurMed)" />
+    </g>
+  </g>
+
+  
+  <g id="eyes">
+    
+    <rect x="374" y="444" width="154" height="304" rx="77" ry="77" transform="rotate(-34 451 596)" fill="url(#eyeGrad)" />
+
+    
+    <rect x="676" y="317" width="112" height="318" rx="56" ry="56" transform="rotate(-35.5 732 476)" fill="url(#eyeGrad)" />
+  </g>
+
+  
+  <g id="mustache" filter="url(#stacheShadow)">
+    
+    <path d="M 684,738 C 664,715 634,717 611,742 C 590,765 574,785 559,782 C 548,779 548,763 558,756 C 566,750 574,756 570,762 C 578,754 574,743 561,746 C 541,750 532,772 542,794 C 555,818 595,824 635,808 C 665,796 680,774 686,756 Z" fill="url(#stacheLeftGrad)" />
+
+    
+    <path d="M 684,738 C 696,710 726,705 752,722 C 775,738 794,742 802,731 C 808,722 802,707 791,705 C 783,704 778,711 782,716 C 775,711 777,699 788,696 C 807,692 823,711 819,734 C 813,764 780,786 742,786 C 712,786 693,772 686,756 Z" fill="url(#stacheRightGrad)" />
+
+    
+    <g clip-path="url(#stacheLeftClip)" fill="none" stroke-linecap="round">
+      <path d="M 680,740 C 654,724 628,732 606,758 C 586,782 564,796 546,784" stroke="#4a4a4a" stroke-width="5" opacity="0.35" filter="url(#blurTight)" />
+      <path d="M 678,744 C 652,732 628,744 606,770 C 586,792 560,804 544,788" stroke="#3c3c3c" stroke-width="1.6" opacity="0.65" />
+      <path d="M 680,749 C 655,742 630,756 608,780 C 588,800 562,810 546,794" stroke="#2d2d2d" stroke-width="1.8" opacity="0.7" />
+      <path d="M 682,754 C 658,754 634,768 612,790 C 592,808 566,816 549,798" stroke="#3a3a3a" stroke-width="1.5" opacity="0.55" />
+      <path d="M 674,734 C 650,722 626,728 606,752 C 588,772 572,788 554,784" stroke="#565656" stroke-width="1.4" opacity="0.55" />
+      <path d="M 683,759 C 660,768 636,784 610,799 C 588,811 564,816 548,802" stroke="#080808" stroke-width="2.2" opacity="0.65" />
+      <path d="M 552,784 C 542,775 544,757 558,751 C 566,748 573,753 571,759" stroke="#4a4a4a" stroke-width="1.4" opacity="0.55" />
+    </g>
+
+    
+    <g clip-path="url(#stacheRightClip)" fill="none" stroke-linecap="round">
+      <path d="M 688,738 C 708,716 734,716 758,734 C 780,750 802,752 814,734" stroke="#4f4f4f" stroke-width="5.5" opacity="0.38" filter="url(#blurTight)" />
+      <path d="M 689,742 C 710,722 736,724 760,740 C 782,754 804,754 814,732" stroke="#444444" stroke-width="1.6" opacity="0.65" />
+      <path d="M 688,748 C 712,732 738,736 762,750 C 784,762 806,758 816,736" stroke="#303030" stroke-width="1.8" opacity="0.7" />
+      <path d="M 688,753 C 712,744 740,748 764,760 C 786,770 806,762 816,740" stroke="#3e3e3e" stroke-width="1.5" opacity="0.55" />
+      <path d="M 692,732 C 712,714 736,714 758,728 C 778,741 796,746 808,732" stroke="#5c5c5c" stroke-width="1.4" opacity="0.55" />
+      <path d="M 687,758 C 710,758 738,765 764,772 C 788,778 808,768 815,744" stroke="#080808" stroke-width="2.2" opacity="0.65" />
+      <path d="M 808,732 C 816,719 808,702 793,700 C 785,699 779,705 781,712" stroke="#4e4e4e" stroke-width="1.4" opacity="0.55" />
+    </g>
+
+    
+    <path d="M 684,738 C 685,744 686,750 686,756" stroke="#050505" stroke-width="2.2" stroke-linecap="round" />
+  </g>
+
+  
+  <g id="monocle">
+    
+    <g id="gold-chain" filter="url(#chainShadow)">
+      
+      
+      
+      <rect x="869.5" y="595" width="5.5" height="17" rx="2.75" transform="rotate(-3 872 603)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="873.5" cy="619" rx="5.2" ry="9.5" transform="rotate(-6 873.5 619)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="873.5" cy="619" rx="5.2" ry="9.5" transform="rotate(-6 873.5 619)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="872" y="627" width="5.5" height="16.5" rx="2.75" transform="rotate(-6 874.8 635)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="876.2" cy="650" rx="5.2" ry="9.5" transform="rotate(-7 876.2 650)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="876.2" cy="650" rx="5.2" ry="9.5" transform="rotate(-7 876.2 650)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="875.5" y="657" width="5.5" height="16.5" rx="2.75" transform="rotate(-8 878 665)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="879.8" cy="680" rx="5.2" ry="9.5" transform="rotate(-9 879.8 680)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="879.8" cy="680" rx="5.2" ry="9.5" transform="rotate(-9 879.8 680)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="879.2" y="687" width="5.5" height="16.5" rx="2.75" transform="rotate(-10 882 695)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="884.2" cy="710" rx="5.2" ry="9.5" transform="rotate(-11 884.2 710)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="884.2" cy="710" rx="5.2" ry="9.5" transform="rotate(-11 884.2 710)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="884" y="717" width="5.5" height="16.5" rx="2.75" transform="rotate(-13 886.8 725)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="889.8" cy="740" rx="5.2" ry="9.5" transform="rotate(-15 889.8 740)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="889.8" cy="740" rx="5.2" ry="9.5" transform="rotate(-15 889.8 740)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="890.5" y="746" width="5.5" height="16.5" rx="2.75" transform="rotate(-18 893.2 754)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="897.6" cy="769" rx="5.2" ry="9.5" transform="rotate(-21 897.6 769)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="897.6" cy="769" rx="5.2" ry="9.5" transform="rotate(-21 897.6 769)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="899.5" y="774" width="5.5" height="16.5" rx="2.75" transform="rotate(-25 902.2 782)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="908.2" cy="796" rx="5.2" ry="9.5" transform="rotate(-29 908.2 796)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="908.2" cy="796" rx="5.2" ry="9.5" transform="rotate(-29 908.2 796)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="912" y="801" width="5.5" height="16.5" rx="2.75" transform="rotate(-34 914.8 809)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="922.5" cy="821" rx="5.2" ry="9.5" transform="rotate(-41 922.5 821)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="922.5" cy="821" rx="5.2" ry="9.5" transform="rotate(-41 922.5 821)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+      
+      <rect x="928.5" y="824" width="5.5" height="16" rx="2.75" transform="rotate(-52 931.2 832)" fill="url(#chainGold)" stroke="#68450f" stroke-width="1.2" />
+      
+      <ellipse cx="944" cy="842.5" rx="5.2" ry="9.2" transform="rotate(-64 944 842.5)" fill="none" stroke="#64420e" stroke-width="4.4" />
+      <ellipse cx="944" cy="842.5" rx="5.2" ry="9.2" transform="rotate(-64 944 842.5)" fill="none" stroke="url(#chainGold)" stroke-width="2.7" />
+
+      
+      <g fill="#fffbe0" opacity="0.88">
+        <circle cx="872" cy="601" r="1.4" />
+        <circle cx="874" cy="633" r="1.4" />
+        <circle cx="878" cy="663" r="1.4" />
+        <circle cx="882" cy="693" r="1.4" />
+        <circle cx="887" cy="723" r="1.4" />
+        <circle cx="893" cy="752" r="1.4" />
+        <circle cx="902" cy="780" r="1.4" />
+        <circle cx="914" cy="807" r="1.4" />
+        <circle cx="931" cy="831" r="1.4" />
+        <circle cx="947" cy="844" r="1.5" />
+      </g>
+    </g>
+
+    
+    <g clip-path="url(#lensClip)">
+      <ellipse cx="779" cy="554" rx="77" ry="82" transform="rotate(-11 779 554)" fill="url(#glassTint)" />
+      
+      <path d="M 712,512 C 742,474 804,470 838,512 C 846,522 850,536 847,544 C 824,504 762,494 714,522 Z" fill="url(#glassGlare)" />
+      
+      <path d="M 720,602 C 750,632 805,632 835,604 C 804,622 752,622 720,602 Z" fill="#fff8dc" opacity="0.28" />
+    </g>
+
+    
+    <g filter="url(#monocleShadow)">
+      
+      <g>
+        <circle cx="873" cy="588" r="13.5" fill="none" stroke="#5d3d0c" stroke-width="7.8" />
+        <circle cx="873" cy="588" r="13.5" fill="none" stroke="url(#goldMain)" stroke-width="5.6" />
+        <circle cx="873" cy="588" r="13.5" fill="none" stroke="url(#goldSpec)" stroke-width="2.1" stroke-dasharray="32 54" stroke-dashoffset="10" />
+      </g>
+
+      
+      
+      <ellipse cx="779" cy="554" rx="82" ry="87" transform="rotate(-11 779 554)" fill="none" stroke="url(#goldOuterDark)" stroke-width="16.5" />
+      
+      <ellipse cx="779" cy="554" rx="82" ry="87" transform="rotate(-11 779 554)" fill="none" stroke="url(#goldMain)" stroke-width="13" />
+      
+      <ellipse cx="778.2" cy="553.2" rx="82.2" ry="87.2" transform="rotate(-11 779 554)" fill="none" stroke="url(#goldSpec)" stroke-width="4.8" opacity="0.92" />
+      
+      <ellipse cx="779" cy="554" rx="75.8" ry="80.8" transform="rotate(-11 779 554)" fill="none" stroke="#fff2bc" stroke-width="1.5" opacity="0.72" />
+      <ellipse cx="779" cy="554" rx="74.2" ry="79.2" transform="rotate(-11 779 554)" fill="none" stroke="#472d06" stroke-width="1.6" opacity="0.78" />
+    </g>
+  </g>
+
+  
+  <g id="bowler-hat">
+    
+    <path d="M 578,190 C 632,172 686,176 699,209 C 708,236 682,272 632,292 L 566,254 Z" fill="url(#brimHollowGrad)" />
+
+    
+    <g filter="url(#feltNoise)">
+      <path d="M 108,320 C 96,216 122,124 228,74 C 324,29 456,28 525,80 C 574,117 596,184 612,250 L 108,320 Z" fill="url(#crownBaseGrad)" />
+      <g clip-path="url(#crownClip)">
+        
+        <path d="M 118,248 C 118,164 152,112 242,72 C 330,34 446,35 510,76 C 446,49 340,48 250,86 C 166,122 134,174 128,248 Z" fill="url(#crownRimLight)" filter="url(#blurMed)" />
+        
+        <path d="M 104,284 C 240,238 446,192 602,180 L 616,256 L 106,326 Z" fill="#050505" opacity="0.45" filter="url(#blurSoft)" />
+      </g>
+    </g>
+
+    
+    <g id="hatband">
+      <path d="M 110,305 C 242,254 446,208 595,194 L 614,246 C 464,262 252,300 112,334 Z" fill="url(#ribbonBaseGrad)" />
+      
+      <g clip-path="url(#ribbonClip)" fill="none">
+        <path d="M 108,308 C 242,258 448,213 598,198" stroke="#505050" stroke-width="1.2" opacity="0.55" />
+        <path d="M 109,312 C 243,262 450,217 600,202" stroke="#080808" stroke-width="1.3" opacity="0.75" />
+        <path d="M 109,315 C 244,266 451,221 601,206" stroke="#4d4d4d" stroke-width="1.1" opacity="0.5" />
+        <path d="M 110,319 C 245,270 453,226 603,211" stroke="#080808" stroke-width="1.3" opacity="0.75" />
+        <path d="M 110,322 C 246,274 454,230 605,215" stroke="#525252" stroke-width="1.1" opacity="0.52" />
+        <path d="M 111,326 C 247,278 456,235 606,220" stroke="#080808" stroke-width="1.3" opacity="0.75" />
+        <path d="M 111,329 C 248,282 457,239 608,224" stroke="#4e4e4e" stroke-width="1.1" opacity="0.5" />
+        <path d="M 112,333 C 249,286 459,244 610,229" stroke="#080808" stroke-width="1.3" opacity="0.75" />
+        <path d="M 112,336 C 250,290 460,248 611,233" stroke="#4a4a4a" stroke-width="1.1" opacity="0.48" />
+        <path d="M 113,340 C 251,294 462,253 613,238" stroke="#080808" stroke-width="1.3" opacity="0.75" />
+        <path d="M 113,343 C 252,298 464,257 615,242" stroke="#484848" stroke-width="1.1" opacity="0.45" />
+        
+        <rect x="108" y="190" width="510" height="150" fill="url(#ribbonSheenGrad)" />
+      </g>
+      
+      <path d="M 111,305 C 242,254 446,208 595,194" fill="none" stroke="#4c4c4c" stroke-width="1.3" opacity="0.65" />
+    </g>
+
+    
+    <g filter="url(#feltNoise)">
+      <path d="M 24,398 C 22,360 44,328 112,311 C 236,304 420,295 560,262 C 632,244 670,214 667,192 C 665,180 638,176 592,188 L 584,179 C 646,166 694,175 701,212 C 708,246 682,274 636,292 C 542,328 386,348 228,369 C 132,382 76,412 46,446 C 32,434 25,416 24,398 Z" fill="url(#brimBodyGrad)" />
+
+      <g clip-path="url(#brimClip)">
+        
+        <path d="M 28,392 C 31,354 62,330 132,319 C 248,312 426,303 564,269 C 642,249 686,218 680,190" fill="none" stroke="url(#brimHighlightGrad)" stroke-width="10.5" stroke-linecap="round" filter="url(#blurTight)" />
+        
+        <path d="M 32,385 C 38,350 68,329 136,319 C 250,312 428,303 566,269 C 642,250 682,221 678,194" fill="none" stroke="#969696" stroke-width="2.4" opacity="0.58" stroke-linecap="round" filter="url(#blurTight)" />
+        
+        <path d="M 38,444 C 76,406 136,376 234,362 C 392,340 546,320 638,284 C 684,266 704,240 698,210" fill="none" stroke="#030303" stroke-width="18" opacity="0.82" filter="url(#blurMed)" />
+      </g>
+    </g>
+  </g>
+
+    </g>
+    <rect x="4" y="4" width="992" height="992" rx="222" ry="222" fill="none" stroke="#2C2C2C" stroke-width="14"/>
+  </g>
+  <text x="98" y="57" fill="#F5F5F5" font-family="Geist, -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, sans-serif" font-size="40" font-weight="600" letter-spacing="-1.2">Brok Bot<tspan fill="#D4A341">.</tspan></text>
+</svg>

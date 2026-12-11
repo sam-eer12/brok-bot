@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" fill="none">
+  <title>Brok Bot</title>
+  <rect width="96" height="96" rx="22" fill="#121212" stroke="#262626" stroke-width="1.5"/>
+  <path d="M26 38C26 20 35.5 11.5 48 11.5C60.5 11.5 70 20 70 38H26Z" fill="#F5F5F5"/>
+  <rect x="26" y="33.5" width="44" height="4.5" fill="#1E1E1E"/>
+  <path d="M13 41.5C26 46.5 70 46.5 83 41.5" stroke="#F5F5F5" stroke-width="6.5" stroke-linecap="round"/>
+  <rect x="27" y="52" width="11" height="17.5" rx="5.5" fill="#F5F5F5"/>
+  <circle cx="62" cy="60.5" r="11" fill="#D4A341" fill-opacity="0.14" stroke="#D4A341" stroke-width="4.5"/>
+  <circle cx="62" cy="60.5" r="4.2" fill="#F5F5F5"/>
+  <path d="M72.5 64.5C76.5 68.5 77.5 74.5 75.5 81.5" stroke="#D4A341" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="3.5 3.5"/>
+  <path d="M48 77.5C44.2 74 37.8 74.8 34.2 78.8C32 81.2 29.2 80.6 28.2 78.2C29.2 84.2 35.4 86.4 41.6 84C44.4 82.9 46.6 81.2 48 79.8C49.4 81.2 51.6 82.9 54.4 84C60.6 86.4 66.8 84.2 67.8 78.2C66.8 80.6 64 81.2 61.8 78.8C58.2 74.8 51.8 74 48 77.5Z" fill="#F5F5F5"/>
+</svg>
