@@ -969,4 +969,117 @@ struct ConnectorToolCallingTests {
     #expect(server.seenConsumerKeys.allSatisfy { $0 == testKey })
     #expect(server.seenAuthHeaders.isEmpty)
   }
+
+  // MARK: 8. Composio Marketplace catalog sections, search ranking, auth schemes & routes
+
+  @Test("Composio catalog organizes apps into sections by category, ranks search results, and parses auth metadata")
+  func composioCatalogSectionsSearchAndAuthMetadata() throws {
+    let rawCategories: [[String: Any]] = [
+      ["id": "developer-tools", "name": "Developer Tools"],
+      ["id": "communication", "name": "Communication"],
+      ["id": "crm", "name": "CRM"],
+    ]
+    let categories = rawCategories.compactMap(ConnectedApps.ToolkitCategory.init)
+    #expect(categories.map(\.id) == ["developer-tools", "communication", "crm"])
+    #expect(categories.map(\.name) == ["Developer Tools", "Communication", "CRM"])
+
+    let rawToolkits: [[String: Any]] = [
+      [
+        "slug": "github",
+        "name": "GitHub",
+        "auth_schemes": ["oauth2", "api_key"],
+        "composio_managed_auth_schemes": ["oauth2"],
+        "meta": [
+          "description": "Repositories, pull requests and issues",
+          "logo": "https://assets.composio.dev/logos/github.png",
+          "app_url": "https://github.com",
+          "tools_count": 1332,
+          "triggers_count": 46,
+          "categories": [["id": "developer-tools", "name": "Developer Tools"], ["id": "developer-tools", "name": "Developer Tools"]],
+        ],
+      ],
+      [
+        "slug": "slack",
+        "name": "Slack",
+        "auth_schemes": ["oauth2"],
+        "composio_managed_auth_schemes": ["oauth2"],
+        "meta": [
+          "description": "Team messaging and channels",
+          "categories": [["id": "communication", "name": "Communication"]],
+          "tools_count": 174,
+        ],
+      ],
+      [
+        "slug": "perplexityai",
+        "name": "Perplexity AI",
+        "auth_schemes": ["api_key"],
+        "composio_managed_auth_schemes": [],
+        "meta": [
+          "description": "AI answer search engine",
+          "categories": [["id": "developer-tools"]],
+          "tools_count": 4,
+        ],
+      ],
+      [
+        "slug": "linear",
+        "name": "Linear",
+        "auth_schemes": ["oauth2"],
+        "composio_managed_auth_schemes": ["oauth2"],
+        "meta": [
+          "description": "Issue tracking for software teams and GitHub sync",
+          "categories": ["developer-tools"],
+          "tools_count": 48,
+        ],
+      ],
+      [
+        "slug": "hackernews",
+        "name": "Hacker News",
+        "no_auth": true,
+        "meta": [
+          "description": "Tech news and discussions",
+          "tools_count": 6,
+        ],
+      ],
+    ]
+
+    let toolkits = rawToolkits.compactMap(ConnectedApps.Toolkit.init)
+    #expect(toolkits.count == 5)
+    #expect(toolkits[0].toolsCount == 1332)
+    #expect(toolkits[0].triggersCount == 46)
+    #expect(toolkits[0].appURL == "https://github.com")
+    #expect(toolkits[0].categories == ["Developer Tools"]) // deduplicated
+    #expect(toolkits[0].authSummary == "One-click OAuth via Composio")
+    #expect(toolkits[2].preferredCustomAuthScheme == "API_KEY")
+    #expect(toolkits[2].authSummary == "API key via Composio")
+    #expect(toolkits[4].noAuth == true)
+    #expect(toolkits[4].preferredCustomAuthScheme == nil)
+    #expect(toolkits[4].authSummary == "No sign-in required")
+
+    // Section grouping: largest category first, usage order preserved inside each section, Other last
+    let sections = ConnectedApps.sections(toolkits: toolkits, categories: categories)
+    #expect(sections.map(\.id) == ["developer-tools", "communication", "other"])
+    #expect(sections.map(\.title) == ["Developer Tools", "Communication", "Other"])
+    #expect(sections[0].toolkits.map(\.slug) == ["github", "perplexityai", "linear"])
+    #expect(sections[1].toolkits.map(\.slug) == ["slack"])
+    #expect(sections[2].toolkits.map(\.slug) == ["hackernews"])
+
+    // Search ranking: exact > prefix > name/slug contains > description/category
+    let gitMatches = ConnectedApps.search(toolkits: toolkits, query: "github")
+    #expect(gitMatches.map(\.slug) == ["github", "linear"])
+    let devMatches = ConnectedApps.search(toolkits: toolkits, query: "developer")
+    #expect(devMatches.map(\.slug) == ["github", "perplexityai", "linear"])
+
+    // MarketplacePlace Composio routes
+    let catPlace = MarketplacePlace.composioCategory(id: "developer-tools", title: "Developer Tools")
+    #expect(catPlace.label == "Developer Tools")
+    #expect(catPlace.levels == ["Apps", "Developer Tools"])
+    #expect(catPlace.parent == .apps)
+    #expect(catPlace.columnRow == .apps)
+
+    let appPlace = MarketplacePlace.composioApp(slug: "github", name: "GitHub")
+    #expect(appPlace.label == "GitHub")
+    #expect(appPlace.levels == ["Apps", "GitHub"])
+    #expect(appPlace.parent == .apps)
+    #expect(appPlace.columnRow == appPlace)
+  }
 }
