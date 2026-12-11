@@ -7,7 +7,7 @@ Reads assets/brok-bot-newspaper.svg (the full character) and writes one SVG per 
 Sources/BrokMac/Mascot/. Every layer keeps the source's 1000 x 1000 viewBox and its <defs>, so the
 layers stack in the same frame. The eyes are not a layer: the app draws them itself so they can
 blink and look around. The monocle loses its painted copy of the eye and its white backing, so the
-real eye shows through the glass. Also copies assets/brok-bot-icon.svg in as the app icon.
+real eye shows through the glass. Also generates both app icons from assets/brok-bot-icon.svg.
 """
 
 from __future__ import annotations
@@ -30,6 +30,11 @@ LAYERS = {
     "babbage-newspaper": "newspaper",
 }
 
+LIGHT_BACKGROUND_STOPS = """\
+      <stop offset="0%" stop-color="#f7f7f5" />
+      <stop offset="55%" stop-color="#ecebe7" />
+      <stop offset="100%" stop-color="#dfddd6" />"""
+
 
 def group(svg: str, group_id: str) -> str:
     """The <g id=...> element with all of its nested groups."""
@@ -40,6 +45,19 @@ def group(svg: str, group_id: str) -> str:
         if depth == 0:
             return svg[start:start + match.end()]
     raise ValueError(f"unclosed group {group_id}")
+
+
+def light_icon(svg: str) -> str:
+    """Keep the shared artwork and replace the background gradient's stops."""
+    light, count = re.subn(
+        r'(<radialGradient id="bgGrad"[^>]*>\n).*?(\n[ \t]*</radialGradient>)',
+        lambda match: match[1] + LIGHT_BACKGROUND_STOPS + match[2],
+        svg,
+        flags=re.DOTALL,
+    )
+    if count != 1:
+        raise ValueError("Expected one app icon background gradient (bgGrad)")
+    return light
 
 
 def main() -> None:
@@ -55,9 +73,9 @@ def main() -> None:
             body = re.sub(r'\s*<rect x="593" y="324"[^>]*/>', "", body)
         (OUT / f"{name}.svg").write_text(f"{head}{defs}\n{body}\n</svg>\n", encoding="utf-8")
         print(f"wrote Sources/BrokMac/Mascot/{name}.svg")
-    for name in ("brok-app-icon.svg", "brok-app-icon-light.svg"):
-        shutil.copy2(ICON, ICONS / name)
-        print(f"copied assets/brok-bot-icon.svg -> Sources/BrokMac/Icons/{name}")
+    shutil.copy2(ICON, ICONS / "brok-app-icon.svg")
+    (ICONS / "brok-app-icon-light.svg").write_text(light_icon(ICON.read_text(encoding="utf-8")), encoding="utf-8")
+    print("generated Sources/BrokMac/Icons/brok-app-icon.svg and brok-app-icon-light.svg")
 
 
 if __name__ == "__main__":
