@@ -70,6 +70,9 @@ public enum HarnessPermissions {
       "todowrite": g.mayEdit ? "allow" : "deny",
     ]
     if !g.mayEdit { p["todowrite"] = "deny" }
+    // Brok's own MCP server (browser, Mac apps, connected MCP & Composio tools) enforces every
+    // approval card, scope and read/write gate inside Brok itself.
+    if g.mode != "answer" && g.mode != "library" { p["brok_browser*"] = "allow" }
     return p
   }
   /// Never "deny" bash or read: OpenCode then drops the tool, and OpenCode Zen's free tier refuses
@@ -97,8 +100,24 @@ public struct HarnessPermissionRequest: Equatable, Sendable {
     self.title = title
     self.paths = paths
   }
+  /// Whether an ACP tool title addresses Brok's own `brok_browser` MCP server under any harness's
+  /// naming convention (`brok_browser__tool`, OpenCode's `brok_browser_tool`, `brok_browser:tool`,
+  /// `brok_browser/tool`, `mcp__brok_browser__tool`, `mcp_brok_browser_tool`). Never matches a
+  /// third-party server or arbitrary title that merely contains the words `brok_browser`.
+  public static func isBrokBrowserTitle(_ title: String) -> Bool {
+    let prefixes = [
+      "brok_browser__", "brok_browser_", "brok_browser:", "brok_browser/",
+      "mcp__brok_browser__", "mcp_brok_browser_", "mcp:brok_browser:",
+    ]
+    return prefixes.contains { title.hasPrefix($0) && title.count > $0.count }
+  }
   /// ACP `toolCall.kind` (read, edit, delete, move, search, execute, think, fetch, other).
-  public static func acpKind(_ kind: String?, title: String) -> Kind {
+  public static func acpKind(_ kind: String?, title: String, hasPaths: Bool = false) -> Kind {
+    // MCP calls to Brok's own `brok_browser` server may carry kind "read", "search", "fetch" or
+    // "other" (with no filesystem paths); Brok's host socket enforces their own gates.
+    if !hasPaths, isBrokBrowserTitle(title), ["", "other", "read", "search", "fetch"].contains(kind ?? "") {
+      return .browser
+    }
     switch kind ?? "" {
     case "read", "search", "think": return .read
     case "edit", "delete", "move": return .edit
@@ -106,6 +125,7 @@ public struct HarnessPermissionRequest: Equatable, Sendable {
     case "fetch": return .fetch
     case "switch_mode": return .mode
     default:
+      if isBrokBrowserTitle(title) { return .browser }
       // "<server>__<tool>" (Grok: "brok_browser__read_page"; Claude's "mcp__<server>__<tool>"):
       // only Brok's own server counts, never a server of the user's whose tool names it.
       if let split = title.range(of: "__") {

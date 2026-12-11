@@ -412,10 +412,96 @@ public enum ConnectedApps {
     "Composio keeps the sign-ins for the apps you connect and your data passes through its servers. Brok keeps only your Composio key, in Keychain. Composio may charge for use."
   public static let privacyText =
     "What Brok reads from these apps is sent to the AI app you chose for this assistant so it can answer. Sending, moving or deleting always asks you first."
-  /// Apps the Connect menu offers by name; any other Composio toolkit can be typed.
+  /// One toolkit (app) in Composio's catalog (`GET /toolkits`).
+  public struct Toolkit: Identifiable, Equatable, Sendable {
+    public var id: String { slug }
+    public let slug: String
+    public let name: String
+    public let description: String
+    public let logo: String?
+    public let categories: [String]
+    public let noAuth: Bool
+    public let managedAuthSchemes: [String]
+
+    public init(
+      slug: String, name: String, description: String = "", logo: String? = nil,
+      categories: [String] = [], noAuth: Bool = false, managedAuthSchemes: [String] = []
+    ) {
+      self.slug = slug
+      self.name = name
+      self.description = description
+      self.logo = logo
+      self.categories = categories
+      self.noAuth = noAuth
+      self.managedAuthSchemes = managedAuthSchemes
+    }
+
+    public init?(_ raw: [String: Any]) {
+      guard let slug = ConnectedApps.appSlug(raw["slug"] as? String) else { return nil }
+      let meta = raw["meta"] as? [String: Any]
+      let rawName = (raw["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let display = (rawName?.isEmpty == false ? rawName! : slug)
+      let rawDesc = ((meta?["description"] as? String) ?? (raw["description"] as? String) ?? "")
+        .replacingOccurrences(of: "\n", with: " ")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let rawLogo = (meta?["logo"] as? String) ?? (raw["logo"] as? String)
+      let validLogo: String? = rawLogo.flatMap { address in
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
+        return address
+      }
+      var parsedCategories: [String] = []
+      if let list = (meta?["categories"] as? [Any]) ?? (raw["categories"] as? [Any]) {
+        for item in list {
+          if let text = item as? String, !text.isEmpty { parsedCategories.append(text) }
+          else if let obj = item as? [String: Any], let text = obj["name"] as? String, !text.isEmpty { parsedCategories.append(text) }
+        }
+      }
+      let schemes = (raw["composio_managed_auth_schemes"] as? [String] ?? []).map { $0.lowercased() }
+      let authSchemes = (raw["auth_schemes"] as? [String] ?? []).map { $0.lowercased() }
+      let isNoAuth = (raw["no_auth"] as? Bool == true)
+        || (authSchemes.count == 1 && authSchemes[0] == "no_auth")
+      self.slug = slug
+      self.name = String(display.prefix(80))
+      self.description = String(rawDesc.prefix(240))
+      self.logo = validLogo
+      self.categories = Array(parsedCategories.prefix(6))
+      self.noAuth = isNoAuth
+      self.managedAuthSchemes = schemes
+    }
+
+    public func matches(_ query: String) -> Bool {
+      let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      guard !needle.isEmpty else { return true }
+      if slug.contains(needle) || name.lowercased().contains(needle) { return true }
+      if description.lowercased().contains(needle) { return true }
+      return categories.contains { $0.lowercased().contains(needle) }
+    }
+  }
+
+  /// Resolves user input (either a slug like `googledrive` or a display name like `Google Drive`)
+  /// against Composio's loaded toolkit catalog, falling back to `appSlug` so any arbitrary slug works.
+  public static func resolveSlug(_ raw: String, in toolkits: [Toolkit]) -> String? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let lower = trimmed.lowercased()
+    if let exact = toolkits.first(where: { $0.slug == lower }) { return exact.slug }
+    if let byName = toolkits.first(where: { $0.name.lowercased() == lower }) { return byName.slug }
+    if let known = suggested.first(where: { $0.name.lowercased() == lower || $0.slug == lower }) { return known.slug }
+    let compact = lower.filter { $0.isLetter || $0.isNumber }
+    if !compact.isEmpty, let byCompact = toolkits.first(where: { $0.slug == compact || $0.name.lowercased().filter({ $0.isLetter || $0.isNumber }) == compact }) {
+      return byCompact.slug
+    }
+    return appSlug(trimmed)
+  }
+
+  /// Apps the Connect menu offers by name; any other Composio toolkit can be searched or typed.
   public static let suggested: [(slug: String, name: String)] = [
-    ("gmail", "Gmail"), ("googlecalendar", "Google Calendar"), ("slack", "Slack"), ("notion", "Notion"),
-    ("github", "GitHub"), ("outlook", "Outlook"),
+    ("gmail", "Gmail"), ("googlecalendar", "Google Calendar"), ("googledrive", "Google Drive"),
+    ("slack", "Slack"), ("notion", "Notion"), ("github", "GitHub"),
+    ("jira", "Jira"), ("linear", "Linear"), ("outlook", "Outlook"),
   ]
   public static func name(_ app: String) -> String { suggested.first { $0.slug == app }?.name ?? app }
+  public static func name(_ app: String, in toolkits: [Toolkit]) -> String {
+    toolkits.first { $0.slug == app }?.name ?? name(app)
+  }
 }

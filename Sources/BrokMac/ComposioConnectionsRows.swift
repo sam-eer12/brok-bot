@@ -9,7 +9,10 @@ struct ComposioConnectionsRows: View {
   @ObservedObject private var apps = ComposioApps.shared
   @Environment(\.palette) private var p
   @State private var key = ""
-  @State private var other = ""
+  @State private var search = ""
+  @State private var remoteMatches: [ConnectedApps.Toolkit] = []
+  @State private var searchingRemote = false
+  @State private var browseAll = false
   @State private var status: String?
   @State private var busy = false
   @State private var changes = ComposioApps.changesAllowed
@@ -18,23 +21,47 @@ struct ComposioConnectionsRows: View {
   @State private var blockDraft = ""
   @State private var leaving: ConnectedApps.Account?
 
-  @State private var typing = false
-
-  /// Suggested apps not connected yet, offered as chips.
+  /// Suggested apps not connected yet, offered as quick-connect chips.
   private var offered: [(slug: String, name: String)] {
     ConnectedApps.suggested.filter { app in !apps.accounts.contains { $0.app == app.slug } }
   }
 
+  private var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  /// Live matches across the full Composio toolkit catalog (plus remote search results).
+  private var catalogMatches: [ConnectedApps.Toolkit] {
+    var bySlug: [String: ConnectedApps.Toolkit] = [:]
+    let source = trimmedSearch.isEmpty ? apps.toolkits : apps.toolkits.filter { $0.matches(trimmedSearch) }
+    for item in source { bySlug[item.slug] = item }
+    if !trimmedSearch.isEmpty {
+      for item in remoteMatches where item.matches(trimmedSearch) { bySlug[item.slug] = item }
+    }
+    return bySlug.values.sorted { a, b in
+      if !trimmedSearch.isEmpty {
+        let needle = trimmedSearch.lowercased()
+        let aExact = a.slug == needle || a.name.lowercased() == needle
+        let bExact = b.slug == needle || b.name.lowercased() == needle
+        if aExact != bExact { return aExact }
+        let aPrefix = a.name.lowercased().hasPrefix(needle) || a.slug.hasPrefix(needle)
+        let bPrefix = b.name.lowercased().hasPrefix(needle) || b.slug.hasPrefix(needle)
+        if aPrefix != bPrefix { return aPrefix }
+      }
+      return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }
+  }
+
   private var connectLine: String {
     if let waiting = apps.waitingFor {
-      return "Finish signing in to \(ConnectedApps.name(waiting)) in your browser. This list updates by itself."
+      return "Finish signing in to \(apps.displayName(waiting)) in your browser. This list updates by itself."
     }
-    return "Connect an app · the sign-in opens in your default browser, on Composio's page, never in an agent's tab."
+    let countText = apps.totalToolkits > 0 ? "Search all \(apps.totalToolkits) Composio apps · " : "Connect any Composio app · "
+    return countText + "sign-in opens in your default browser on Composio's page, never in an agent's tab."
   }
   private var composioStatus: String {
-    guard apps.on else { return "Off · connects Gmail, Slack, Notion and more" }
+    guard apps.on else { return "Off · connects Gmail, Slack, Notion, Jira, Salesforce and hundreds more" }
     let count: Int = apps.accounts.count
-    return "Key works · \(count) app" + (count == 1 ? "" : "s") + " connected"
+    let available = apps.totalToolkits > 0 ? " · \(apps.totalToolkits) available" : ""
+    return "Key works · \(count) app" + (count == 1 ? "" : "s") + " connected" + available
   }
 
   var body: some View {
@@ -75,7 +102,7 @@ struct ComposioConnectionsRows: View {
       do { try await apps.refresh() } catch { status = error.localizedDescription }
     }
     .brokConfirm(
-      "Disconnect \(leaving.map { ConnectedApps.name($0.app) } ?? "this app")?",
+      "Disconnect \(leaving.map { apps.displayName($0.app) } ?? "this app")?",
       isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
       message: "Composio deletes this connection and revokes its sign-in. Brok can no longer use it.",
       confirmTitle: "Disconnect",
@@ -110,35 +137,75 @@ struct ComposioConnectionsRows: View {
   @ViewBuilder private var connected: some View {
     ForEach(apps.accounts) { account in
       SettingsListRow(
-        name: ConnectedApps.name(account.app) + (account.label.isEmpty ? "" : " · \(account.label)"),
+        name: apps.displayName(account.app) + (account.label.isEmpty ? "" : " · \(account.label)"),
         status: account.statusWords,
         expandable: false
       ) {
-        BrandLogo(Brand.app(account.app), name: ConnectedApps.name(account.app))
+        BrandLogo(Brand.app(account.app), name: apps.displayName(account.app))
       } trailing: {
         Button("Disconnect…") { leaving = account }
           .buttonStyle(QuietButton()).disabled(busy)
-          .accessibilityLabel("Disconnect \(ConnectedApps.name(account.app))")
+          .accessibilityLabel("Disconnect \(apps.displayName(account.app))")
       } live: {
         EmptyView()
       } details: {
         EmptyView()
       }
     }
-    // Connect: one chip per suggested app, with its logo; the sign-in opens in the browser.
+    // Connect: searchable catalog of ALL Composio toolkits plus quick-connect chips and direct slug fallback.
     VStack(alignment: .leading, spacing: 10) {
       Text(connectLine).role(.meta).fixedSize(horizontal: false, vertical: true)
-      // The last chip (an empty slug) is "Another app…", which opens the name field.
-      FlowChips(items: offered.map(\.slug) + [""]) { slug in
-        if slug.isEmpty { anotherChip } else { connectChip(slug) }
+      HStack(spacing: 8) {
+        TextField("Search all Composio apps (Jira, Salesforce, Drive, Airtable…)", text: $search)
+          .textFieldStyle(.brok)
+          .onSubmit(runRemoteSearch)
+          .onChange(of: search) { _, now in
+            if now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { remoteMatches = [] }
+          }
+          .accessibilityLabel("Search all Composio apps")
+        if searchingRemote || apps.loadingToolkits {
+          ProgressView().controlSize(.small)
+        } else if !trimmedSearch.isEmpty {
+          Button("Search", action: runRemoteSearch).buttonStyle(QuietButton())
+        } else if !apps.toolkits.isEmpty {
+          Button(browseAll ? "Hide list" : "Browse all (\(apps.toolkits.count))") { browseAll.toggle() }
+            .buttonStyle(QuietButton())
+        }
       }
-      if typing {
-        HStack(spacing: 8) {
-          TextField("Its Composio name, such as linear", text: $other)
-            .textFieldStyle(.brok).onSubmit(connectOther)
-            .accessibilityLabel("Composio name of the app to connect")
-          Button("Connect…", action: connectOther).buttonStyle(QuietButton())
-            .disabled(busy || apps.waitingFor != nil || other.isEmpty)
+      if trimmedSearch.isEmpty && !browseAll {
+        if !offered.isEmpty {
+          FlowChips(items: offered.map(\.slug)) { slug in
+            connectChip(slug)
+          }
+        }
+      } else {
+        let matches = catalogMatches
+        if !matches.isEmpty {
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+              ForEach(matches.prefix(120)) { toolkit in
+                toolkitRow(toolkit)
+              }
+            }
+          }
+          .frame(maxHeight: 280)
+          if matches.count > 120 {
+            Text("Showing 120 of \(matches.count) matching apps. Type more to narrow down.").role(.micro)
+          }
+        } else if !searchingRemote && !apps.loadingToolkits {
+          Text("No loaded toolkit matches “\(trimmedSearch)”. Press Search to query Composio, or connect by slug below.")
+            .role(.micro)
+        }
+        if let directSlug = ConnectedApps.appSlug(trimmedSearch),
+          !matches.contains(where: { $0.slug == directSlug })
+        {
+          HStack(spacing: 8) {
+            Text("Connect custom slug “\(directSlug)” directly").role(.meta)
+            Spacer()
+            Button("Connect \(directSlug)…") { connect(directSlug) }
+              .buttonStyle(QuietButton())
+              .disabled(busy || apps.waitingFor != nil)
+          }
         }
       }
     }
@@ -192,27 +259,63 @@ struct ComposioConnectionsRows: View {
 
   /// A suggested app with its logo.
   private func connectChip(_ slug: String) -> some View {
-    Button {
+    let label = apps.displayName(slug)
+    return Button {
       connect(slug)
     } label: {
       HStack(spacing: 6) {
-        BrandLogo(Brand.app(slug), size: 16, name: ConnectedApps.name(slug))
-        Text(ConnectedApps.name(slug)).font(UIStyle.meta)
+        BrandLogo(Brand.app(slug), size: 16, name: label)
+        Text(label).font(UIStyle.meta)
       }.padding(.horizontal, 10).padding(.vertical, 5)
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(p.line)).contentShape(RoundedRectangle(cornerRadius: 8))
     }.buttonStyle(.pressable).disabled(busy || apps.waitingFor != nil)
-      .help("Sign in to \(ConnectedApps.name(slug)) in your browser")
-      .accessibilityLabel("Connect \(ConnectedApps.name(slug))")
+      .help("Sign in to \(label) in your browser")
+      .accessibilityLabel("Connect \(label)")
   }
-  private var anotherChip: some View {
-    Button { typing.toggle() } label: {
-      Text("Another app…").font(UIStyle.meta).foregroundStyle(p.secondary)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(p.line)).contentShape(RoundedRectangle(cornerRadius: 8))
-    }.buttonStyle(.pressable).accessibilityLabel("Connect another app by its Composio name")
+
+  private func toolkitRow(_ toolkit: ConnectedApps.Toolkit) -> some View {
+    let connected = apps.accounts.contains { $0.app == toolkit.slug && $0.active }
+    return HStack(spacing: 10) {
+      BrandLogo(Brand.app(toolkit.slug), size: 22, name: toolkit.name)
+      VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 6) {
+          Text(toolkit.name).font(UIStyle.meta).foregroundStyle(p.ink).lineLimit(1)
+          Text(toolkit.slug).font(UIStyle.monoMeta).foregroundStyle(p.faint).lineLimit(1)
+        }
+        if !toolkit.description.isEmpty {
+          Text(toolkit.description).role(.micro).lineLimit(1)
+        }
+      }
+      Spacer(minLength: 8)
+      if connected {
+        Label("Connected", systemImage: "checkmark").font(UIStyle.meta).foregroundStyle(p.success)
+      } else {
+        Button("Connect…") { connect(toolkit.slug) }
+          .buttonStyle(QuietButton())
+          .disabled(busy || apps.waitingFor != nil)
+          .accessibilityLabel("Connect \(toolkit.name)")
+      }
+    }
+    .padding(.horizontal, 8).padding(.vertical, 6)
+    .background(p.track.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 
   // MARK: actions
+
+  private func runRemoteSearch() {
+    let q = trimmedSearch
+    guard !q.isEmpty, !searchingRemote else { return }
+    searchingRemote = true
+    Task { @MainActor in
+      defer { searchingRemote = false }
+      do {
+        remoteMatches = try await apps.searchToolkits(q)
+        status = nil
+      } catch {
+        status = error.localizedDescription
+      }
+    }
+  }
 
   private func turnOn() {
     guard !key.isEmpty, !busy else { return }
@@ -225,20 +328,19 @@ struct ComposioConnectionsRows: View {
         key = ""
         changes = ComposioApps.changesAllowed
         unattended = ComposioApps.unattendedAllowed
-        status = "Works. Connect an app below."
+        status = "Works. Search or browse all Composio apps below."
       } catch {
         status = "That key did not work: \(error.localizedDescription)"
       }
     }
   }
-  private func connectOther() {
-    guard !other.isEmpty else { return }
-    connect(other)
-  }
   private func turnOff() {
     let removed = apps.turnOff()
     changes = false
     unattended = false
+    search = ""
+    remoteMatches = []
+    browseAll = false
     status = removed
       ? "Turned off. Your key is removed from this Mac; apps you did not disconnect stay connected at Composio."
       : "Turned off, but Brok could not remove the key from the Keychain. Remove brok.composio in Keychain Access."
@@ -249,7 +351,7 @@ struct ComposioConnectionsRows: View {
     Task { @MainActor in
       do {
         try await apps.connect(app: app)
-        other = ""
+        search = ""
       } catch { status = error.localizedDescription }
     }
   }
@@ -260,7 +362,7 @@ struct ComposioConnectionsRows: View {
       defer { busy = false }
       do {
         try await apps.disconnect(account)
-        status = "\(ConnectedApps.name(account.app)) is disconnected and its sign-in revoked."
+        status = "\(apps.displayName(account.app)) is disconnected and its sign-in revoked."
       } catch { status = error.localizedDescription }
     }
   }
@@ -268,7 +370,11 @@ struct ComposioConnectionsRows: View {
     busy = true
     Task { @MainActor in
       defer { busy = false }
-      do { try await apps.refresh(); status = nil } catch { status = error.localizedDescription }
+      do {
+        try await apps.refresh()
+        try? await apps.refreshToolkits()
+        status = nil
+      } catch { status = error.localizedDescription }
     }
   }
   private func block() {

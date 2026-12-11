@@ -4,6 +4,7 @@ import Foundation
 
 /// The ledger also names native inference, which is not an installed CLI harness.
 public enum AgentHistoryHarness: String, Codable, Sendable {
+  case brok, antigravity
   case claude, codex, cursor, opencode, pi, ohMyPi = "omp", grok, gemini
   case localModel = "local-model"
   /// Runs recorded before Brok dropped these apps. The ledger is read whole, so they keep a case.
@@ -312,10 +313,11 @@ public final class AgentHistoryStore: @unchecked Sendable {
     }
     var saved = false
     defer { if !saved { recordingFailed = true } }
+    let reported = reportingHarness.flatMap { AgentHistoryHarness(rawValue: $0.rawValue) }
     let event = AgentHistoryEvent(
       id: UUID(), sequence: sequence + 1, time: Date(), issuerID: issuerID,
-      actorID: issuerID.uuidString + ":" + (reportingHarness?.rawValue ?? run.harness.rawValue), run: run,
-      kind: kind, source: source, reportingHarness: reportingHarness.flatMap { AgentHistoryHarness(rawValue: $0.rawValue) },
+      actorID: issuerID.uuidString + ":" + (reported?.rawValue ?? run.harness.rawValue), run: run,
+      kind: kind, source: source, reportingHarness: reported,
       operationID: operationID, tool: tool, grant: grant,
       enabled: enabled, effect: effect, decision: decision, outcome: outcome,
       sessionFingerprint: sessionID.map { AgentHistoryArchive.fingerprint(issuerID.uuidString + ":" + run.harness.rawValue + ":" + $0) })

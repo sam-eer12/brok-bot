@@ -103,10 +103,11 @@ struct MarketplaceApps: View {
           ConnectionSettings()
         }
       }
-      if nothingFound {
-        Text("No app matches “\(searching)”. Any app with an MCP server connects by its address: choose Add custom.")
+      if nothingFound && matchingComposio.isEmpty {
+        Text("No built-in app matches “\(searching)”. Connect through Composio below, or add any MCP server by its address with Add custom.")
           .font(UIStyle.meta).foregroundStyle(p.secondary)
       }
+      composioSearchSection
       if MCPRegistry.searchURL(searching) != nil { registrySection }
     } else if case .category(let category) = place {
       grid(ConnectorCatalog.all.filter { $0.category == category })
@@ -207,6 +208,83 @@ struct MarketplaceApps: View {
     case .key(let key): return " · with a \(key.name)"
     case .composio: return " · through Composio"
     }
+  }
+
+  // MARK: Composio apps in search
+
+  private var matchingComposio: [ConnectedApps.Toolkit] {
+    guard composio.on, !searching.isEmpty else { return [] }
+    return composio.toolkits.filter { $0.matches(searching) }
+  }
+
+  @ViewBuilder private var composioSearchSection: some View {
+    if composio.on {
+      let matches = matchingComposio
+      if !matches.isEmpty || ConnectedApps.appSlug(searching) != nil {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack(alignment: .firstTextBaseline) {
+            Text("Composio Apps").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
+            if composio.totalToolkits > 0 {
+              Text("\(composio.totalToolkits) total").font(UIStyle.meta).foregroundStyle(p.faint)
+            }
+            Spacer()
+            Button("Search Composio") {
+              Task { _ = try? await composio.searchToolkits(searching) }
+            }
+          }
+          if !matches.isEmpty {
+            LazyVGrid(columns: Self.columns, spacing: 8) {
+              ForEach(matches.prefix(12)) { toolkit in
+                composioTile(toolkit)
+              }
+            }
+          } else if let slug = ConnectedApps.appSlug(searching) {
+            HStack(spacing: 12) {
+              Text("Connect “\(slug)” directly through Composio.").font(UIStyle.meta).foregroundStyle(p.secondary)
+              Spacer()
+              Button("Connect \(slug)…") {
+                Task { try? await composio.connect(app: slug) }
+              }.disabled(composio.waitingFor != nil)
+            }
+          }
+        }
+      }
+    } else if nothingFound {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Composio Apps").font(UIStyle.bodyStrong).foregroundStyle(p.ink).accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Text("Need an app like Jira, Salesforce, Google Drive, or Airtable? Add your Composio key in Your apps to connect any app Composio offers.")
+            .font(UIStyle.meta).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 8)
+          Button("Set up Composio") { place = .yours }
+        }
+      }
+    }
+  }
+
+  private func composioTile(_ toolkit: ConnectedApps.Toolkit) -> some View {
+    let connected = composio.accounts.contains { $0.app == toolkit.slug && $0.active }
+    return HStack(spacing: 12) {
+      AppLogoTile(id: toolkit.slug, name: toolkit.name, size: 40)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(toolkit.name).font(UIStyle.bodyStrong).foregroundStyle(p.ink).lineLimit(1)
+        Text(toolkit.description.isEmpty ? "Connects through Composio (\(toolkit.slug))" : toolkit.description)
+          .font(UIStyle.meta).foregroundStyle(p.secondary).lineLimit(1)
+      }
+      Spacer(minLength: 8)
+      if connected {
+        Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).font(UIStyle.meta).foregroundStyle(p.success)
+      } else {
+        capsule(composio.waitingFor == toolkit.slug ? "Waiting…" : "Connect") {
+          Task { try? await composio.connect(app: toolkit.slug) }
+        }
+        .disabled(composio.waitingFor != nil)
+        .accessibilityLabel("Connect \(toolkit.name) through Composio")
+      }
+    }
+    .padding(.horizontal, 10).padding(.vertical, 8)
+    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .hoverWash(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
   }
 
   // MARK: The MCP Registry

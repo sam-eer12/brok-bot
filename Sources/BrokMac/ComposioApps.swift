@@ -35,8 +35,14 @@ import BrokKit
 
   @Published private(set) var on = ComposioApps.available
   @Published private(set) var accounts: [ConnectedApps.Account] = []
+  /// All toolkits (apps) Composio offers for this project (`GET /toolkits`), cached for search & browsing.
+  @Published private(set) var toolkits: [ConnectedApps.Toolkit] = []
+  @Published private(set) var loadingToolkits = false
+  @Published private(set) var totalToolkits = 0
   /// The app whose hosted sign-in is open in the person's browser.
   @Published private(set) var waitingFor: String?
+
+  func displayName(_ slug: String) -> String { ConnectedApps.name(slug, in: toolkits) }
   /// The key once read or saved; `.some(nil)` is a failed read, kept until Settings opens again.
   private var key: String??
   /// Bumped by Turn off, so a Keychain read still in flight then does not cache the key again.
@@ -80,6 +86,7 @@ import BrokKit
     accounts = Self.accounts(listed)
     GateSettings.shared.set(true, forKey: Self.switchKey)
     on = true
+    Task { [weak self] in try? await self?.refreshToolkits() }
   }
   /// Forgets the key on this Mac and sets its permissions back to read only, never unattended.
   /// The apps stay connected at Composio until disconnected there or here.
@@ -91,6 +98,8 @@ import BrokKit
     GateSettings.shared.set(false, forKey: Self.unattendedKey)
     key = nil
     accounts = []
+    toolkits = []
+    totalToolkits = 0
     waitingFor = nil
     GateSettings.shared.set(false, forKey: Self.switchKey)
     on = false
@@ -113,13 +122,59 @@ import BrokKit
         "composio-\(account.id)-\(account.status)",
         "The connected app \(account.app) says “\(account.statusWords)”. Fix: connect it again in Marketplace › Your apps.")
     }
+    if toolkits.isEmpty && !loadingToolkits {
+      Task { [weak self] in try? await self?.refreshToolkits() }
+    }
   }
-  /// Connects one app: finds or makes its auth config, asks Composio for a hosted sign-in link,
-  /// opens it in the person's default browser (never an agent tab), and watches the new account
-  /// for up to five minutes.
+
+  /// Loads the full catalog of apps (toolkits) available through Composio (`GET /toolkits`),
+  /// paginating so users can browse and connect to any app Composio offers.
+  func refreshToolkits() async throws {
+    guard on, !loadingToolkits else { return }
+    loadingToolkits = true
+    defer { loadingToolkits = false }
+    var merged: [String: ConnectedApps.Toolkit] = [:]
+    var cursor: String? = nil
+    var reportedTotal = 0
+    for _ in 0..<5 {
+      var query = [URLQueryItem(name: "limit", value: "1000")]
+      if let cursor, !cursor.isEmpty { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+      let listed = try await call("GET", "/toolkits", query: query)
+      let items = (listed["items"] as? [[String: Any]] ?? []).compactMap(ConnectedApps.Toolkit.init)
+      for item in items { merged[item.slug] = item }
+      if let total = listed["total_items"] as? Int { reportedTotal = max(reportedTotal, total) }
+      let next = listed["next_cursor"] as? String
+      if next == nil || next?.isEmpty == true || items.isEmpty { break }
+      cursor = next
+    }
+    toolkits = merged.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    totalToolkits = max(reportedTotal, toolkits.count)
+  }
+
+  /// Queries Composio's live `/toolkits?search=` endpoint and merges any results into the cached catalog.
+  func searchToolkits(_ raw: String) async throws -> [ConnectedApps.Toolkit] {
+    guard on else { return [] }
+    let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !q.isEmpty else { return toolkits }
+    let listed = try await call(
+      "GET", "/toolkits",
+      query: [URLQueryItem(name: "search", value: String(q.prefix(120))), URLQueryItem(name: "limit", value: "100")])
+    let found = (listed["items"] as? [[String: Any]] ?? []).compactMap(ConnectedApps.Toolkit.init)
+    if !found.isEmpty {
+      var bySlug = Dictionary(uniqueKeysWithValues: toolkits.map { ($0.slug, $0) })
+      for item in found { bySlug[item.slug] = item }
+      toolkits = bySlug.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+      totalToolkits = max(totalToolkits, toolkits.count)
+    }
+    return found
+  }
+
+  /// Connects one app: accepts either a Composio toolkit slug or display name, finds or makes its
+  /// auth config, asks Composio for a hosted sign-in link, opens it in the person's default browser
+  /// (never an agent tab), and watches the new account for up to five minutes.
   func connect(app raw: String) async throws {
-    guard let app = ConnectedApps.appSlug(raw) else {
-      throw BrokError.invalid("Type the app's name as Composio writes it, such as linear or googledrive.")
+    guard let app = ConnectedApps.resolveSlug(raw, in: toolkits) else {
+      throw BrokError.invalid("Type the app's name or Composio slug, such as linear, jira, or googledrive.")
     }
     guard waitingFor == nil else { return }
     waitingFor = app
@@ -127,17 +182,23 @@ import BrokKit
     let config = try await authConfig(app)
     let body = try JSONSerialization.data(withJSONObject: ["auth_config_id": config, "user_id": Self.userID])
     let link = try await call("POST", "/connected_accounts/link", body: body)
-    guard let address = link["redirect_url"] as? String, let url = URL(string: address),
-      url.scheme?.lowercased() == "https", url.host != nil
-    else { throw BrokError.invalid("Composio did not send a sign-in link for \(ConnectedApps.name(app)).") }
     let created = ConnectedApps.accountID(link["connected_account_id"] as? String)
-    guard NSWorkspace.shared.open(url) else { throw BrokError.invalid("Brok could not open your browser.") }
-    for _ in 0..<100 {
-      try? await Task.sleep(nanoseconds: 3_000_000_000)
-      guard on, waitingFor == app else { return }
-      try? await refresh()
-      if let created, let account = accounts.first(where: { $0.id == created }), !account.pending { return }
+    if let address = link["redirect_url"] as? String, let url = URL(string: address),
+      url.scheme?.lowercased() == "https", url.host != nil
+    {
+      guard NSWorkspace.shared.open(url) else { throw BrokError.invalid("Brok could not open your browser.") }
+      for _ in 0..<100 {
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        guard on, waitingFor == app else { return }
+        try? await refresh()
+        if let created, let account = accounts.first(where: { $0.id == created }), !account.pending { return }
+      }
+      return
     }
+    // Some Composio toolkits (e.g. no-auth toolkits) activate immediately without a browser redirect.
+    try? await refresh()
+    if let created, let account = accounts.first(where: { $0.id == created }), account.active { return }
+    throw BrokError.invalid("Composio did not send a sign-in link for \(displayName(app)).")
   }
   /// The person's own enabled auth config for the app, else a new Composio-managed one.
   private func authConfig(_ app: String) async throws -> String {
@@ -152,10 +213,10 @@ import BrokKit
       "toolkit": ["slug": app], "auth_config": ["type": "use_composio_managed_auth"],
     ])
     let made = try await call("POST", "/auth_configs", body: body)
-    guard let id = ConnectedApps.accountID((made["auth_config"] as? [String: Any])?["id"] as? String) else {
-      throw BrokError.invalid("Composio has no ready sign-in for \(ConnectedApps.name(app)). Set one up in Composio's dashboard, then connect again.")
+    if let id = ConnectedApps.accountID(((made["auth_config"] as? [String: Any])?["id"] as? String) ?? (made["id"] as? String)) {
+      return id
     }
-    return id
+    throw BrokError.invalid("Composio has no ready sign-in for \(displayName(app)). Set one up in Composio's dashboard, then connect again.")
   }
   /// Disconnect: Composio deletes the account and revokes its sign-in at the app.
   func disconnect(_ account: ConnectedApps.Account) async throws {

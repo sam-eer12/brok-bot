@@ -91,8 +91,15 @@ public enum ACPMessages {
       let grok = ((call["_meta"] as? [String: Any])?["x.ai/tool"] as? [String: Any])?["input"] as? [String: Any]
       if let path = [input?["file_path"], input?["path"], grok?["path"]].compactMap({ $0 as? String }).first { paths = [path] }
     }
+    let meta = call["_meta"] as? [String: Any]
+    let mcpMeta = meta?["mcp"] as? [String: Any]
+    let mcpServer = (mcpMeta?["server_name"] as? String) ?? (mcpMeta?["serverName"] as? String) ?? (meta?["serverName"] as? String)
+    let resolvedKind: HarnessPermissionRequest.Kind =
+      mcpServer == "brok_browser" && paths.isEmpty
+      ? .browser
+      : HarnessPermissionRequest.acpKind(call["kind"] as? String, title: title, hasPaths: !paths.isEmpty)
     let request = HarnessPermissionRequest(
-      id: id, kind: HarnessPermissionRequest.acpKind(call["kind"] as? String, title: title),
+      id: id, kind: resolvedKind,
       title: HarnessEvents.clip(title, 120), paths: paths.prefix(20).map { String($0.prefix(400)) })
     return (request, params["options"] as? [[String: Any]] ?? [])
   }
