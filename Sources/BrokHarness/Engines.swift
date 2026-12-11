@@ -84,7 +84,7 @@ public actor Engines {
 
   /// Starts the CLI for this thread with no turn, so the first send finds it warm.
   public func prewarm(_ request: TurnRequest) async throws {
-    guard request.directHTTP == nil else { return }
+    guard request.directHTTP == nil, !request.cli.inProcess else { return }
     if let slot = slots[request.thread], !slot.idle || slot.contract.warmKey == (try? contract(for: request))?.warmKey { return }
     try await start(request, events: nil)
   }
@@ -130,6 +130,9 @@ public actor Engines {
   private func contract(_ driver: any Driver, _ request: TurnRequest) throws -> LaunchContract {
     if request.directHTTP != nil {
       return LaunchContract(request, arguments: [], environment: [:], expectedMode: .reports([:]), network: ShellNetwork.Plan(port: 0))
+    }
+    if request.cli.inProcess {
+      return try driver.contract(for: request, network: ShellNetwork.Plan(port: 0))
     }
     var contract = try driver.contract(for: request, network: ShellNetwork.Plan(port: try shellGuard(request.thread).port))
     contract.routesOwnShells = driver.routesOwnShells
@@ -404,6 +407,10 @@ public actor Engines {
       watchWire(thread, generation, session)
       watchClock(thread, generation)
       return .success(())
+    }
+    // In-process drivers never spawn a subprocess, even if a route was not resolved.
+    if let slot = slots[thread], slot.request.cli.inProcess {
+      return .failure(.signIn("Connect a model provider in Settings › Engines & models, then send again."))
     }
     if let reason = await waitForRoom(thread, generation) { return .failure(reason) }
     // Stop before the process started: nothing starts.

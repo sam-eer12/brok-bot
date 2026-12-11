@@ -11,6 +11,12 @@ import SwiftUI
   var browser: BrowserModel!
   var agent: AgentModel!
   var preview: UIPreview?
+  let libraryRoot: URL
+  init(preview: UIPreview?, root: URL) {
+    self.preview = preview
+    self.libraryRoot = root
+    super.init()
+  }
   private var textSizeWatch: AnyCancellable?
   /// While the window is closed and only work keeps Brok running, this watches for the end of
   /// that work, then quits.
@@ -49,13 +55,7 @@ import SwiftUI
       checkMessagePieces()
     }
     #endif
-    do {
-      preview = try UIPreview.configuration()
-      preview?.installDefaults()
-    } catch {
-      FileHandle.standardError.write(Data("Brok UI preview: \(error.localizedDescription)\n".utf8))
-      exit(2)
-    }
+    preview?.installDefaults()
     AppearanceController.shared.start(override: preview?.appearance)
     // A run from a build folder has no icon file: the Dock shows the Brok Bot logo all the same.
     if Bundle.main.bundleURL.pathExtension != "app" { BrokDockIcon.install() }
@@ -78,27 +78,7 @@ import SwiftUI
       }
     }
     #endif
-    let root = preview?.root ??
-      ProcessInfo.processInfo.environment["BROK_DATA_DIR"].map { URL(fileURLWithPath: $0) }
-      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Brok/Library")
-    // One Brok for each library: a second copy would write the same session, history and
-    // thread files, and the last one to write would win.
-    if ProcessInfo.processInfo.environment["BROK_SINGLE_INSTANCE"] == "1" {
-      if !ManagedLocalServer.start(directory: root, singleInstance: true) {
-        FileHandle.standardError.write(Data("The managed local server did not start.\n".utf8))
-        exit(3)
-      }
-    }
-    guard LibraryLock.take(root) else {
-      FileHandle.standardError.write(Data("Another Brok is using this library.\n".utf8))
-      let other = NSRunningApplication.runningApplications(
-        withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
-      ).first { $0 != NSRunningApplication.current }
-      other?.activate()
-      // Not through terminate: that would mark a clean exit for the copy that still runs.
-      exit(3)
-    }
+    let root = libraryRoot
     // CLIs a crashed or quit Brok left running end now; a running Brok's are left alone.
     ProcessGroup.endLeftovers()
     Task { await Engines.shared.sweepLeftovers() }
@@ -778,9 +758,9 @@ final class CheckApplication: NSApplication {
     exit(1)
   }
 }
-let app = RunMode.checking ? CheckApplication.shared : NSApplication.shared
+var app: NSApplication { RunMode.checking ? CheckApplication.shared : NSApplication.shared }
 #else
-let app = NSApplication.shared
+var app: NSApplication { NSApplication.shared }
 #endif
 #if DEBUG
 if let flag = CommandLine.arguments.firstIndex(of: "--verify-sigterm-probe"), CommandLine.arguments.count > flag + 2 {
@@ -1370,8 +1350,36 @@ if RunMode.stress, !StressDriver.usesTestLibrary {
     Data("--stress needs BROK_DATA_DIR set to a temporary folder that holds an empty file named .brok-stress: it never runs on a library that someone uses.\n".utf8))
   exit(2)
 }
+let launchPreview: UIPreview?
+do {
+  launchPreview = try UIPreview.configuration()
+} catch {
+  FileHandle.standardError.write(Data("Brok UI preview: \(error.localizedDescription)\n".utf8))
+  exit(2)
+}
+let launchRoot = launchPreview?.root ??
+  ProcessInfo.processInfo.environment["BROK_DATA_DIR"].map { URL(fileURLWithPath: $0) }
+  ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+  .appendingPathComponent("Brok/Library")
+// One Brok for each library: acquire the lock before initializing NSApplication or becoming
+// .regular, so a duplicate launch never registers a separate Dock tile before exiting.
+if ProcessInfo.processInfo.environment["BROK_SINGLE_INSTANCE"] == "1" {
+  if !ManagedLocalServer.start(directory: launchRoot, singleInstance: true) {
+    FileHandle.standardError.write(Data("The managed local server did not start.\n".utf8))
+    exit(3)
+  }
+}
+guard LibraryLock.take(launchRoot) else {
+  FileHandle.standardError.write(Data("Another Brok is using this library.\n".utf8))
+  let other = NSRunningApplication.runningApplications(
+    withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
+  ).first { $0 != NSRunningApplication.current }
+  other?.activate()
+  // Not through terminate: that would mark a clean exit for the copy that still runs.
+  exit(3)
+}
 MainActor.assumeIsolated { TextSizeController.load() }
-let delegate = MainActor.assumeIsolated { AppDelegate() }
+let delegate = MainActor.assumeIsolated { AppDelegate(preview: launchPreview, root: launchRoot) }
 // A bench run stays out of the Dock and does not take the front.
 app.setActivationPolicy(CommandLine.arguments.contains { $0.hasPrefix("--bench") } ? .accessory : .regular)
 app.delegate = delegate

@@ -11,7 +11,7 @@ struct BrokNativeDriver: Driver {
   let cardWait: Duration = .seconds(600)
 
   func contract(for request: TurnRequest, network: ShellNetwork.Plan) throws -> LaunchContract {
-    LaunchContract(request, arguments: [], environment: [:], expectedMode: .reports([:]), network: network)
+    throw EngineRefusal.notReady(.needsSignIn("Connect a model provider in Settings › Engines & models, then send again."))
   }
 
   func open(_ process: EngineProcess, contract: LaunchContract, request: TurnRequest) async throws -> any EngineSession {

@@ -23,7 +23,7 @@ final class StructuredAgent: @unchecked Sendable {
 
   /// Starts what the next request on `provider` needs, with no model call.
   @MainActor static func prewarm(_ provider: Provider, executable: String?, model: String) {
-    guard let executable, let cli = provider.driver, Engines.shared.runs(cli), configProblem(cli) == nil,
+    guard let executable, let cli = provider.driver, !cli.inProcess, Engines.shared.runs(cli), configProblem(cli) == nil,
       let request = try? helperRequest(cli, executable: executable, model: model, prompt: "", thread: helperThread(cli))
     else { return }
     Task { try? await Engines.shared.prewarm(request) }

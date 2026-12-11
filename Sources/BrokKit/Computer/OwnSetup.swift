@@ -36,7 +36,7 @@ public enum OwnSetup {
   /// The environment of a run with the user's own setup: theirs, without names that change how a
   /// shell starts or tell the CLI that it runs inside another one.
   public static func environment(_ env: [String: String]) -> [String: String] {
-    env.filter { !["ENV", "BASH_ENV", "CLAUDECODE", "CODEX_THREAD_ID", "CLAUDE_CODE_SHELL_PREFIX"].contains($0.key) }
+    env.filter { !["ENV", "BASH_ENV", "CLAUDECODE", "CODEX_THREAD_ID", "CLAUDE_CODE_SHELL_PREFIX", "__CFBundleIdentifier"].contains($0.key) }
   }
   /// Codex features off with the user's own setup: everything Brok turns off on its own runs
   /// except apps (connectors) and plugins, which can bring their MCP servers. Hooks, memories,

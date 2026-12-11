@@ -173,4 +173,109 @@ struct BrokNativeEngineTests {
       #expect(!said.contains("sk-test"))
     }
   }
+
+  private final class RecordingProcessHost: ProcessHosting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var spawned: [LaunchContract] = []
+    var spawnCount: Int { lock.withLock { spawned.count } }
+
+    func spawn(_ contract: LaunchContract) throws -> any HostedProcess {
+      lock.withLock { spawned.append(contract) }
+      throw NSError(domain: "RecordingProcessHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "unexpected spawn of \(contract.executable.path)"])
+    }
+  }
+
+  /// A broken in-process driver that forgets to refuse in `contract(for:network:)`, to verify
+  /// `Engines.open` still refuses before `host.spawn`.
+  private struct LeakyInProcessDriver: Driver {
+    let cli = HarnessDriver.brok
+    let cardWait: Duration = .seconds(10)
+
+    func contract(for request: TurnRequest, network: ShellNetwork.Plan) throws -> LaunchContract {
+      LaunchContract(request, arguments: [], environment: [:], expectedMode: .reports([:]), network: network)
+    }
+
+    func open(_ process: EngineProcess, contract: LaunchContract, request: TurnRequest) async throws -> any EngineSession {
+      throw StopReason.signIn("missing provider")
+    }
+
+    func probe(executable: URL) async -> Readiness { .ready(version: "test") }
+  }
+
+  private func brokTurnRequest(thread: String) -> TurnRequest {
+    TurnRequest(
+      thread: ThreadKey(thread), cli: .brok, executable: URL(fileURLWithPath: "/Applications/Brok.app/Contents/MacOS/Brok"),
+      access: .answer, prompt: TurnPrompt(stable: "", volatile: "", message: "hello", recovery: nil),
+      model: nil, effort: nil, resume: nil, browser: nil, taskID: "test")
+  }
+
+  @Test("Brok Native contract refuses when no directHTTP route is attached")
+  func brokNativeContractRefusesWithoutDirectHTTP() {
+    let request = brokTurnRequest(thread: "helper:brok")
+    do {
+      _ = try BrokNativeDriver().contract(for: request, network: ShellNetwork.Plan(port: 0))
+      Issue.record("Expected BrokNativeDriver.contract to refuse without a directHTTP route")
+    } catch EngineRefusal.notReady(.needsSignIn(let message)) {
+      #expect(message.contains("Settings"))
+    } catch {
+      Issue.record("Unexpected error: \(error)")
+    }
+  }
+
+  @Test("Engines never spawns a subprocess for Brok Native prewarm or send without directHTTP")
+  func brokNativeNeverSpawnsSubprocess() async throws {
+    let host = RecordingProcessHost()
+    let records = RunRecords(root: FileManager.default.temporaryDirectory.appendingPathComponent("brok-test-\(UUID().uuidString)", isDirectory: true))
+    defer { records.removeAll() }
+    let engines = Engines(drivers: [BrokNativeDriver()], host: host, records: records)
+    let request = brokTurnRequest(thread: "helper:brok")
+
+    try await engines.prewarm(request)
+    #expect(host.spawnCount == 0)
+
+    do {
+      _ = try await engines.send(request)
+      Issue.record("Expected Engines.send to refuse Brok Native without directHTTP")
+    } catch EngineRefusal.notReady(.needsSignIn) {
+      #expect(host.spawnCount == 0)
+    }
+    #expect(host.spawnCount == 0)
+  }
+
+  @Test("Engines.open blocks spawning for in-process drivers even if contract does not throw")
+  func enginesOpenBlocksInProcessSpawn() async throws {
+    let host = RecordingProcessHost()
+    let records = RunRecords(root: FileManager.default.temporaryDirectory.appendingPathComponent("brok-test-\(UUID().uuidString)", isDirectory: true))
+    defer { records.removeAll() }
+    let engines = Engines(drivers: [LeakyInProcessDriver()], host: host, records: records)
+    let request = brokTurnRequest(thread: "leaky:brok")
+
+    let handle = try await engines.send(request)
+    var endReason: StopReason?
+    for await event in handle.events {
+      if case .ended(let end) = event { endReason = end.stopReason }
+    }
+    if case .signIn = endReason {
+      // Expected
+    } else {
+      Issue.record("Expected .signIn stop reason, got \(String(describing: endReason))")
+    }
+    #expect(host.spawnCount == 0)
+  }
+
+  @Test("Child CLI environments strip __CFBundleIdentifier so subprocesses do not inherit Brok's bundle ID")
+  func stripsCFBundleIdentifier() {
+    let inherited = ["__CFBundleIdentifier": "com.brokbot.mac", "HOME": "/Users/test", "PATH": "/usr/bin"]
+    let filtered = AgentFileGuard.environment(inherited, driver: .opencode)
+    #expect(filtered["__CFBundleIdentifier"] == nil)
+
+    let ownSetup = OwnSetup.environment(inherited)
+    #expect(ownSetup["__CFBundleIdentifier"] == nil)
+
+    let childDefault = CredentialEnv.child(.opencode, executable: URL(fileURLWithPath: "/usr/bin/env"), person: [:], ownSetup: false, inherited: inherited)
+    #expect(childDefault["__CFBundleIdentifier"] == nil)
+
+    let childOwnSetup = CredentialEnv.child(.opencode, executable: URL(fileURLWithPath: "/usr/bin/env"), person: [:], ownSetup: true, inherited: inherited)
+    #expect(childOwnSetup["__CFBundleIdentifier"] == nil)
+  }
 }

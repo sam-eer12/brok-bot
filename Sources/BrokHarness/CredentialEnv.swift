@@ -29,6 +29,7 @@ enum CredentialEnv {
       .filter { seen.insert($0).inserted }.joined(separator: ":")
     env["CLAUDECODE"] = nil
     env["CODEX_THREAD_ID"] = nil
+    env["__CFBundleIdentifier"] = nil
     return env
   }
 

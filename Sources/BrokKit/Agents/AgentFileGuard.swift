@@ -680,6 +680,7 @@ public enum AgentFileGuard {
     default: providerKeys = []
     }
     var env = original.filter { key, value in
+      if key == "__CFBundleIdentifier" { return false }
       let name = key.lowercased()
       let secret = name.contains("token") || name.contains("secret") || name.contains("password")
         || name.contains("credential") || name.contains("api_key") || name.contains("private_key")
