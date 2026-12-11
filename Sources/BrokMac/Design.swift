@@ -255,6 +255,12 @@ enum Motion {
   static func leaving(_ reduce: Bool) -> Animation { reduce ? reduced : exit }
   static func swapping(_ reduce: Bool) -> Animation { reduce ? reduced : swap }
   static func popping(_ reduce: Bool) -> Animation { reduce ? reduced : pop }
+  /// A selection pill sliding to the option picked beside it: 0.22 seconds on a strong
+  /// ease-in-out (0.77, 0, 0.175, 1), as it moves on screen; under Reduce Motion it does not
+  /// travel, it fades in place in 0.10 seconds.
+  static let slideDuration: Double = 0.22
+  static var slide: Animation { .timingCurve(0.77, 0, 0.175, 1, duration: slideDuration) }
+  static func sliding(_ reduce: Bool) -> Animation { reduce ? reduced : slide }
   /// A part that comes in fades and rises 6 points; one that goes fades and drops 4; under
   /// Reduce Motion each only fades.
   static func arrival(_ reduce: Bool) -> AnyTransition {
