@@ -121,7 +121,11 @@ extension TaskMode {
   /// What the agent is doing this second, for the task panel's Now line.
   @Published var now: String?
   /// The model's reasoning as it streams (Codex summaries, Claude thinking). Not persisted.
-  @Published var thinking = ""
+  var thinking = "" {
+    didSet {
+      StreamRenderScheduler.shared.schedule(self) { [weak self] in self?.objectWillChange.send() }
+    }
+  }
   /// Codex's user-facing updates, kept separate from reasoning and the copyable answer.
   @Published var commentary = ""
   /// What the last model request carried, cached part included: the size of the session the

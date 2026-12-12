@@ -7,6 +7,15 @@ struct DirectHTTPCall {
   var arguments = ""
   /// What the host attached to the call and wants back with it (Gemini's thought signature).
   var extra: [String: Any]?
+  var isConnector: Bool {
+    var inner = name
+    if name == ToolGroups.runTool,
+      let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)) as? [String: Any] {
+      inner = object["name"] as? String ?? name
+    }
+    return inner == ConnectedApps.callTool || inner == ConnectedApps.listTool
+  }
+
   var wire: [String: Any] {
     var row: [String: Any] = ["id": id, "type": "function", "function": ["name": name, "arguments": arguments]]
     if let extra { row["extra_content"] = extra }
@@ -192,7 +201,7 @@ struct DirectHTTPReply {
       }
     }
     for piece in delta["tool_calls"] as? [[String: Any]] ?? [] {
-      guard let index = piece["index"] as? Int, (0..<12).contains(index) else {
+      guard let index = piece["index"] as? Int, (0..<DirectHTTPShared.maxToolCalls).contains(index) else {
         throw DirectHTTPError.invalid("The provider returned an invalid tool index.")
       }
       var call = fragments[index] ?? DirectHTTPCall()

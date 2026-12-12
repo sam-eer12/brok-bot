@@ -184,7 +184,14 @@ struct AssistantAppsAndMacUseTests {
 
   // MARK: the model picker's mode
 
-  @Test("Multimodal is the default and leaves out only models known to take text alone")
+  @Test func attachmentDoesNotImplyVision() throws {
+    let raw = #"{"p":{"name":"P","models":{"audio":{"tool_call":true,"attachment":true,"modalities":{"input":["text","audio"]}},"image":{"tool_call":true,"modalities":{"input":["text","image"]}}}}}"#
+    let catalog = try #require(ModelCatalog.decode(Data(raw.utf8), source: "fixture"))
+    #expect(catalog.providers["p"]?.models["audio"]?.facts.vision == false)
+    #expect(catalog.providers["p"]?.models["image"]?.facts.vision == true)
+  }
+
+  @Test("Multimodal is the default and requires verified image input")
   func modality() {
     let vision = HarnessModel(id: "brok-nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", name: "VL", facts: ModelFacts(vision: true))
     let text = HarnessModel(id: "brok-nvidia/nvidia/nemotron-3-ultra-550b-a55b", name: "Ultra", facts: ModelFacts(vision: false))
@@ -192,7 +199,7 @@ struct AssistantAppsAndMacUseTests {
     #expect(ModelModality.saved(nil) == .multimodal && ModelModality.saved("nonsense") == .multimodal)
     #expect(ModelModality.saved("all") == .all)
     #expect(ModelModality.multimodal.lists(vision) && !ModelModality.multimodal.lists(text))
-    #expect(ModelModality.multimodal.lists(unknown))
+    #expect(!ModelModality.multimodal.lists(unknown))
     #expect(BuiltInModel.all.allSatisfy { !ModelModality.multimodal.lists(HarnessModel(id: $0.modelID, name: $0.displayName)) })
     #expect([vision, text, unknown].allSatisfy(ModelModality.all.lists))
   }

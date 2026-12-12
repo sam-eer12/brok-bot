@@ -138,7 +138,7 @@ struct ThinkingTrail: View {
         SlowReplyLine(keepWaiting: { keptWaiting = true }, stop: stop)
       }
     }
-    .animation(Motion.entering(reduce), value: foldedSteps)
+    .animation(Motion.entering(reduce), value: foldedSteps.last?.id)
     .animation(Motion.entering(reduce), value: endedAt)
     .onChange(of: waiting, initial: true) { waitingSince = waiting ? Date() : nil }
     // One wake at the 20-second mark, not a clock: the line needs only that moment.
@@ -153,7 +153,7 @@ struct ThinkingTrail: View {
   /// AffectUI left-rail Chain-of-Thought block showing live provider reasoning text.
   private func reasoningRail(_ text: String) -> some View {
     let isLive = endedAt == nil && !waiting
-    let isLong = text.count > 320 || text.components(separatedBy: .newlines).count > 5
+    let isLong = text.prefix(321).count > 320 || text.prefix(321).filter(\.isNewline).count > 4
     return HStack(alignment: .top, spacing: 10) {
       RoundedRectangle(cornerRadius: 1.5, style: .continuous)
         .fill(isLive ? p.accent.opacity(0.55) : p.line)
@@ -161,24 +161,17 @@ struct ThinkingTrail: View {
         .padding(.leading, 7)
         .padding(.vertical, 2)
       VStack(alignment: .leading, spacing: 6) {
-        if isLong && !expandedReasoning {
-          ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-              VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: text)
-                  .font(AssistantType.meta)
-                  .foregroundStyle(p.secondary)
-                  .textSelection(.enabled)
-                  .fixedSize(horizontal: false, vertical: true)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                Color.clear.frame(height: 1).id("thought-tail")
-              }
-            }
-            .frame(maxHeight: 136)
-            .onChange(of: text.count) { _, _ in
-              if isLive { proxy.scrollTo("thought-tail", anchor: .bottom) }
-            }
+        if !expandedReasoning {
+          ScrollView(.vertical, showsIndicators: false) {
+            Text(verbatim: text)
+              .font(AssistantType.meta)
+              .foregroundStyle(p.secondary)
+              .textSelection(.enabled)
+              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
           }
+          .defaultScrollAnchor(isLive ? .bottom : .top)
+          .frame(maxHeight: 136)
         } else {
           Text(verbatim: text)
             .font(AssistantType.meta)
@@ -189,7 +182,7 @@ struct ThinkingTrail: View {
         }
         if isLong {
           Button(expandedReasoning ? "Show less" : "Show full thought") {
-            withAnimation(AffectMotion.fade) { expandedReasoning.toggle() }
+            withAnimation(Motion.entering(reduce)) { expandedReasoning.toggle() }
           }
           .buttonStyle(AssistantPressStyle())
           .font(UIStyle.micro)
@@ -356,7 +349,6 @@ struct RunTrail: View {
   /// Watched so a board step draws at once; `run.boardInfo` reads it.
   @ObservedObject var tabs: AgentTabBoard
   /// Scrolls the chat to its end while the person is there: a new step is no new text.
-  @Environment(\.chatFollow) private var follow
 
   init(run: AgentRun, browser: BrowserModel, since: Date? = nil, waiting: Bool = false, attempt: Int = 1,
        stop: (() -> Void)? = nil, retry: ((String) -> Void)? = nil) {
@@ -384,8 +376,6 @@ struct RunTrail: View {
         replied: run.transcript.last.map { $0.role == "assistant" && !$0.text.isEmpty } ?? false, stop: stop,
         retry: retry
       )
-      .onChange(of: steps.last?.id) { if run.isActive { follow?() } }
-      .onChange(of: run.thinking.count) { if run.isActive { follow?() } }
     }
   }
 
@@ -400,19 +390,6 @@ struct RunTrail: View {
         id: step.id, label: live ? RunNow.present(label) : label, failed: step.failed != nil,
         computerTask: step.tool.hasPrefix("computer_") ? run.taskID : nil)
     }
-  }
-}
-
-/// Brings the chat's end into view, set only while the person is at the end. A plain key, not
-/// `@Entry`.
-private struct ChatFollowKey: EnvironmentKey {
-  static let defaultValue: (() -> Void)? = nil
-}
-
-extension EnvironmentValues {
-  var chatFollow: (() -> Void)? {
-    get { self[ChatFollowKey.self] }
-    set { self[ChatFollowKey.self] = newValue }
   }
 }
 

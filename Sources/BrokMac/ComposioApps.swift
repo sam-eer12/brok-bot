@@ -444,16 +444,20 @@ import BrokKit
 
   // MARK: tools
 
-  func tools(app: String, query: String?) async throws -> (tools: [ConnectedApps.Tool], total: Int) {
+  func tools(app: String, query: String?, cursor: String? = nil) async throws -> (tools: [ConnectedApps.Tool], total: Int, next: String?) {
     var items = [URLQueryItem(name: "toolkit_slug", value: app), URLQueryItem(name: "limit", value: String(ConnectedApps.listLimit))]
     if let query = query?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty {
       items.append(URLQueryItem(name: "query", value: String(query.prefix(200))))
+    }
+    if let cursor, !cursor.isEmpty {
+      guard cursor.utf8.count <= 2048 else { throw BrokError.invalid("Invalid tool cursor.") }
+      items.append(URLQueryItem(name: "cursor", value: cursor))
     }
     let listed = try await call("GET", "/tools", query: items)
     let blocked = Set(Self.blocked)
     let tools = (listed["items"] as? [[String: Any]] ?? []).compactMap(ConnectedApps.Tool.init)
       .filter { $0.app == app && !blocked.contains($0.slug) }
-    return (tools, max(listed["total_items"] as? Int ?? tools.count, tools.count))
+    return (tools, max(listed["total_items"] as? Int ?? tools.count, tools.count), listed["next_cursor"] as? String)
   }
   /// Composio's current definition of one tool: what the classifier and the card read. One read in
   /// the last few minutes serves again unless `fresh`.
@@ -628,8 +632,10 @@ extension BrowserModel {
         guard tool.app == app else { throw BrokError.invalid(Self.otherApp(slug, owner: tool.app, asked: app)) }
         return ConnectedApps.toolDetail(tool)
       }
-      let listed = try await apps.tools(app: app, query: a["query"] as? String)
-      return ConnectedApps.toolListing(listed.tools, total: listed.total)
+      let listed = try await apps.tools(app: app, query: a["query"] as? String, cursor: a["cursor"] as? String)
+      var page = ConnectedApps.toolListing(listed.tools, total: listed.total)
+      if let next = listed.next, !next.isEmpty { page["next_cursor"] = next }
+      return page
     }
     guard let slug = ConnectedApps.toolSlug(a["tool"] as? String) else {
       throw BrokError.invalid("tool is a tool's slug from connected_app_tools.")
@@ -658,6 +664,14 @@ extension BrowserModel {
     let thread = threadID(forTask: id)
 
     if tool.kind == .read {
+      let args = try JSONSerialization.jsonObject(with: Data(exact.utf8)) as? [String: Any] ?? [:]
+      guard tool.required.allSatisfy({ args[$0] != nil && !(args[$0] is NSNull) }) else {
+        throw BrokError.invalid("Missing required arguments. Check the connected_app_tools schema.")
+      }
+      let request = dispatchRun.transcript.last(where: { $0.role == "you" })?.text ?? ""
+      if app == "gmail" {
+        try (tasks[id]?.gmailReads[account.id] ?? .init()).validate(slug, arguments: args, request: request)
+      }
       tasks[id]?.appsUsed.insert(app)
       // What a connected app returns is the person's data: the chat loses Brok's computer.
       guard notePersonalRead(task: id) else { throw BrokError.invalid(Self.personalMarkFailed) }
@@ -673,7 +687,11 @@ extension BrowserModel {
         else { throw ComposioApps.Refusal(status: 0, message: ConnectedApps.offMessage) }
       }
       guard tasks[id] != nil else { throw BrokError.invalid("The task ended during this operation") }
-      return ConnectedApps.result(tool, response: response)
+      let page = ConnectedApps.readPage(app: app, slug: slug, request: request, arguments: args, response: response)
+      if app == "gmail", page["successful"] as? Bool == true, let data = page["data"] {
+        tasks[id]?.gmailReads[account.id, default: .init()].record(data)
+      }
+      return ConnectedApps.result(tool, response: page)
     }
 
     // A write's card, unattended, reaches confirmAnswer, which defers an exact approval: it

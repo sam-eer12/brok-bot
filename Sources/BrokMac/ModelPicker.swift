@@ -254,6 +254,7 @@ struct ModelPickerView: View {
   @State private var rail: Rail = .harness
   @State private var viewed: Provider = .codex
   @State private var active = 0
+  @State private var keyboardMove = 0
   @State private var legacyOpen: Set<Provider> = []
   @FocusState private var focused: Bool
   @Environment(\.palette) var p
@@ -311,18 +312,15 @@ struct ModelPickerView: View {
         return greyed
       }
     }
-    // Multimodal hides the models known to take text only; the one this chat uses stays, checked.
     let mode = modality
-    let engine = self.engine
-    let chosenID = registry.chosen(engine.provider, engine.model)?.id ?? ClaudeModelID.split(engine.model).base
     return zip(shown, routes).map { Row(provider: provider, model: $0, route: $1) }
-      .filter { mode.lists($0.model) || ($0.provider == engine.provider && $0.model.id == chosenID) }
+      .filter { mode.lists($0.model) }
   }
   /// The models this mode left out of the viewed list (or of every list while searching).
   var hiddenByMode: Int {
     guard modality == .multimodal else { return 0 }
     let shown: [Provider] = searching ? providers : [rail == .brok ? .brok : viewed]
-    return shown.reduce(0) { $0 + registry.models($1).filter(ModelModality.textOnly).count }
+    return shown.reduce(0) { $0 + registry.models($1).filter { !modality.lists($0) }.count }
   }
   var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
   /// Search spans every harness; favourites mix harnesses; otherwise the viewed harness
@@ -330,8 +328,8 @@ struct ModelPickerView: View {
   var items: [Item] {
     // The Backups pane lists no picks: Return and ⌘1–9 do nothing there.
     if rail == .backups && !searching { return [] }
-    let all = providers.flatMap(models)
     if searching {
+      let all = providers.flatMap(models)
       let needle = query.trimmingCharacters(in: .whitespaces)
       return all.filter {
         $0.model.name.localizedCaseInsensitiveContains(needle)
@@ -340,7 +338,7 @@ struct ModelPickerView: View {
           || $0.provider.name.localizedCaseInsensitiveContains(needle)
       }.map(Item.model)
     }
-    if rail == .favorites { return all.filter { favorites.contains($0.id) }.map(Item.model) }
+    if rail == .favorites { return providers.flatMap(models).filter { favorites.contains($0.id) }.map(Item.model) }
     if rail == .brok { return brokRows.map(Item.model) }
     // Brok's own model is listed under Brok, not under the app whose route it borrows.
     let own = models(viewed).filter { !Self.isBroks($0) }
@@ -396,7 +394,8 @@ struct ModelPickerView: View {
                   }
                 }
               }.padding(.horizontal, 6).padding(.vertical, 6)
-            }.onChange(of: active) { _, index in
+            }.onChange(of: keyboardMove) { _, _ in
+              let index = active
               if items.indices.contains(index) { proxy.scrollTo(items[index].id) }
             }
           }
@@ -437,8 +436,8 @@ struct ModelPickerView: View {
 
   var emptyText: String {
     if hiddenByMode > 0 {
-      return searching ? "No multimodal models found. Choose All models to see the text-only ones."
-        : "No multimodal models here. Choose All models to see the text-only ones."
+      return searching ? "No multimodal models found. Choose All models to see other models."
+        : "No multimodal models here. Choose All models to see other models."
     }
     if searching { return "No models found" }
     if rail == .harness { return "\(viewed.name) lists no models yet" }
@@ -640,10 +639,12 @@ struct ModelPickerView: View {
       TextField("Search models…", text: $query).textFieldStyle(.plain).textInputCursor().font(UIStyle.font(13))
         .focused($focused)
         .onKeyPress(.downArrow) {
+          keyboardMove += 1
           active = DestinationSearch.move(active, by: 1, count: items.count)
           return .handled
         }
         .onKeyPress(.upArrow) {
+          keyboardMove += 1
           active = DestinationSearch.move(active, by: -1, count: items.count)
           return .handled
         }
@@ -774,7 +775,7 @@ struct ModelPickerView: View {
       .contentShape(Rectangle())
       .onTapGesture { pick(index) }
       // One moving highlight: hovering moves the keyboard cursor.
-      .onHover { if $0 { active = index } }
+      .modifier(ModelRowHover())
       .help(routeHelp(row))
       // One element whose press picks; with .combine the star, its only button, took the press.
       .accessibilityElement(children: .ignore)
@@ -821,7 +822,7 @@ struct ModelPickerView: View {
       .background(index == active ? KeelPicker.ink(dark, 0.05) : .clear, in: RoundedRectangle(cornerRadius: 8))
       .contentShape(Rectangle())
       .onTapGesture { pick(index) }
-      .onHover { if $0 { active = index } }
+      .modifier(ModelRowHover())
       .accessibilityElement(children: .combine)
       .accessibilityLabel("Legacy models, \(count)").accessibilityValue(open ? "Expanded" : "Collapsed")
       .accessibilityAddTraits(.isButton)
@@ -1238,5 +1239,13 @@ struct EffortLadder: View {
       }
     }
     agent.permission = mode
+  }
+}
+
+private struct ModelRowHover: ViewModifier {
+  @State private var hovered = false
+  func body(content: Content) -> some View {
+    content.background(Color.primary.opacity(hovered ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 8))
+      .onHover { hovered = $0 }
   }
 }

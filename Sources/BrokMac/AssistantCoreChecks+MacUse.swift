@@ -29,7 +29,7 @@ extension AssistantCoreChecks {
     try check(ModelModality.saved("all") == .all, "All models is kept once picked")
     try check(ModelModality.multimodal.lists(vision) && !ModelModality.multimodal.lists(text),
       "Multimodal lists a model that takes pictures and leaves out one the catalog says takes text only")
-    try check(ModelModality.multimodal.lists(unknown), "A model whose inputs nobody published stays listed")
+    try check(!ModelModality.multimodal.lists(unknown), "Unknown inputs require All models")
     try check(BuiltInModel.all.allSatisfy { !ModelModality.multimodal.lists(HarnessModel(id: $0.modelID, name: $0.displayName)) },
       "Brok's own built-in models take text only and are left out")
     try check([vision, text, unknown].allSatisfy(ModelModality.all.lists), "All models lists every one")

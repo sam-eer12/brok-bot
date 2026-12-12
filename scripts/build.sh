@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ "${BROK_NOTARIZE:-0}" = 1 ]; then
+if [ "${BROK_DEV:-0}" = 1 ]; then
+  [ "${BROK_NOTARIZE:-0}" != 1 ] || { echo "Dev builds cannot be notarized for release." >&2; exit 1; }
+  BUILD_ARGS=(-c debug)
+  ARCH="$(uname -m)"
+  BROK_DIST_DIR="${BROK_DIST_DIR:-$PWD/dist/dev}"
+elif [ "${BROK_NOTARIZE:-0}" = 1 ]; then
   BUILD_ARGS=(-c release --arch arm64 --arch x86_64)
   ARCH=universal
 else
@@ -85,6 +90,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 </dict></plist>
 PLIST
+if [ "${BROK_DEV:-0}" = 1 ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.brokbot.mac.dev" \
+    -c "Set :CFBundleDisplayName Brok Bot Dev" "$APP/Contents/Info.plist"
+fi
 # Only a release updates itself, from the newest GitHub release (scripts/release.sh publishes
 # appcast.xml there). A local build has no feed, so it never replaces itself.
 if [ "${BROK_NOTARIZE:-0}" = 1 ]; then

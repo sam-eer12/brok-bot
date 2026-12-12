@@ -1535,31 +1535,14 @@ private struct RelayScrollToEnd: ViewModifier {
   /// The chat follows the reply to its end (`ChatFollowReading`).
   @Binding var following: Bool
   /// Counts the person's sends.
+  let coordinator: ChatScrollCoordinator
   var sent = 0
   var reduce = false
   /// The scroll view's height: a card in the dock under it shrinks it, and the end stays in sight.
   var viewport: CGFloat = 0
   func body(content: Content) -> some View {
-    let lastText: String? = relay.transcript.last?.text
-    let chat: String = relay.threadID
-    let approvals: Int = relay.approvals.count
-    let questions: Int = relay.questionForms.count
-    let consent: Bool = relay.consentWaiting
-    let noCards: Bool = relay.connectCards == nil
-    let noStop: Bool = relay.stopNotice == nil
-    let due: Int = relay.dueReminders.count
-    let missed: Int = relay.missedRuns.count
+    let chat = relay.threadID
     return content
-      .onChange(of: lastText) { if following { toEnd() } }
-      .onChange(of: approvals) { toEnd() }
-      .onChange(of: questions) { toEnd() }
-      .onChange(of: consent) { if consent { toEnd() } }
-      .onChange(of: noCards) { toEnd() }
-      // A Stop's line (or a bare “stop”, which adds no transcript text) and a reminder's card
-      // land at the bottom too; and the chat opens on its newest message.
-      .onChange(of: noStop) { toEnd() }
-      .onChange(of: due) { toEnd() }
-      .onChange(of: missed) { toEnd() }
       .onChange(of: viewport) { if following { toEnd() } }
       .onChange(of: sent) { glide() }
       // Another chat opens at its end, whatever the reader did in the last one.
@@ -1570,11 +1553,13 @@ private struct RelayScrollToEnd: ViewModifier {
       .onAppear { DispatchQueue.main.async { toEnd() } }
       .overlay(alignment: .bottom) { JumpToLatest(shown: !following, reduce: reduce, action: glide).padding(.bottom, 10) }
   }
-  private func toEnd() { proxy.scrollTo("end", anchor: .bottom) }
+  private func toEnd() { coordinator.request(proxy, following: $following) }
   /// Back to the end in one glide, and following again.
   private func glide() {
     following = true
+    coordinator.returningUntil = reduce ? nil : Date().addingTimeInterval(0.25)
     withAnimation(reduce ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+    toEnd()
   }
 }
 
@@ -1624,21 +1609,40 @@ private struct ChatFollowsEnd: ViewModifier {
 private struct ChatFollowReading: ViewModifier {
   let viewport: CGFloat
   @Binding var following: Bool
-  @State private var last = ChatScrollMark()
+  let last: ChatScrollCoordinator
+  let scroll: ScrollViewProxy
   func body(content: Content) -> some View {
     content.onGeometryChange(for: CGRect.self) { proxy in
       proxy.frame(in: .named(brokChatSpace))
     } action: { frame in
       // The column's top moves only when the reader (or a scroll to the end) does: up is negative.
       let moved: CGFloat = last.top.map { $0 - frame.minY } ?? 0
+      let changed = last.height != frame.height
+      last.height = frame.height
       last.top = frame.minY
       guard viewport > 0 else { return }
       let next: Bool = TurnActivity.follows(following, gap: frame.maxY - viewport, moved: moved)
       if next != following { following = next }
+      if changed && next { last.request(scroll, following: $following) }
     }
   }
 }
-private final class ChatScrollMark { var top: CGFloat? }
+@MainActor private final class ChatScrollCoordinator {
+  var top: CGFloat?
+  var height: CGFloat?
+  var returningUntil: Date?
+
+  func request(_ proxy: ScrollViewProxy, following: Binding<Bool>) {
+    StreamRenderScheduler.shared.schedule(self) { [weak self] in
+      guard let self, following.wrappedValue else { return }
+      if let until = self.returningUntil, until > Date() {
+        self.request(proxy, following: following)
+        return
+      }
+      proxy.scrollTo("end", anchor: .bottom)
+    }
+  }
+}
 
 /// Runs `action` after the draft changes, as `.onChange` would, without redrawing the view it
 /// is on: only this modifier follows the draft.
@@ -1683,6 +1687,8 @@ struct RelayPanelView: View {
   /// than 24 points stops that until the person scrolls back within 150 points of the end, uses
   /// the button over the chat's foot, or sends (`ChatFollowReading`).
   @State private var following = true
+  @State private var scrollCoordinator = ChatScrollCoordinator()
+  @State private var composerFrame = CGRect.zero
   /// The person's sends, counted: each glides the chat to its end once (`RelayScrollToEnd`).
   @State private var sent = 0
   /// The scroll view's visible height, for `following`.
@@ -1824,7 +1830,7 @@ struct RelayPanelView: View {
     }
     .padding(16).frame(maxWidth: full ? AssistantMetrics.column + 32 : .infinity).frame(maxWidth: .infinity)
     .frame(minHeight: viewport, alignment: .top)
-    .modifier(ChatFollowReading(viewport: viewport, following: $following))
+    .modifier(ChatFollowReading(viewport: viewport, following: $following, last: scrollCoordinator, scroll: proxy))
     // The person's bubbles wear the avatar's tint; a team chat has no one avatar, so keeps the wash.
     .environment(\.personBubbleTint, p.assistantTint(relay.team.active?.colour))
   }
@@ -2084,7 +2090,6 @@ struct RelayPanelView: View {
         ScrollViewReader { proxy in
           ScrollView {
             chatColumn(proxy)
-              .environment(\.chatFollow, following ? { proxy.scrollTo("end", anchor: .bottom) } : nil)
             // Another assistant's chat replaces this one at once (inside the 0.12 s swap): no part
             // of the chat slides, and its layout never animates.
           }
@@ -2092,7 +2097,7 @@ struct RelayPanelView: View {
             .scrollIndicators(.never)
             .brokHintViewport([.asksBefore, .checkIns])
             .modifier(ChatFollowsEnd(viewport: $viewport))
-            .modifier(RelayScrollToEnd(relay: relay, proxy: proxy, following: $following, sent: sent, reduce: reduceMotion,
+            .modifier(RelayScrollToEnd(relay: relay, proxy: proxy, following: $following, coordinator: scrollCoordinator, sent: sent, reduce: reduceMotion,
                                        viewport: viewport))
             // No rule under the header row, which holds the chat's picture and name: a message
             // scrolling up to it fades out, so a cut bubble never reads as a line under the name.
@@ -2108,6 +2113,7 @@ struct RelayPanelView: View {
           // Only the composer follows the draft: a keystroke never redraws the chat above it.
           if controller.callMode { CallView(controller: controller, relay: relay, p: p) } else {
             Observing(surface.composerDraft) { composer }
+              .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { composerFrame = $0 }
           }
         }.modifier(FullComposerCard(full: full, p: p))
       }
@@ -2716,16 +2722,18 @@ struct RelayPanelView: View {
       let words = target.map { DraftQuote.draft(quoting: $0.text, before: typedWords) } ?? typedWords
       withAnimation(MessageMotion.reply) { surface.replyingTo = nil }
       // The new bubble comes up from the bar (ArrivingBubble).
-      SendMotion.last = words
+      let previous = relay.transcript.last(where: { $0.role == "you" })?.id
       sent += 1
       relay.ask(words, attachments: attachments, interrupt: interrupt, page: sentPage())
+      if let message = relay.transcript.last(where: { $0.role == "you" }), message.id != previous {
+        SendMotion.register(message.id, from: composerFrame)
+      }
       // Chatting with an AI app ready ends the first launch's welcome.
       if !needsAgent { RelayOrchestrator.setSetting(true, forKey: WelcomeFlowView.welcomedKey) }
       // A send that did not reach the chat (refused on the way) gives its words back to the bar.
       if relay.lastError != nil, surface.draft.isEmpty, !landed(words) {
         surface.draft = typedWords
         surface.replyingTo = target
-        SendMotion.last = nil
         relay.lastError = ComposerGuard.notSent
       }
     }
@@ -3101,35 +3109,39 @@ struct AutomaticTurnLine: View {
   }
 }
 
-/// The words the person just sent, so their new bubble comes up from the message bar (0.16 s
-/// `enter`, a fade and a rise from 24 points lower). Only that one bubble moves.
-@MainActor enum SendMotion {
-  static var last: String?
+@MainActor private enum SendMotion {
+  static var origins: [String: CGRect] = [:]
+  static func register(_ id: String, from frame: CGRect) {
+    guard !frame.isEmpty else { return }
+    origins[id] = frame
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { origins[id] = nil }
+  }
 }
 
-/// The newest bubble's arrival from the message bar; under Reduce Motion a 0.10 s fade.
 @MainActor private struct ArrivingBubble: ViewModifier {
-  let text: String
-  @State private var lift: CGFloat
-  @State private var shown: Double
+  let id: String
+  @State private var offset = CGSize.zero
+  @State private var shown: Bool
   @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
   @Environment(\.brokReducedEffects) private var previewReducedEffects
-  init(text: String) {
-    self.text = text
-    let arriving: Bool = SendMotion.last == text
-    _lift = State(initialValue: arriving ? 24 : 0)
-    _shown = State(initialValue: arriving ? 0 : 1)
+  init(id: String) {
+    self.id = id
+    _shown = State(initialValue: SendMotion.origins[id] == nil)
   }
   func body(content: Content) -> some View {
-    content.offset(y: lift).opacity(shown)
-      .onAppear {
-        guard SendMotion.last == text else { return }
-        SendMotion.last = nil
-        let reduce: Bool = systemReduceMotion || previewReducedEffects
-        if reduce { lift = 0 }
-        withAnimation(Motion.entering(reduce)) {
-          lift = 0
-          shown = 1
+    content.offset(offset).opacity(shown ? 1 : 0)
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+        guard !shown else { return }
+        guard let start = SendMotion.origins.removeValue(forKey: id) else { shown = true; return }
+        let reduce = systemReduceMotion || previewReducedEffects
+        if !reduce {
+          offset = CGSize(width: start.midX - frame.midX, height: start.midY - frame.midY)
+        }
+        DispatchQueue.main.async {
+          withAnimation(reduce ? .easeOut(duration: 0.1) : .spring(response: 0.34, dampingFraction: 0.88, blendDuration: 0.12)) {
+            offset = .zero
+            shown = true
+          }
         }
       }
   }
@@ -3571,7 +3583,7 @@ private struct RelayMessages: View {
         }
       }
     }
-    .modifier(ArrivingBubble(text: message.text))
+    .modifier(ArrivingBubble(id: message.id))
   }
 
   /// A reply: the chat's assistant's words (a group message with its name in a team

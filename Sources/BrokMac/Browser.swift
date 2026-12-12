@@ -623,6 +623,7 @@ struct BrowserTask {
   /// (OutsideContent.swift); a new run on the task starts with none.
   var appRun = ""
   var appsUsed: Set<String> = []
+  var gmailReads: [String: ConnectedApps.GmailReadScope] = [:]
   /// Emails and messages sent in this task (Connections); at the limit the person is asked
   /// before more may be sent.
   var sends = 0
