@@ -60,7 +60,7 @@ public struct ModelCatalog: Sendable {
         let cost = m["cost"] as? [String: Any]
         let input = (m["modalities"] as? [String: Any])?["input"] as? [String] ?? []
         let facts = ModelFacts(
-          tools: true, vision: m["attachment"] as? Bool == true || input.contains("image"), reasoning: m["reasoning"] as? Bool == true,
+          tools: true, vision: input.contains("image"), reasoning: m["reasoning"] as? Bool == true,
           context: ((m["limit"] as? [String: Any])?["context"] as? NSNumber)?.intValue,
           input: (cost?["input"] as? NSNumber)?.doubleValue, output: (cost?["output"] as? NSNumber)?.doubleValue,
           released: (m["release_date"] as? String).flatMap { plain($0) ? $0 : nil })
