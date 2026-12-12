@@ -686,6 +686,7 @@ import BrokKit
     return [
       "runs": recent.map(\.threadID).compactMap { try? status(of: $0, detailed: false) },
       "working": relay.childRuns.filter(\.isActive).count,
+      "project_source": "Locally registered Brok projects only. Use connected GitHub for repository inventory.",
       "projects": browser.shareableProjects.prefix(80).map { ["id": $0.id, "name": $0.name] },
       "agents": Provider.allCases.filter { $0.thinksForBrok && agent.available[$0] != nil }.map(\.name),
     ]

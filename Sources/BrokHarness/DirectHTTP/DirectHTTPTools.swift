@@ -93,7 +93,7 @@ struct DirectHTTPTools {
             let result = try LocalSocket.request(payload, capability: capability, hold: hold)
             let text = AgentPrivacy.redact(jsonString(result))
             guard text.utf8.count <= 8_000_000 else { throw DirectHTTPError.invalid("The tool result is too large.") }
-            continuation.resume(returning: (Self.capped(text, to: Self.resultCap), result["error"] != nil))
+            continuation.resume(returning: (Self.capped(text, to: Self.resultCap), (result["error"] != nil && !(result["error"] is NSNull)) || result["ok"] as? Bool == false))
           } catch { continuation.resume(throwing: error) }
         }
       }

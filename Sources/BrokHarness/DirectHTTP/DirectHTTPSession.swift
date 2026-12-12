@@ -147,6 +147,9 @@ actor DirectHTTPSession: EngineSession {
     }
     var handled = Set<String>()
     var toolCount = 0
+    var connectorUsed = false
+    var resumedConnector = false
+    var requestedSplit = false
     // Any words the model wrote this turn; none means a finish summary stands in as the reply.
     var said = false
     var echoReasoning = host != "api.groq.com"
@@ -255,6 +258,32 @@ actor DirectHTTPSession: EngineSession {
         let local = DirectHTTPCompatibility.localCall(reply.text) {
         calls = [local]
       }
+      // Ask for a smaller plan before admitting any operation. Never replay a write.
+      let connectorCount = try calls.reduce(into: 0) { count, offered in
+        let call = try tools.resolved(offered)
+        if call.isConnector { count += 1 }
+      }
+      let oversized = connectorCount > 0 && calls.count > 8
+      let unfinished = calls.isEmpty && !reply.cut && connectorUsed &&
+        ConnectedApps.progressOnly(reply.text)
+      if oversized || unfinished {
+        if oversized && requestedSplit {
+          throw DirectHTTPError.invalid("The provider repeated an oversized connector batch. No calls in that batch ran.")
+        }
+        if unfinished && resumedConnector {
+          throw DirectHTTPError.invalid("The provider stopped before reporting connector results.")
+        }
+        requestedSplit = requestedSplit || oversized
+        resumedConnector = resumedConnector || unfinished
+        let reminder = oversized
+          ? "That batch did not run. Split it into at most eight calls per round."
+          : "Continue the pending reads. Report verified results or the specific blocker. Do not repeat writes."
+        let correction = ["role": "user", "content": reminder + " Keep the original account, filters and full requested scope. Local projects are not GitHub inventory."]
+        messages.append(correction)
+        responseInput.append(correction)
+        events.yield(.newMessage)
+        continue
+      }
       if calls.isEmpty { return reply.cut ? .maxTokens : .endTurn }
       toolCount += calls.count
       guard toolCount <= DirectHTTPShared.maxToolCalls else { throw DirectHTTPError.invalid("The provider reached the limit of \(DirectHTTPShared.maxToolCalls) tool calls in this turn.") }
@@ -282,6 +311,7 @@ actor DirectHTTPSession: EngineSession {
       messages.append(assistant)
       for offered in calls {
         let call = try tools.resolved(offered)
+        if call.isConnector { connectorUsed = true }
         try Task.checkCancellation()
         try await checkConnection()
         guard await beginTool(call.id, call.name, call.arguments) else { throw CancellationError() }
