@@ -1089,7 +1089,7 @@ struct AssistantWelcomeHeader: View {
 
 /// The part of a streaming reply to show now (`PacedReveal`): a steady pace a little behind what
 /// has arrived, at least 90 characters a second, worked off within 0.4 seconds while it streams
-/// and 0.3 seconds after it ends. It ticks 30 times a second only while text is left to show,
+/// and 0.3 seconds after it ends. It ticks on display refresh only while text is left to show,
 /// and only this small object changes, so the chat around it does not redraw for the pace.
 @MainActor final class PacedTextModel: ObservableObject {
   @Published private(set) var shown: String
@@ -1099,19 +1099,35 @@ struct AssistantWelcomeHeader: View {
   private var grewAt = Date()
   private var finishAt: Date?
   private var lastTick: Date?
-  private var timer: Timer?
+  private var source: String
+  private var published: Int
+  private var scheduled = false
 
   /// `live`: the reply arrives now, so it starts from nothing; one already there starts whole.
   init(text: String, live: Bool) {
+    source = text
+    published = live ? 0 : text.count
     characters = Array(text)
     count = live ? 0 : characters.count
     shown = live ? "" : text
   }
 
   func update(text: String, streaming: Bool, reduce: Bool) {
-    let next: [Character] = Array(text)
-    if next.count != characters.count { grewAt = Date() }
-    characters = next
+    if text != source {
+      grewAt = Date()
+      // Re-segment the last grapheme too: a combining mark may arrive separately.
+      if !characters.isEmpty, text.utf8.starts(with: source.utf8) {
+        let last = characters.removeLast()
+        let offset = source.utf8.count - last.utf8.count
+        let tail = String(decoding: text.utf8.dropFirst(offset), as: UTF8.self)
+        if published > characters.count && tail.first != last { published = 0 }
+        characters.append(contentsOf: tail)
+      } else {
+        characters = Array(text)
+        published = 0
+      }
+      source = text
+    }
     self.streaming = streaming
     if streaming {
       finishAt = nil
@@ -1130,29 +1146,28 @@ struct AssistantWelcomeHeader: View {
   }
 
   func stop() {
-    timer?.invalidate()
-    timer = nil
+    scheduled = false
+    StreamRenderScheduler.shared.cancel(self)
   }
 
   private func start() {
-    guard timer == nil else { return }
+    guard !scheduled else { return }
+    scheduled = true
     lastTick = nil
-    let ticker = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
-      MainActor.assumeIsolated {
-        guard let self else {
-          timer.invalidate()
-          return
-        }
-        self.tick()
-      }
+    scheduleTick()
+  }
+
+  private func scheduleTick() {
+    StreamRenderScheduler.shared.schedule(self) { [weak self] in
+      guard let self, self.scheduled else { return }
+      self.tick()
+      if self.scheduled { self.scheduleTick() }
     }
-    RunLoop.main.add(ticker, forMode: .common)
-    timer = ticker
   }
 
   private func tick() {
     let now = Date()
-    let since: TimeInterval = lastTick.map { now.timeIntervalSince($0) } ?? (1.0 / 30)
+    let since: TimeInterval = lastTick.map { now.timeIntervalSince($0) } ?? (1.0 / 60)
     let elapsed: TimeInterval = min(PacedReveal.maxStepSeconds, max(0, since))
     lastTick = now
     let holdTail: Bool = now.timeIntervalSince(grewAt) < PacedReveal.tailSettles
@@ -1164,7 +1179,11 @@ struct AssistantWelcomeHeader: View {
   }
 
   private func publish() {
-    let next = String(characters.prefix(count))
-    if next != shown { shown = next }
+    if published == 0 || count < published {
+      shown = count == characters.count ? source : String(characters.prefix(count))
+    } else if published < count {
+      shown.append(contentsOf: characters[published..<count])
+    }
+    published = count
   }
 }

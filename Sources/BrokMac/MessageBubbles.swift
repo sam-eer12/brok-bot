@@ -103,13 +103,13 @@ struct PacedReplyPieces<Row: View>: View {
     self.row = row
     // A reply that has only begun is paced from its first word; one that is long already (the
     // chat opened mid-reply) starts whole and paces only what comes next.
-    let live: Bool = streaming && text.count < 80
+    let live: Bool = streaming && text.prefix(80).count < 80
     _model = StateObject(wrappedValue: PacedTextModel(text: text, live: live))
   }
   private var reduce: Bool { systemReduceMotion || previewReducedEffects }
   var body: some View {
     // A tag half written is hidden only while more words are to come.
-    let partial: Bool = streaming || model.shown.count < text.count
+    let partial: Bool = streaming || model.shown.utf8.count < text.utf8.count
     ReplyPieces(text: partial ? ChatBubbles.withoutPartialTag(model.shown) : model.shown, spacing: spacing, row: row)
       .onAppear { model.update(text: text, streaming: streaming, reduce: reduce) }
       .onChange(of: text) { _, now in model.update(text: now, streaming: streaming, reduce: reduce) }
