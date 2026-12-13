@@ -18,14 +18,15 @@ import BrokKit
 ///   200; a repeat (same Idempotency-Key, or the same body in the same ten minutes) fires no second turn.
 /// One registered hook: its name for the prompt's source line, and the SHA-256 of its
 /// secret (the secret itself is shown once and never kept).
-public struct RelayHookEntry: Identifiable, Codable, Equatable {
+public struct RelayHookEntry: Identifiable, Codable, Equatable, Sendable {
   public var id = UUID().uuidString
   public var name: String
   public var secretDigest: String
   public var createdAt = Date()
 }
 
-final class RelayHookServer {
+/// Every property is a `let` set in `init`; connections are served on `io`.
+final class RelayHookServer: Sendable {
   static let switchKey = "brok.relay.hooks"
   /// The longest request head read before it must end.
   static let headLimit = 16 * 1024

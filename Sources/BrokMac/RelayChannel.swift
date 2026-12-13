@@ -56,7 +56,10 @@ extension RelayOrchestrator {
     // A tagged turn answers the message that tagged it; the person who tagged is not a bot to tag.
     post.re = record.mention?.post ?? Self.handoffPostID(record.id)
     if case .byPerson = record.mention {} else { post.mentions = [record.from] }
-    let result = record.result ?? (record.state == .expired ? "It waited a day for a free seat and never ran. Ask again." : "")
+    // Never an empty post: a closed hand-off always says how it ended, so its asker hears back.
+    let result = record.result.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+      ?? (record.state == .expired ? "It waited a day for a free seat and never ran. Ask again."
+        : record.state == .done ? "It finished without writing a reply." : "It could not finish.")
     if let words = channelWords(result, personal: agent.readsPersonal(thread: record.threadID), into: origin,
                                 limit: record.side == nil ? Self.channelCap : HandoffLedger.resultLimit) {
       post.text = words
