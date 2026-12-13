@@ -20,7 +20,7 @@ public struct ExternalSubagent: Identifiable, Equatable, Sendable {
 /// Serial-use cache, run with the session scan. It reads only logs inside the session's own
 /// harness folder: each helper's 64 KiB tail (for its state), Claude Code's small `.meta.json`
 /// (for its description) and the first line of Codex files beside the session (once per file).
-public struct ExternalSubagentReader {
+public struct ExternalSubagentReader: Sendable {
   /// The newest helpers kept per session.
   public static let limit = 12
   /// A helper whose file has not changed for this long has stopped, whatever its last line says.

@@ -15,7 +15,7 @@ public enum TaskClock {
 
 /// Which runs the sidebar's At work card lists, in what order, and how finished rows fade.
 public enum AtWorkList {
-  public struct Item: Equatable {
+  public struct Item: Equatable, Sendable {
     public var id: String
     public var outcome: RunRecord.Outcome
     public var startedAt: Date
@@ -143,7 +143,7 @@ extension ModelBadge {
 
 /// What an agent is doing this second, read from one CLI event or tool call. Paths, commands and
 /// queries come from the model (untrusted): they are shortened and only ever shown as plain text.
-public struct RunActivity: Equatable {
+public struct RunActivity: Equatable, Sendable {
   /// A short tool key: read, edit, command, test, build, search, web, browser, tool.
   public var tool: String
   /// Present tense for the panel's Now line: "Editing Sources/App.swift".
@@ -347,8 +347,8 @@ public enum RunNow {
 
 /// What a run may touch, as chips in the task panel's header. Fixed when the run starts.
 public enum TaskPermissions {
-  public enum Kind: String, CaseIterable { case pages, act, signIns, edits, mac }
-  public struct Chip: Equatable, Identifiable {
+  public enum Kind: String, CaseIterable, Sendable { case pages, act, signIns, edits, mac }
+  public struct Chip: Equatable, Identifiable, Sendable {
     public var kind: Kind
     public var on: Bool
     public var label: String

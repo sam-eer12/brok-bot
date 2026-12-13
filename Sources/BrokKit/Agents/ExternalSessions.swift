@@ -216,7 +216,7 @@ public enum HarnessProcessDiscovery {
 
 /// Serial-use cache. Polls read at most a head and a 512 KiB tail of changed, open logs.
 /// Closed logs and completed Codex turns disappear immediately; old history cannot look live.
-public struct ExternalSessionReader {
+public struct ExternalSessionReader: Sendable {
   private struct Cached {
     var stamp: String
     var session: ExternalSession?

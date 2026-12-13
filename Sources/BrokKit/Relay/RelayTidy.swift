@@ -14,8 +14,8 @@ public enum RelayTidy {
   /// A tidy pass waits at least this long after the previous one.
   public static let interval: TimeInterval = 20 * 3600
 
-  public struct Reply: Codable {
-    public struct Merge: Codable {
+  public struct Reply: Codable, Sendable {
+    public struct Merge: Codable, Sendable {
       public var text: String
       public var because: String
       public var drop: [String]
