@@ -1,7 +1,7 @@
 import Foundation
 
 /// Background features that send data to the user's agent provider. Each can be turned off in Settings.
-public enum AgentFeature: String, CaseIterable {
+public enum AgentFeature: String, CaseIterable, Sendable {
   case routing, timeline, proofreading, recall, outcome, projectGrouping
   public var title: String {
     switch self {

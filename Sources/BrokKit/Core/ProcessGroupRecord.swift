@@ -2,10 +2,10 @@ import Foundation
 
 /// The process groups one Brok started, kept on disk (ProcessGroup.recordDirectory, one file per
 /// Brok) so the next launch can end the ones a crash, or a CLI that ignored the quit, left running.
-public struct ProcessGroupRecord: Codable, Equatable {
+public struct ProcessGroupRecord: Codable, Equatable, Sendable {
   /// One process. A pid alone can belong to an unrelated process after a reboot or a long gap;
   /// the start time tells them apart.
-  public struct Member: Codable, Hashable {
+  public struct Member: Codable, Hashable, Sendable {
     public var pid: Int32
     /// The kernel's start time, in microseconds since 1970.
     public var started: UInt64
@@ -15,7 +15,7 @@ public struct ProcessGroupRecord: Codable, Equatable {
     }
   }
   /// What the kernel says about a process that runs now.
-  public struct Live: Equatable {
+  public struct Live: Equatable, Sendable {
     public var started: UInt64
     public var pgid: Int32
     public init(started: UInt64, pgid: Int32) {
@@ -23,7 +23,7 @@ public struct ProcessGroupRecord: Codable, Equatable {
       self.pgid = pgid
     }
   }
-  public struct Group: Codable, Equatable {
+  public struct Group: Codable, Equatable, Sendable {
     public var pgid: Int32
     /// The members seen when the record was last written, the leader among them while it ran.
     public var members: [Member]

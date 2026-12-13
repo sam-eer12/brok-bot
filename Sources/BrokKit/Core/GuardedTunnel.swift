@@ -89,7 +89,7 @@ final class GuardedTunnel: @unchecked Sendable {
   private func readClient() {
     client.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, done, error in
       guard phase != .closed else { return }
-      let next = { [self] in
+      let next: @Sendable () -> Void = { [self] in
         guard phase != .closed, phase != .closing else { return }
         if error != nil || (done && phase != .piping) { close(); return }
         if done {
@@ -123,7 +123,7 @@ final class GuardedTunnel: @unchecked Sendable {
         if let data { upstreamReply.append(data) }
         return upstreamAnswered(opened, remote, failed: error != nil || done)
       }
-      let next = { [self] in
+      let next: @Sendable () -> Void = { [self] in
         guard phase != .closed else { return }
         if error != nil { close(); return }
         if done {

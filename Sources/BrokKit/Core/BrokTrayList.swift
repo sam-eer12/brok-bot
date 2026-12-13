@@ -8,7 +8,7 @@ import Foundation
 /// built from the run ledger (which survives the hub's trim and a relaunch) merged with live hub
 /// runs. Brok's own turns are not tasks and never show. It wraps `AtWorkList`'s idea of waiting.
 public enum BrokTrayList {
-  public struct Item: Equatable {
+  public struct Item: Equatable, Sendable {
     /// The task's thread id (one chip per thread: its latest run).
     public var id: String
     public var title: String

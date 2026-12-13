@@ -1,6 +1,6 @@
 import Foundation
 
-public struct RouteDecision: Codable {
+public struct RouteDecision: Codable, Sendable {
   public var mode: String
   public var project_id: String?
   public var candidates: [String]
@@ -18,7 +18,7 @@ public struct RouteDecision: Codable {
     }
   }
 }
-public struct Episode: Codable, Identifiable {
+public struct Episode: Codable, Identifiable, Sendable {
   public var id: String = UUID().uuidString
   public var title: String
   public var summary: String
@@ -29,7 +29,7 @@ public struct Episode: Codable, Identifiable {
     self.visitIDs = visitIDs
   }
 }
-public struct DayTimeline: Codable {
+public struct DayTimeline: Codable, Sendable {
   public var headline: String
   public var episodes: [Episode]
   public var generatedAt: Date = Date()
@@ -53,7 +53,7 @@ public struct DayTimeline: Codable {
     }
   }
 }
-public struct ProjectNote: Codable {
+public struct ProjectNote: Codable, Sendable {
   public var projectID: String
   public var summary: String
   public var purpose: String
@@ -131,7 +131,7 @@ public enum MacScriptPolicy {
   }
 }
 
-public struct TurnSummary: Codable {
+public struct TurnSummary: Codable, Sendable {
   public var kind: String
   public var question: String
   public var choices: [String]
