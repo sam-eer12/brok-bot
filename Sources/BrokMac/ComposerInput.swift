@@ -163,7 +163,8 @@ final class ComposerTextView: NSTextView {
   private let storage = NSTextStorage()
   private let layout = NSLayoutManager()
   private let container = NSTextContainer(size: .zero)
-  private var observer: NSObjectProtocol?
+  /// Main-actor only, except the read in `deinit`, when nothing else can reach it.
+  nonisolated(unsafe) private var observer: NSObjectProtocol?
   private var needsSnapshot = true
   private var fallbackFont: NSFont?
   private var heights: [(width: CGFloat, height: CGFloat)] = []

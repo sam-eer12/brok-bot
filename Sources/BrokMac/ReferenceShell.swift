@@ -741,7 +741,8 @@ private struct ThreadOlderKey: Equatable {
 
 /// Unchanged replies keep their native text and selection while the composer or another
 /// reply changes. Run traces and edit review observe their own live state outside this leaf.
-struct ThreadMessageContent: View, Equatable {
+/// SwiftUI compares views on the main actor only.
+struct ThreadMessageContent: View, @preconcurrency Equatable {
   let message: AgentMessage
   let placeholder: String
   let userWidth: CGFloat

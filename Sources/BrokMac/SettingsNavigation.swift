@@ -14,7 +14,10 @@ struct SettingsNavigation {
   /// The key at `depth`, or nil: in [id, "routines"], key(0) is the id and key(1) "routines".
   func key(_ depth: Int) -> String? { path.indices.contains(depth) ? path[depth] : nil }
 }
-private struct SettingsNavigationKey: EnvironmentKey { static let defaultValue = SettingsNavigation() }
+private struct SettingsNavigationKey: EnvironmentKey {
+  /// Only no-op closures and an empty path, never changed.
+  nonisolated(unsafe) static let defaultValue = SettingsNavigation()
+}
 extension EnvironmentValues {
   var settingsNavigation: SettingsNavigation {
     get { self[SettingsNavigationKey.self] }

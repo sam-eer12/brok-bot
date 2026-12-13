@@ -11,7 +11,7 @@ struct HandoffRows: View {
   @Environment(\.palette) var p
 
   /// Once the asking assistant's turn has the result, its reply says it: only a failure keeps the card.
-  static func showsCard(_ record: AssistantHandoff) -> Bool {
+  nonisolated static func showsCard(_ record: AssistantHandoff) -> Bool {
     record.state == .failed || (record.state == .done && record.reported != true)
   }
 
@@ -91,7 +91,7 @@ struct HandoffStatusLine: View {
     default: return "Hand-off to \(name): " + words(now: now)
     }
   }
-  static func clock(_ seconds: TimeInterval) -> String {
+  nonisolated static func clock(_ seconds: TimeInterval) -> String {
     let total = max(0, Int(seconds))
     return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
       : String(format: "%d:%02d", total / 60, total % 60)

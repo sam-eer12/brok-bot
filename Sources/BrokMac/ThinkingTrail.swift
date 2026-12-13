@@ -162,16 +162,16 @@ struct ThinkingTrail: View {
         .padding(.vertical, 2)
       VStack(alignment: .leading, spacing: 6) {
         if !expandedReasoning {
-          ScrollView(.vertical, showsIndicators: false) {
-            Text(verbatim: text)
-              .font(AssistantType.meta)
-              .foregroundStyle(p.secondary)
-              .textSelection(.enabled)
-              .fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .defaultScrollAnchor(isLive ? .bottom : .top)
-          .frame(maxHeight: 136)
+          // The compact preview moves with the chat. Expand it to read the full text.
+          let preview = isLive ? text.suffix(1200) : text.prefix(1200)
+          Text(verbatim: String(preview))
+            .font(AssistantType.meta)
+            .foregroundStyle(p.secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxHeight: isLong ? 136 : nil, alignment: isLive ? .bottom : .top)
+            .clipped()
         } else {
           Text(verbatim: text)
             .font(AssistantType.meta)
@@ -325,7 +325,7 @@ struct ThinkingTrail: View {
   }
 
   /// "7s" under a minute, then "1m 05s".
-  static func clock(_ seconds: TimeInterval) -> String {
+  nonisolated static func clock(_ seconds: TimeInterval) -> String {
     let whole = max(0, Int(seconds))
     return whole < 60 ? "\(whole)s" : "\(whole / 60)m " + String(format: "%02d", whole % 60) + "s"
   }
@@ -348,7 +348,6 @@ struct RunTrail: View {
   var retry: ((String) -> Void)? = nil
   /// Watched so a board step draws at once; `run.boardInfo` reads it.
   @ObservedObject var tabs: AgentTabBoard
-  /// Scrolls the chat to its end while the person is there: a new step is no new text.
 
   init(run: AgentRun, browser: BrowserModel, since: Date? = nil, waiting: Bool = false, attempt: Int = 1,
        stop: (() -> Void)? = nil, retry: ((String) -> Void)? = nil) {

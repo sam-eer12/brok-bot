@@ -67,7 +67,7 @@ struct WaitingSessionsRow: View {
   }
 
   /// "now", "4 min", "1 h 5 min".
-  static func waited(_ since: Date, now: Date) -> String {
+  nonisolated static func waited(_ since: Date, now: Date) -> String {
     let minutes = now.timeIntervalSince(since) / 60
     return minutes < 1 ? "now" : SessionStatusWords.duration(minutes)
   }
@@ -131,7 +131,7 @@ struct SessionFinishesCard: View {
 
   /// The app's mark, from the session's id: "claude:…", or "process:opencode:…" for a session
   /// known only by its process.
-  static func provider(_ finish: SessionFinish) -> Provider? {
+  nonisolated static func provider(_ finish: SessionFinish) -> Provider? {
     let parts = finish.sessionID.split(separator: ":").map(String.init)
     let name = parts.first == "process" ? parts.dropFirst().first : parts.first
     return name.flatMap(HarnessDriver.init(rawValue:)).map(Provider.init)

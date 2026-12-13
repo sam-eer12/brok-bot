@@ -378,6 +378,7 @@ private struct AssistantManageRows: View {
   let profile: RelayProfile
   @ObservedObject private var rowState = AssistantRowState.shared
   @State private var renaming = false
+  @State private var confirmingClear = false
   @State private var draft = ""
   @State private var problem: String?
   @FocusState private var focused: Bool
@@ -407,6 +408,25 @@ private struct AssistantManageRows: View {
       SettingsSummaryRow(title: "Rename…", answer: profile.name, hint: "Renames it here", open: startRename) {
         SettingsGlyphTile(systemName: "pencil")
       }
+    }
+    SettingsSummaryRow(
+      title: "Clear chat history…", answer: "Start a fresh chat with \(profile.name).", danger: true,
+      hint: "Asks before clearing this assistant’s chats", open: { confirmingClear = true }
+    ) {
+      SettingsGlyphTile(systemName: "text.bubble").foregroundStyle(p.danger)
+    }
+    .alert("Clear chat history with \(profile.name)?", isPresented: $confirmingClear) {
+      Button("Cancel", role: .cancel) {}
+      Button("Clear chat history", role: .destructive) {
+        do {
+          try relay.clearChatHistory(for: profile.id)
+          ToastCenter.shared.show("Cleared chat history with \(profile.name).")
+        } catch {
+          ToastCenter.shared.show(error.localizedDescription)
+        }
+      }
+    } message: {
+      Text("This permanently deletes your current and past chats with \(profile.name), including queued messages and saved task progress in those chats. You’ll keep the assistant and its settings.")
     }
     if !isMain {
       SettingsSummaryRow(

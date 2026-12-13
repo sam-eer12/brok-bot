@@ -164,6 +164,7 @@ struct TypingRow: View {
   var since: Date? = nil
   /// One wait (a turn): the announcement is said once for each key. nil says nothing.
   var announceKey: String? = nil
+  var stop: (() -> Void)? = nil
   /// It enters 80 ms after the wait begins, so a fast first word never flashes the line.
   @State private var shown = false
   @Environment(\.palette) private var p
@@ -185,6 +186,13 @@ struct TypingRow: View {
         }
       }
       Spacer(minLength: 0)
+      if let stop {
+        Button("Stop", action: stop)
+          .font(UIStyle.font(12)).foregroundStyle(p.secondary)
+          .buttonStyle(AssistantPressStyle())
+          .help("Stop")
+          .accessibilityLabel("Stop \(name)")
+      }
     }
     .padding(.horizontal, 4).padding(.vertical, 2)
     .opacity(shown ? 1 : 0)
@@ -194,7 +202,7 @@ struct TypingRow: View {
       withAnimation(Motion.entering(reduce)) { shown = true }
       if let announceKey { ChatAnnouncement.typing(name, key: announceKey) }
     }
-    .accessibilityElement(children: .ignore)
+    .accessibilityElement(children: stop == nil ? .ignore : .contain)
     .accessibilityLabel(caption ?? "\(name) is typing")
     .accessibilityAddTraits(.updatesFrequently)
   }

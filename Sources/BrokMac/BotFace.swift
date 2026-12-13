@@ -24,11 +24,13 @@ enum BotShapes {
     }
   }
 
-  private static var cache: [String: Path] = [:]
+  private static let cacheLock = NSLock()
+  /// Guarded by `cacheLock`.
+  nonisolated(unsafe) private static var cache: [String: Path] = [:]
   private static func unitPath(_ shape: String) -> Path {
-    if let known = cache[shape] { return known }
+    if let known = cacheLock.withLock({ cache[shape] }) { return known }
     let made = make(shape)
-    cache[shape] = made
+    cacheLock.withLock { cache[shape] = made }
     return made
   }
 

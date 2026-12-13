@@ -171,12 +171,15 @@ private struct GuidanceContextContent: View {
     ]
     for name in windowEvents {
       observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+        // Delivered on the main queue, so the note never leaves the main thread.
+        nonisolated(unsafe) let note = note
         MainActor.assumeIsolated { self?.windowEvent(note) }
       })
     }
     for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification,
                  NSPopover.willShowNotification, NSPopover.didCloseNotification] {
       observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+        nonisolated(unsafe) let note = note
         MainActor.assumeIsolated { self?.transientEvent(note) }
       })
     }

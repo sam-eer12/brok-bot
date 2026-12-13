@@ -261,7 +261,8 @@ final class MessageTextView: NSTextView {
   var selectionOrder: [Int] = []
   var selectionSeparator = "\n\n"
   var suppressMessageSelectionUpdates = false
-  private var windowObservers: [NSObjectProtocol] = []
+  /// Main-actor only, except the read in `deinit`, when nothing else can reach it.
+  nonisolated(unsafe) private var windowObservers: [NSObjectProtocol] = []
 
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
@@ -414,18 +415,20 @@ final class MessageTextView: NSTextView {
 final class MessageLayoutManager: NSLayoutManager {
   override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
     super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
-    // TextKit's drawing override is not actor annotated; NSView display runs on main.
+    // TextKit's drawing override is not actor annotated; NSView display runs on main, so the
+    // manager never leaves the main thread here.
+    nonisolated(unsafe) let manager = self
     MainActor.assumeIsolated {
-      guard let container = textContainers.first, let view = container.textView as? MessageTextView,
+      guard let container = manager.textContainers.first, let view = container.textView as? MessageTextView,
         view.messageSelection?.isActive(in: view.window) == true,
         view.selectedRange().length > 0 else { return }
-      let selectedGlyphs = glyphRange(forCharacterRange: view.selectedRange(), actualCharacterRange: nil)
+      let selectedGlyphs = manager.glyphRange(forCharacterRange: view.selectedRange(), actualCharacterRange: nil)
       let visibleGlyphs = NSIntersectionRange(glyphsToShow, selectedGlyphs)
       guard visibleGlyphs.length > 0 else { return }
       NSGraphicsContext.saveGraphicsState()
       defer { NSGraphicsContext.restoreGraphicsState() }
       NSColor.selectedTextBackgroundColor.setFill()
-      enumerateEnclosingRects(forGlyphRange: visibleGlyphs, withinSelectedGlyphRange: selectedGlyphs,
+      manager.enumerateEnclosingRects(forGlyphRange: visibleGlyphs, withinSelectedGlyphRange: selectedGlyphs,
         in: container) { rect, _ in
           rect.offsetBy(dx: origin.x, dy: origin.y).fill()
         }

@@ -206,7 +206,7 @@ import SwiftUI
   /// Calls `done` at the end of the run loop turn that drew the new messages: after Core
   /// Animation's commit (order 2,000,000). SwiftUI may build them a turn later, so a turn with no
   /// growth waits, up to three.
-  func whenDrawn(_ done: @escaping () -> Void) {
+  func whenDrawn(_ done: @escaping @MainActor () -> Void) {
     let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) {
       [weak self] observer, _ in
       MainActor.assumeIsolated {
