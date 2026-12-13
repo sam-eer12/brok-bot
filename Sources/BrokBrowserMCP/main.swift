@@ -24,14 +24,14 @@ final class CallLine: @unchecked Sendable {
   private let lock = NSLock()
   private var turns = ToolTurns()
   private var next = 0
-  private var held: [Int: () -> Void] = [:]
+  private var held: [Int: @Sendable () -> Void] = [:]
 
   /// Runs `work` on a worker thread when the call's turn comes. Never blocks the caller.
-  func submit(write: Bool, tab: String?, _ work: @escaping () -> Void) {
+  func submit(write: Bool, tab: String?, _ work: @escaping @Sendable () -> Void) {
     lock.lock()
     next += 1
     let id = next
-    let job = { () -> Void in
+    let job: @Sendable () -> Void = {
       DispatchQueue.global(qos: .userInitiated).async {
         work()
         self.finished(id)
@@ -54,9 +54,10 @@ let callLine = CallLine()
 let args = CommandLine.arguments
 let path = args.dropFirst().first ?? ""
 // The user's enabled plugin tools for Relay are written by the host next to the capability.
-let availableTools: [[String: Any]] = ToolSchema.offered(args) + pluginTools()
+// Set once before stdin is read, then only read, from the worker threads too.
+nonisolated(unsafe) let availableTools: [[String: Any]] = ToolSchema.offered(args) + pluginTools()
 // The rarely used tools a relay turn reaches through tools_more and tool_run (ToolGroups).
-let reachableTools: [[String: Any]] = ToolGroups.reachable(ToolSchema.everyTool(args))
+nonisolated(unsafe) let reachableTools: [[String: Any]] = ToolGroups.reachable(ToolSchema.everyTool(args))
 let reachableNames: Set<String> = Set(reachableTools.compactMap { $0["name"] as? String })
 func pluginTools() -> [[String: Any]] {
   guard let i = args.firstIndex(of: "--plugins"), i + 1 < args.count,

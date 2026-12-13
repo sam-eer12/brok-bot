@@ -45,7 +45,8 @@ enum GuestShell {
   }
 
   /// Copies a file into the exchange as `MacGuestShell.outName(id)` for the host to read once.
-  static func fileOut(_ raw: String, id: UUID, mailbox: MacMailbox) async throws -> [String: String] {
+  /// On the main actor with the runtime that owns `mailbox`; only the read leaves it.
+  @MainActor static func fileOut(_ raw: String, id: UUID, mailbox: MacMailbox) async throws -> [String: String] {
     guard let path = MacGuestShell.resolve(raw, home: home) else { throw MacGuestFailure("path must be absolute or start with ~") }
     let data = try await Task.detached(priority: .userInitiated) {
       try regularFile(path, limit: MacGuestShell.fileLimit)
