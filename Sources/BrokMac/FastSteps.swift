@@ -22,7 +22,8 @@ enum FastSteps {
   /// A failed read (a locked Keychain, or Deny in the dialog) is kept too, so one task does not ask
   /// at every step; Settings › Fast steps forgets it. Save replaces the copy.
   private static let keyLock = NSLock()
-  private static var cachedKey: String??
+  /// Guarded by `keyLock`.
+  nonisolated(unsafe) private static var cachedKey: String??
   /// The key once it was read (or saved), else nil. Never reads the Keychain.
   private static var knownKey: String? {
     #if DEBUG
@@ -142,13 +143,14 @@ enum FastSteps {
   }()
 
   #if DEBUG
-  /// Checks answer here instead of the network.
-  static var scripted: (([String: Any], [String: Any]) async throws -> [String: Any])?
+  /// Checks answer here instead of the network. Set before a check's steps start, then only read.
+  nonisolated(unsafe) static var scripted: (nonisolated(nonsending) ([String: Any], [String: Any]) async throws -> [String: Any])?
   #endif
   /// Decisions replayed within this launch when the page and question are unchanged.
   static let cache = ActionCache()
   /// One request of choice questions. Returns the answers, and whether they carry probabilities.
-  static func ask(state: [String: Any], questions: [String: Any]) async throws -> ([String: Any], Bool) {
+  /// Runs on its caller's actor, so the page state and questions never cross to another one.
+  nonisolated(nonsending) static func ask(state: [String: Any], questions: [String: Any]) async throws -> ([String: Any], Bool) {
     #if DEBUG
     if let scripted { return (try await scripted(state, questions), true) }
     #endif

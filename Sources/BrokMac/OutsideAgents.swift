@@ -271,7 +271,7 @@ import SwiftUI
   }
   private func begin(_ grant: AgentGrant, _ browser: BrowserModel) throws -> Session {
     var task = try browser.beginTask(isolated: !grant.usesSignIns, allowActions: grant.allowActions, includeCurrent: false)
-    let allows: (URL) -> Bool = { grant.allows($0) }
+    let allows: @Sendable (URL) -> Bool = { grant.allows($0) }
     task.allows = allows
     browser.tasks[task.capability.task]?.allows = allows
     browser.tasks[task.capability.task]?.pass = TaskPass.begin(taskID: task.capability.task)

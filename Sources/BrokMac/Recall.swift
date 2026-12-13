@@ -120,7 +120,8 @@ final class RecallRunner: @unchecked Sendable {
   @Published var message: String?
   private var searchTask: Task<Void, Never>?
   private var runner: RecallRunner?
-  private var observer: NSObjectProtocol?
+  /// Main-actor only, except the read in `deinit`, when nothing else can reach it.
+  nonisolated(unsafe) private var observer: NSObjectProtocol?
   init() {
     observer = NotificationCenter.default.addObserver(
       forName: .brokHistoryCleared, object: nil, queue: .main

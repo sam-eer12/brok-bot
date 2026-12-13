@@ -71,7 +71,7 @@ enum CheckpointOperation: String {
 /// Only these fixed operations can access both guest identities. The model's command path
 /// continues to run under the shell account.
 @MainActor protocol OwnedHomeCheckpoint: ComputerBackend {
-  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping (Data) -> Void) async throws -> Int
+  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int
 }
 
 /// Docker can accept an unpause and lose its response. The worker exit status describes the

@@ -513,7 +513,7 @@ import BrokHarness
     return nil
   }
 
-  static let claudeManifest: ClaudeManifest? = {
+  nonisolated static let claudeManifest: ClaudeManifest? = {
     guard let url = Bundle.assets.url(forResource: "ClaudeModels", withExtension: "json"),
       let data = try? Data(contentsOf: url)
     else { return nil }
@@ -543,7 +543,7 @@ import BrokHarness
     env["TERM"] = "dumb"
     let arguments = HarnessCommands.update(driver).arguments
     let task = Task { @MainActor in
-      await Task.detached(priority: .utility) { Self.runUpdate(path, arguments, env) }.value
+      await Task.detached(priority: .utility) { [env] in Self.runUpdate(path, arguments, env) }.value
       if driver == .codex {
         CodexAppServerProbe.forget(path)
         CodexAppServer.existing(path)?.reload()
@@ -1040,8 +1040,7 @@ enum ACPProbe {
     guard (try? child.run()) != nil else { return nil }
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     defer { ProcessGroup.terminate(child) }
-    let lock = NSLock()
-    var responses: [Int: Any] = [:]
+    let responses = ExchangeResponses()
     DispatchQueue.global(qos: .utility).async {
       var buffer = Data()
       while case let chunk = output.fileHandleForReading.availableData, !chunk.isEmpty {
@@ -1050,9 +1049,7 @@ enum ACPProbe {
           let line = buffer.prefix(upTo: i)
           buffer.removeSubrange(...i)
           if let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let id = json["id"] as? Int {
-            lock.lock()
-            responses[id] = json["result"] ?? json["error"] ?? NSNull()
-            lock.unlock()
+            responses.lock.withLock { responses.byID[id] = json["result"] ?? json["error"] ?? NSNull() }
           }
         }
         if buffer.count > 4_000_000 { buffer.removeAll() }
@@ -1062,14 +1059,18 @@ enum ACPProbe {
       try? input.fileHandleForWriting.write(contentsOf: Data((ACPMessages.request(id: id, method: method, params: params) + "\n").utf8))
       let deadline = Date().addingTimeInterval(timeout)
       while Date() < deadline {
-        lock.lock()
-        let hit = responses[id]
-        lock.unlock()
-        if let hit { return hit }
+        if let hit = responses.lock.withLock({ responses.byID[id] }) { return hit }
         usleep(30_000)
       }
       return nil
     }
     return body { call($0, $1, $2, timeout: $3) }
   }
+}
+
+/// One exchange's answers by request id, read and written under `lock` only: the reader thread
+/// fills it while the caller polls.
+private final class ExchangeResponses: @unchecked Sendable {
+  let lock = NSLock()
+  var byID: [Int: Any] = [:]
 }
