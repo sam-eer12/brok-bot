@@ -120,24 +120,26 @@ import BrokKit
   nonisolated private static func walk(_ folder: String?, matching query: String) async -> [String] {
     let start = folder ?? home.path
     let needle = query.lowercased()
-    let found = await Task.detached(priority: .userInitiated) { () -> [String] in
-      guard let walker = FileManager.default.enumerator(
-        at: URL(fileURLWithPath: start), includingPropertiesForKeys: [.isDirectoryKey],
-        options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-      var out: [String] = []
-      var seen = 0
-      let deadline = Date().addingTimeInterval(6)
-      for case let url as URL in walker {
-        seen += 1
-        if seen > 60_000 || out.count >= 200 || Date() > deadline { break }
-        if MacFiles.skippedFolders.contains(url.lastPathComponent) || url.lastPathComponent == "Library" {
-          walker.skipDescendants(); continue
-        }
-        if url.lastPathComponent.lowercased().contains(needle) { out.append(url.path) }
-      }
-      return out
-    }.value
+    let found = await Task.detached(priority: .userInitiated) { walkNow(start, needle: needle) }.value
     return found.filter(allowed)
+  }
+  /// The walk itself, on the calling thread: a directory enumerator only iterates synchronously.
+  nonisolated private static func walkNow(_ start: String, needle: String) -> [String] {
+    guard let walker = FileManager.default.enumerator(
+      at: URL(fileURLWithPath: start), includingPropertiesForKeys: [.isDirectoryKey],
+      options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+    var out: [String] = []
+    var seen = 0
+    let deadline = Date().addingTimeInterval(6)
+    for case let url as URL in walker {
+      seen += 1
+      if seen > 60_000 || out.count >= 200 || Date() > deadline { break }
+      if MacFiles.skippedFolders.contains(url.lastPathComponent) || url.lastPathComponent == "Library" {
+        walker.skipDescendants(); continue
+      }
+      if url.lastPathComponent.lowercased().contains(needle) { out.append(url.path) }
+    }
+    return out
   }
 
   /// Newest first, with what helps choose: name, kind, size and when it changed.
