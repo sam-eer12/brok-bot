@@ -108,7 +108,7 @@ struct StartupSettings: View {
   private let packaged = LoginLaunch.packaged
 
   var body: some View {
-    Toggle("Open Brok when you log in", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
+    Toggle("Open Brok when you log in", isOn: Binding(get: { opensAtLogin }, set: { setOpensAtLogin($0) }))
       .disabled(!packaged)
     if packaged {
       HStack(alignment: .firstTextBaseline, spacing: 12) {
