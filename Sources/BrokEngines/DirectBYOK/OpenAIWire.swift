@@ -272,6 +272,33 @@ public enum OpenAIWire {
     return body
   }
 
+  /// The reasoning words in one Chat Completions `delta`. Hosts use `reasoning_content` (DeepSeek,
+  /// Moonshot, vLLM) or `reasoning` (OpenRouter); OpenRouter may instead stream only
+  /// `reasoning_details` pieces, whose `text` or `summary` is the words. Nil when there are none.
+  /// Brok Native's direct session (BrokHarness) reads reasoning through this too.
+  public static func reasoningText(inDelta delta: [String: Any]) -> String? {
+    let direct = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String)
+    if let direct, !direct.isEmpty { return direct }
+    let pieces = (delta["reasoning_details"] as? [[String: Any]] ?? []).compactMap { piece -> String? in
+      guard let chunk = (piece["text"] as? String) ?? (piece["summary"] as? String), !chunk.isEmpty else { return nil }
+      return chunk
+    }
+    return pieces.isEmpty ? nil : pieces.joined()
+  }
+
+  /// The reasoning words in one completed Responses `reasoning` output item: its summary parts,
+  /// then its content parts, each trimmed and separated by a blank line. Nil when there are none.
+  public static func reasoningText(inResponsesItem item: [String: Any]) -> String? {
+    guard item["type"] as? String == "reasoning" else { return nil }
+    let summaries = (item["summary"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }
+    let contents = (item["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }
+    let combined = (summaries + contents)
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }
+      .joined(separator: "\n\n")
+    return combined.isEmpty ? nil : combined
+  }
+
   public static func mapReasoningEffort(_ effort: ModelEffort) -> String? {
     switch effort {
     case .off: return nil
@@ -342,9 +369,7 @@ public enum OpenAIWire {
       }
 
       if let delta = first["delta"] as? [String: Any] {
-        if let reasoning = (delta["reasoning_content"] as? String) ?? (delta["reasoning"] as? String),
-           !reasoning.isEmpty
-        {
+        if let reasoning = OpenAIWire.reasoningText(inDelta: delta) {
           events.append(.thinkingDelta(reasoning))
         }
         if let content = delta["content"] as? String, !content.isEmpty {
