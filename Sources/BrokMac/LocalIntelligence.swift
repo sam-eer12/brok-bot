@@ -10,7 +10,8 @@ import SwiftUI
   @Published var searching = false
   @Published var message: String?
   private var searchTask: Task<Void, Never>?
-  private var observer: NSObjectProtocol?
+  /// Main-actor only, except the read in `deinit`, when nothing else can reach it.
+  nonisolated(unsafe) private var observer: NSObjectProtocol?
   init() {
     observer = NotificationCenter.default.addObserver(
       forName: .brokHistoryCleared, object: nil, queue: .main
@@ -177,7 +178,7 @@ import SwiftUI
         Task { @MainActor in
           guard let self, current == self.generation, self.recording else { return }
           self.latest = Self.joined(self.committed, text)
-          onText(self.latest)
+          self.onText?(self.latest)
         }
       }
     }

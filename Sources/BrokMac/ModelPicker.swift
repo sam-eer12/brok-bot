@@ -1044,7 +1044,7 @@ extension AgentModel {
       }
       guard driver == .brok || driver == .opencode,
         let c = driver == .brok ? ProviderStore.nativeConnection(forModel: route.model, in: connections)
-          : ProviderRun.connection(forModel: route.model, wire: .openai, in: connections)
+          : ProviderRun.connection(forModel: route.model, wire: .openaiChat, in: connections)
       else {
         if driver == .opencode, let note = ProviderStore.shared.unmovedNote(model: route.model) { route.reason = note }
         return route
