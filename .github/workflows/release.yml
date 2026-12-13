@@ -55,7 +55,18 @@ jobs:
           ditto dist/Brok.app "$DMG_STAGE/Brok.app"
           ln -s /Applications "$DMG_STAGE/Applications"
           rm -f dist/Brok-Bot-macOS-arm64.dmg
-          hdiutil create -volname "Brok Bot" -srcfolder "$DMG_STAGE" -ov -format UDZO dist/Brok-Bot-macOS-arm64.dmg
+          for attempt in 1 2 3 4 5; do
+            if hdiutil create -volname "Brok Bot" -srcfolder "$DMG_STAGE" -ov -format UDZO dist/Brok-Bot-macOS-arm64.dmg; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::hdiutil create failed after 5 attempts"
+              exit 1
+            fi
+            echo "hdiutil create failed (attempt $attempt/5); retrying in 5s..."
+            rm -f dist/Brok-Bot-macOS-arm64.dmg
+            sleep 5
+          done
           (cd dist && shasum -a 256 Brok-Bot-macOS-arm64.dmg Brok-Bot-macOS-arm64.zip > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 

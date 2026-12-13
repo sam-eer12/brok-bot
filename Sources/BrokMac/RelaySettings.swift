@@ -1469,7 +1469,7 @@ struct RelayLookSettings: View {
       .accessibilityLabel("State")
       Text(relay.look.states[preview.rawValue].map { "\(preview.title): \($0.formation ?? "") rings, \($0.core ?? relay.look.core.shape) core" } ?? "")
         .role(.meta)
-      SettingsPopUp("Look", selection: Binding(get: { selected }, set: choose),
+      SettingsPopUp("Look", selection: Binding(get: { selected }, set: { choose($0) }),
         choices: (isPreset ? [] : [SettingsChoice(value: "custom", label: "\(relay.look.name) (Brok’s design)")])
           + RelayLook.presets.map { SettingsChoice(value: "preset:" + $0.name, label: $0.name) }, menuWidth: 260)
       Text(credit).role(.meta).fixedSize(horizontal: false, vertical: true)
