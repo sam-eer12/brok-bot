@@ -7,9 +7,9 @@ import BrokKit
 /// model, no files outside a temporary folder. Each unit adds its suite in its own file as an
 /// extension, and one line to `suites`.
 enum AssistantCoreChecks {
-  typealias Check = (_ condition: Bool, _ label: String) throws -> Void
+  typealias Check = @Sendable (_ condition: Bool, _ label: String) throws -> Void
 
-  static let suites: [(String, (Check) throws -> Void)] = [
+  static let suites: [(String, @Sendable (Check) throws -> Void)] = [
     ("receipts", AssistantCoreChecks.receipts),
     ("allowAllLaunch", AssistantCoreChecks.allowAllLaunch),
     ("secureCard", AssistantCoreChecks.secureCard),
@@ -149,7 +149,7 @@ enum AssistantCoreChecks {
   ]
 
   static func run() throws {
-    func check(_ condition: Bool, _ label: String) throws {
+    @Sendable func check(_ condition: Bool, _ label: String) throws {
       guard condition else { throw BrokError.invalid("FAIL: " + label) }
       print("PASS: " + label)
       fflush(stdout)

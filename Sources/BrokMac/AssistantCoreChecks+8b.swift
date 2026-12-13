@@ -16,7 +16,7 @@ extension AssistantCoreChecks {
 
   static func connect(_ check: Check) throws {
     // The logos
-    let letterOnly = ConnectorCatalog.all.map(\.id).filter { !BrandLogo.loads($0) }
+    let letterOnly = MainActor.assumeIsolated { ConnectorCatalog.all.map(\.id).filter { !BrandLogo.loads($0) } }
     try check(letterOnly.isEmpty, "Every one-click app has a logo that loads" + (letterOnly.isEmpty ? "" : ", but not " + letterOnly.joined(separator: ", ")))
 
     // A post for X (`post_draft`)

@@ -1,11 +1,12 @@
 #if DEBUG
+import AppKit
 import Foundation
 import BrokKit
 
 /// No queue (RelaySideSeats.swift) on a real Relay over a throwaway library: a message to a busy
 /// chat takes a side seat at once with nothing queued, its answer posts once under it, a turn past
 /// 150 s moves to the background on an injected clock and its answer posts once, a relaunch between
-/// finishing and posting still posts once, a full cap says so and loses nothing, and a stop ends
+/// finishing and posting still posts once, parallel questions start together, and a stop ends
 /// the right seat.
 extension AssistantCoreChecks {
   static func noQueue(_ check: Check) throws {
@@ -14,10 +15,12 @@ extension AssistantCoreChecks {
         && SideSeat.moves(startedAt: start, now: start.addingTimeInterval(150), moved: false)
         && !SideSeat.moves(startedAt: start, now: start.addingTimeInterval(900), moved: true),
       "no queue: a turn moves at 150 s, once")
-    try check(SideSeat.free(seated: 2, delegated: 0) && !SideSeat.free(seated: 1, delegated: 2) && !SideSeat.free(seated: 3, delegated: 0),
-      "no queue: side seats and delegated runs share the cap of three")
+    try check(SideSeat.free(seated: 1, delegated: 2) && SideSeat.free(seated: 3, delegated: 0),
+      "no queue: three running seats or delegated tasks can be joined by a fourth")
 
     try MainActor.assumeIsolated {
+      // Finish notices consult NSApp even when running the checks from the command line.
+      _ = NSApplication.shared
       guard RelayOrchestrator.shared == nil else {
         try check(false, "no queue: no Relay runs before this suite starts one")
         return
@@ -31,7 +34,7 @@ extension AssistantCoreChecks {
         at: browser.library.root.appendingPathComponent("relay", isDirectory: true), withIntermediateDirectories: true)
       let agent = AgentModel(browser: browser, discoverProviders: false)
       // An AI app to think with, so a message is not held for one; nothing here starts it.
-      agent.available[.claude] = "/nonexistent/brok-check-claude"
+      agent.pin(.opencode, executable: "/nonexistent/brok-check-opencode")
       let relay = RelayOrchestrator.start(agent: agent, browser: browser)
       defer { RelayOrchestrator.releaseForChecks(relay) }
       defer { relay.stopEverything(pause: true) }
@@ -58,7 +61,7 @@ extension AssistantCoreChecks {
         relay.saveHandoffs()
       }
       @MainActor func fakeRun(_ thread: String, _ transcript: [AgentMessage]) -> AgentRun {
-        var spec = RunSpec(threadID: thread, provider: .claude, executable: "/usr/bin/false", model: "", effort: "low", mode: .answer,
+        var spec = RunSpec(threadID: thread, provider: .opencode, executable: "/usr/bin/false", model: "", effort: "low", mode: .answer,
           projectID: nil, projectName: nil, title: "Check", scope: "", autoRouting: false, grants: RunGrants(),
           limits: RunLimits(hard: 600, idle: 600))
         spec.relay = true
@@ -77,6 +80,7 @@ extension AssistantCoreChecks {
 
       // 1. A busy chat and a new message: a side seat starts at once, and nothing is queued.
       relay.sending = true
+      try check(BrokSurface.connected(agent), "no queue: the fake provider is ready")
       try check(relay.working && relay.ask("What's the weather in Lisbon?"), "no queue: a message to a busy chat is taken")
       guard let side = relay.handoffLedger.records.last, side.side == .busy, case .byPerson(let asked)? = side.mention else {
         try check(false, "no queue: a busy chat's message takes a side seat")
@@ -104,7 +108,7 @@ extension AssistantCoreChecks {
       // 3. A turn past 150 s moves to the background on the injected clock; the chat frees.
       // A real run on the hub holds the chat: a sleeping process stands in for the AI app.
       let message = AgentMessage(role: "you", text: "Plan the team offsite")
-      var spec = RunSpec(threadID: chat, provider: .claude, executable: "/bin/sleep", model: "", effort: "low", mode: .answer,
+      var spec = RunSpec(threadID: chat, provider: .opencode, executable: "/bin/sleep", model: "", effort: "low", mode: .answer,
         projectID: nil, projectName: nil, title: "Check", scope: "", autoRouting: false, grants: RunGrants(),
         limits: RunLimits(hard: 600, idle: 600))
       spec.relay = true
@@ -117,7 +121,12 @@ extension AssistantCoreChecks {
         browser.endTask(task.capability.task)
       }
       try check(relay.run === long && relay.working, "no queue: the person's turn holds the chat")
+      var refused = false
+      do { try relay.clearChatHistory(for: lead) } catch { refused = true }
+      try check(refused && relay.threadID == chat && long.isActive, "a running reply protects its chat from deletion")
       let began = long.record.startedAt
+      let step = AgentStep(tool: "connected_app_call", label: "GMAIL_GET_DRAFT")
+      long.recordToolResult(step, shown: ["ok": true, "result_untrusted": "draftID d-42, meeting at five"])
       try check(relay.moveLongTurn(long, now: began.addingTimeInterval(149)) == nil && long.isActive,
         "no queue: a turn under 150 s stays in its chat")
       let moved = relay.moveLongTurn(long, now: began.addingTimeInterval(151))
@@ -130,6 +139,12 @@ extension AssistantCoreChecks {
           && relay.handoffLedger.records.filter { $0.side == .background }.count == 1,
         "no queue: a turn moves to the background once")
       if let moved {
+        try check(agent.hub.checkpoints.active(for: chat) == nil
+          && agent.hub.checkpoints.resumeBlock(for: moved.threadID)?.contains("draftID d-42") == true,
+          "only the background seat can resume the stopped run with its tool results")
+        var blocked = false
+        do { try relay.clearChatHistory(for: lead) } catch { blocked = true }
+        try check(blocked && relay.threadID == chat, "a background handoff protects its original chat")
         close(moved.id, "Booked the boathouse for Friday.")
         relay.deliverHandoffReports()
         relay.deliverHandoffReports()
@@ -138,22 +153,14 @@ extension AssistantCoreChecks {
           "no queue: the background result posts once to the origin chat")
       }
 
-      // 5. At the cap the message says so, waits for a seat, and is never lost.
+      // 5. Four parallel questions each start exactly once.
       relay.sending = true
       for text in ["one", "two", "three", "four"] { _ = relay.ask("Side question \(text)") }
       let sides = relay.handoffLedger.records.suffix(4)
-      let last = sides.last
-      try check(sides.allSatisfy { $0.side == .busy } && sides.prefix(3).allSatisfy { relay.handoffsStarting.contains($0.threadID) }
-          && last?.state == .waiting && last.map { !relay.handoffsStarting.contains($0.threadID) } == true
-          && relay.desk.facts[chat]?.above.contains { $0.id == "side-wait-" + (last?.id ?? "") && $0.line == SideSeat.fullLine } == true
+      try check(sides.count == 4 && sides.allSatisfy { $0.side == .busy && relay.handoffsStarting.contains($0.threadID) }
           && sides.allSatisfy { seen($0.mention?.post ?? "") == 1 } && relay.pending.isEmpty,
-        "no queue: at the cap of three side seats the fourth message shows the notice and waits, and nothing is lost")
-      if let first = sides.first, let last {
-        close(first.id, "One.")
-        relay.startWaitingHandoffs()
-        try check(relay.handoffsStarting.contains(last.threadID), "no queue: a message that waited at the cap starts when a seat frees")
-      }
-      for record in sides.dropFirst() { close(record.id, "Done.") }
+        "no queue: all four side seats start and each question appears once")
+      for record in sides { close(record.id, "Done.") }
       turnEnds()
       relay.sweepHandoffs()
 
@@ -185,6 +192,7 @@ extension AssistantCoreChecks {
       relay.postReport(row(late.id)!)
       try check(seen(HandoffReport.postID(late.id)) == 1 && saved(relay, chat).allSatisfy { $0.id != HandoffReport.postID(late.id) },
         "no queue: before the relaunch the answer waits only in the busy chat's memory")
+      relay.save()
       RelayOrchestrator.releaseForChecks(relay)
       let browser2 = try BrowserModel(root: root)
       let agent2 = AgentModel(browser: browser2, discoverProviders: false)
@@ -198,6 +206,25 @@ extension AssistantCoreChecks {
           && after.filter { $0.id == late.mention?.post }.count == 1
           && relay2.handoffLedger.records.first { $0.id == late.id }?.reported == true,
         "no queue: a restart after finishing and before posting still posts once, with its message")
+      try check(relay2.threadID == chat, "the current chat survives relaunch")
+      let other = relay2.mainThread(of: writer)
+      relay2.post(AgentMessage(role: "you", text: "Writer only"), into: other)
+      agent2.hub.checkpoints.record(threadID: other, taskPrompt: "Write", steps: [], partialOutput: "Draft")
+      try relay2.clearChatHistory(for: writer)
+      try check(relay2.threadID == chat && saved(relay2, chat) == after, "the visible assistant's chat stays intact")
+      try check(saved(relay2, other).isEmpty && relay2.mainThread(of: writer) != other, "the inactive chat was replaced")
+      try check(agent2.hub.checkpoints.active(for: other) == nil, "the inactive assistant's saved progress is gone")
+      relay2.newChat()
+      let newer = relay2.threadID
+      relay2.post(AgentMessage(role: "you", text: "Another question"), into: newer)
+      try check(newer != chat && relay2.chatThreads(of: lead).contains(chat), "the assistant has a past chat too")
+      try relay2.clearChatHistory(for: lead)
+      try check(relay2.threadID != newer && relay2.transcript.isEmpty && saved(relay2, chat).isEmpty && saved(relay2, newer).isEmpty
+        && relay2.team.profiles.contains(where: { $0.id == writer }),
+        "clearing the active assistant opens a fresh chat and keeps the roster")
+      let stored = browser2.library.load([Conversation].self, from: "sessions/threads.json")
+      try check(stored?.allSatisfy { ![chat, newer, other].contains($0.id) } == true,
+        "neither the current nor the past chats remain in the saved library")
     }
   }
 }
