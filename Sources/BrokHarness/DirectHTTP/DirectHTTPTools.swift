@@ -86,11 +86,13 @@ struct DirectHTTPTools {
     try Task.checkCancellation()
     // The socket may wait for a user approval. Stop ends the request instead of waiting it out.
     let hold = LocalSocket.Hold()
+    // The request JSON is built and then only read on the worker queue.
+    let request = TaskHandoff(payload)
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           do {
-            let result = try LocalSocket.request(payload, capability: capability, hold: hold)
+            let result = try LocalSocket.request(request.value, capability: capability, hold: hold)
             let text = AgentPrivacy.redact(jsonString(result))
             guard text.utf8.count <= 8_000_000 else { throw DirectHTTPError.invalid("The tool result is too large.") }
             continuation.resume(returning: (Self.capped(text, to: Self.resultCap), (result["error"] != nil && !(result["error"] is NSNull)) || result["ok"] as? Bool == false))

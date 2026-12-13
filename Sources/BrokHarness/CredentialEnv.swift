@@ -51,10 +51,11 @@ enum CredentialEnv {
     let exited = DispatchSemaphore(value: 0), read = DispatchSemaphore(value: 0)
     process.terminationHandler = { _ in exited.signal() }
     guard (try? process.run()) != nil else { return nil }
-    let data = NSMutableData()
+    // Appended on the reader, read here only after `read` is signalled.
+    let data = TaskHandoff(NSMutableData())
     // Read apart from the wait: a child that keeps the pipe open past its parent cannot hang it.
     DispatchQueue.global().async {
-      data.append(pipe.fileHandleForReading.readDataToEndOfFile())
+      data.value.append(pipe.fileHandleForReading.readDataToEndOfFile())
       read.signal()
     }
     let deadline = DispatchTime.now() + Double(wait.components.seconds) + Double(wait.components.attoseconds) / 1e18
@@ -63,6 +64,6 @@ enum CredentialEnv {
       return nil
     }
     guard process.terminationReason == .exit else { return nil }
-    return (String(decoding: data as Data, as: UTF8.self), process.terminationStatus)
+    return (String(decoding: data.value as Data, as: UTF8.self), process.terminationStatus)
   }
 }
