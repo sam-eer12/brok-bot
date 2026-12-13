@@ -134,7 +134,7 @@ import Virtualization
     return created
   }
 
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     guard let vm = machine, vm.state == .running else { throw BrokError.invalid("Brok's built-in computer is not running.") }
@@ -142,7 +142,7 @@ import Virtualization
     return try Self.stream(connection, command, stdin: stdin, framed: false, onStdout: onStdout, onEnd: onEnd)
   }
 
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     guard let vm = machine, vm.state == .running else { throw BrokError.invalid("Brok's built-in computer is not running.") }
     return try await run(vm, command, input: input, sink: sink)
   }
@@ -440,10 +440,19 @@ import Virtualization
         }
       }
       // The setup script's state, once its link is up.
-      var said = Data()
+      final class Said: @unchecked Sendable {
+        let lock = NSLock()
+        var data = Data()
+      }
+      let said = Said()
       var code = -1
-      if proxy != nil { code = (try? await run(vm, ["cat", VirtualMachineSeed.setupState], input: nil) { said.append($0) }) ?? -1 }
-      let state = String(decoding: said.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+      if proxy != nil {
+        code = (try? await run(vm, ["cat", VirtualMachineSeed.setupState], input: nil) { piece in
+          said.lock.withLock { said.data.append(piece) }
+        }) ?? -1
+      }
+      let state = String(decoding: said.lock.withLock { said.data.prefix(300) }, as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
       if code == 0, state.hasPrefix("failed: ") {
         machine = nil
         try? await stop(vm)
@@ -496,9 +505,10 @@ import Virtualization
     let deadline = Date().addingTimeInterval(seconds)
     while true {
       do {
-        return try await withCheckedThrowingContinuation { (done: CheckedContinuation<VZVirtioSocketConnection, Error>) in
-          device.connect(toPort: VirtualMachinePolicy.linkPort) { done.resume(with: $0) }
-        }
+        // The new connection is handed to this task alone.
+        return try await withCheckedThrowingContinuation { (done: CheckedContinuation<TaskHandoff<VZVirtioSocketConnection>, Error>) in
+          device.connect(toPort: VirtualMachinePolicy.linkPort) { done.resume(with: $0.map(TaskHandoff.init)) }
+        }.value
       } catch {
         guard Date() < deadline, machine === vm, vm.state == .running else {
           throw BrokError.invalid("Brok's built-in computer is not answering on its link.")
@@ -513,7 +523,7 @@ import Virtualization
   /// stream reads a duplicate of the descriptor and keeps the connection, which owns the original.
   private nonisolated static func stream(
     _ connection: VZVirtioSocketConnection, _ command: [String], stdin: Bool, framed: Bool,
-    onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void
+    onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void
   ) throws -> ExecStream {
     let fd = dup(connection.fileDescriptor)
     guard fd >= 0 else { throw BrokError.invalid("The link to Brok's built-in computer could not be opened.") }
@@ -529,10 +539,11 @@ import Virtualization
 
   /// One command to its end: `input` streamed to its stdin in 1 MB pieces, its stdout to `sink`;
   /// its exit code, or -1 when the link ended first.
-  private func run(_ vm: VZVirtualMachine, _ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  private func run(_ vm: VZVirtualMachine, _ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     let connection = try await connect(vm, wait: 30)
     // The stream may end before it is stored (a fast command): the first end resumes, whenever it comes.
-    final class Holder {
+    // Read and written under `lock` only.
+    final class Holder: @unchecked Sendable {
       let lock = NSLock()
       var done = false
       var stream: ExecStream?
@@ -565,11 +576,11 @@ import Virtualization
         if holder.first() { finished.resume(throwing: error) }
       }
     }
-    holder.lock.lock()
-    let code = holder.stream?.exitCode ?? -1
-    holder.stream = nil
-    holder.lock.unlock()
-    return code
+    return holder.lock.withLock {
+      let code = holder.stream?.exitCode ?? -1
+      holder.stream = nil
+      return code
+    }
   }
 
   // MARK: helpers

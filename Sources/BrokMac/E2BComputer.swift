@@ -328,21 +328,22 @@ import BrokKit
       input: nil) { _ in }
   }
 
-  func openShell(_ command: [String], onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openShell(_ command: [String], onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream?
   {
     try await openStream(command, stdin: true, user: HostedWire.shellUser, onStdout: onStdout, onEnd: onEnd)
   }
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     try await openStream(command, stdin: stdin, user: HostedWire.user, onStdout: onStdout, onEnd: onEnd)
   }
-  private func openStream(_ command: [String], stdin: Bool, user: String, onStdout: @escaping (Data) -> Void,
-                          onEnd: @escaping () -> Void) async throws -> ComputerStream
+  private func openStream(_ command: [String], stdin: Bool, user: String, onStdout: @escaping @Sendable (Data) -> Void,
+                          onEnd: @escaping @Sendable () -> Void) async throws -> ComputerStream
   {
     guard let id = sandboxID, let token else { throw BrokError.invalid("Brok's computer on E2B is not running.") }
-    final class Pid { var value: Int? }
+    /// Set and read on the main actor only.
+    @MainActor final class Pid { var value: Int? }
     let pid = Pid()
     let stream = try await E2BStream.open(
       sandbox: id, token: token, session: account.session, command: command, environment: HostedWire.environment(network),
@@ -362,7 +363,7 @@ import BrokKit
 
   /// One command to its end. Its input, when there is one, is uploaded first under a name of
   /// Brok's own and given to it as stdin, then removed.
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     guard let id = sandboxID, let token else { throw BrokError.invalid("Brok's computer on E2B is not running.") }
     var command = command
     if let input {
@@ -378,10 +379,10 @@ import BrokKit
 
   /// A fixed host-authored operation. Archive bytes uploaded for it live in root's private
   /// folder, so a desktop process cannot replace them between preflight and import.
-  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     guard let id = sandboxID, let token else { throw BrokError.invalid("The E2B computer is not running.") }
     let command = try operation.command(home: "/home/brok")
-    func run(_ arguments: [String], output: @escaping (Data) -> Void) async throws -> Int {
+    func run(_ arguments: [String], output: @escaping @Sendable (Data) -> Void) async throws -> Int {
       let stream = try await E2BStream.open(sandbox: id, token: token, session: account.session, command: arguments,
         environment: [:], stdin: false, user: "root", onStdout: output, onEnd: {})
       return await stream.finished()
@@ -516,9 +517,9 @@ import BrokKit
 /// serial queue of its own (never the shared cooperative pool): a slow reader, such as the proxy
 /// writing to a slow site, holds back only this stream, and URLSession stops reading its socket
 /// meanwhile. Its stdin goes through HostedInput as ordered `SendInput` calls.
-final class E2BStream: HostedStream, URLSessionDataDelegate {
-  private let onStdout: (Data) -> Void
-  private let onEnd: () -> Void
+final class E2BStream: HostedStream, URLSessionDataDelegate, @unchecked Sendable {
+  private let onStdout: @Sendable (Data) -> Void
+  private let onEnd: @Sendable () -> Void
   private let token: String
   /// Guarded by `state`.
   private(set) var pid = 0
@@ -532,7 +533,7 @@ final class E2BStream: HostedStream, URLSessionDataDelegate {
   /// Bytes sent in one SendInput request.
   static let batchLimit = 1 << 20
 
-  private init(token: String, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void) {
+  private init(token: String, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void) {
     self.token = token
     self.onStdout = onStdout
     self.onEnd = onEnd
@@ -543,7 +544,7 @@ final class E2BStream: HostedStream, URLSessionDataDelegate {
   /// `onEnd` never fires. Otherwise `onEnd` fires once, when the stream ends.
   static func open(
     sandbox: String, token: String, session: URLSession, command: [String], environment: [String: String], stdin: Bool,
-    user: String = HostedWire.user, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void
+    user: String = HostedWire.user, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void
   ) async throws -> E2BStream {
     guard let call = E2BWire.startProcess(sandbox, command: command, environment: environment, stdin: stdin, user: user),
       let request = call.urlRequest(secret: token)
@@ -552,9 +553,7 @@ final class E2BStream: HostedStream, URLSessionDataDelegate {
     let pid = try await withCheckedThrowingContinuation { (started: CheckedContinuation<Int, Error>) in
       stream.begin(request, started: started)
     }
-    stream.state.lock()
-    stream.pid = pid
-    stream.state.unlock()
+    stream.state.withLock { stream.pid = pid }
     if stdin {
       // SendInput and CloseStdin go through the account's session, one at a time, in order.
       stream.attach(HostedInput(

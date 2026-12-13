@@ -7,7 +7,7 @@ import BrokKit
 /// Edits only the Data volume of one stopped, app-owned VM. Device identifiers are derived
 /// from that exact disk's attachment, never from a volume name or a host-wide volume search.
 enum MacOfflineProvisioning {
-  private static let fm = FileManager.default
+  private static var fm: FileManager { .default }
 
   static func prepare(folder: URL, helper: URL, password: String, authorization: MacSetupAuthorization) throws {
     let disk = folder.appendingPathComponent("disk.img")
