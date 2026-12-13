@@ -6,7 +6,7 @@ import Foundation
 /// replaces that tab's references. Any other call (an action, open, finish) waits for every
 /// earlier call and then runs alone. A call never passes an earlier call on its own tab or an
 /// earlier action. Pure state: the app's ToolGate resumes the waiting calls this returns.
-public struct ToolTurns {
+public struct ToolTurns: Sendable {
   struct Call {
     let id: Int
     let write: Bool
