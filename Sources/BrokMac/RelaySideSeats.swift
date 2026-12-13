@@ -64,7 +64,7 @@ extension RelayOrchestrator {
       sideSeatFree
     else { return nil }
     let me = profile(id: assistantOwning(thread: chat) ?? team.activeID)
-    let partial = run.transcript.last { $0.role == "assistant" && $0.notice != true && !$0.text.isEmpty }?.text
+    let partial = run.currentTurnResponse
     let task = asked.text + (partial.map { "\n\nWhat your reply there had said so far:\n" + String($0.suffix(1_500)) } ?? "")
     let record = sendHandoff(
       from: me, to: me, task: String(task.prefix(HandoffLedger.taskLimit)), team: "", teamName: "All assistants", how: .auto,
@@ -75,7 +75,8 @@ extension RelayOrchestrator {
     line.re = asked.id
     line.line = SideSeat.backgroundLine
     channelPost(line, into: chat)
-    agent.hub.stop(run)
+    // Finish transfers progress before the end callbacks can dispatch another turn on this chat.
+    agent.hub.stop(run, movingCheckpointTo: record.threadID)
     return record
   }
 

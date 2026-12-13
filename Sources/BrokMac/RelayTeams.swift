@@ -385,7 +385,8 @@ extension RelayOrchestrator {
     let engine = assistantEngine(target, route: record.route)
     let dispatch = AgentModel.DispatchTarget(
       mode: mode, provider: engine.provider, model: engine.model, effort: engine.effort,
-      actions: mode != .answer && places.contains(.web), mac: places.contains(.mac), relay: false, initiator: .handoff)
+      actions: mode != .answer && places.contains(.web), mac: places.contains(.mac), relay: false, initiator: .handoff,
+      keepNativeTools: record.side == .background)
     let thread = record.threadID
     // A row from before rooms, or one a relaunch left waiting: packed now, reusing what it has.
     let packed = results.isEmpty
@@ -564,12 +565,16 @@ extension RelayOrchestrator {
     guard run.spec.initiator == .handoff else { return false }
     // Its hand-off ended before its run did (Stop Everything): nothing is left to close or tell.
     guard let record = handoffLedger.running(thread: run.spec.threadID) else { return true }
-    let lastReply = run.reportedSummary ?? run.transcript.last(where: { $0.role == "assistant" && !$0.text.isEmpty })?.text ?? ""
     let outcome = run.record.outcome
+    // What the run wrote, else its commentary. A turn that ended after tool calls with no words
+    // (or failed without an error) still closes with a line, so the asking chat hears back and
+    // its typing row clears.
+    let said = Self.handoffWords(run)
+    let lastReply = said.isEmpty && outcome == .done ? Self.silentEndLine(run, finished: true) : said
     // "@Writer can you…" in its reply tags Writer, whose turn it then waits for (`GroupTurn`).
     // A swarm seat's words never post in the chat.
-    if outcome == .done, record.side != .swarm, let target = team.profiles.first(where: { $0.id == record.to }) {
-      channelSay(lastReply, from: target, parent: record, chat: record.threadID, addressed: true)
+    if outcome == .done, !said.isEmpty, record.side != .swarm, let target = team.profiles.first(where: { $0.id == record.to }) {
+      channelSay(said, from: target, parent: record, chat: record.threadID, addressed: true)
     }
     // Something its target handed on is still out, or its result has yet to reach this chat: it
     // stays open and ends with the turn those results start (`deliverChainResults`).
@@ -588,17 +593,42 @@ extension RelayOrchestrator {
     let report = record.packet.map {
       reportOnce(HandoffReport(handoff: record.id, packet: $0, state: state, summary: lastReply, byHost: true), record: record)
     }
-    let reply = report.map { $0.byHost ? lastReply : $0.summary } ?? lastReply
+    // An empty room_report summary falls back to the run's own words.
+    let reply = report.map { $0.byHost || Self.trimmed($0.summary).isEmpty ? lastReply : $0.summary } ?? lastReply
+    let error = run.error.map(Self.trimmed).flatMap { $0.isEmpty ? nil : $0 }
     switch (outcome, report?.state ?? state) {
     case (.done, .done): closeHandoff(record.id, .done, result: reply)
     case (.stopped, _): closeHandoff(record.id, .failed, result: HandoffLedger.stoppedWords)
     case (.waiting, _), (_, .waiting): closeHandoff(record.id, .failed, result: "It stopped for the user: " + (reply.isEmpty ? "it needs you." : reply))
-    default: closeHandoff(record.id, .failed, result: run.error ?? (reply.isEmpty ? "It could not finish." : reply))
+    default: closeHandoff(record.id, .failed, result: error ?? (reply.isEmpty ? Self.silentEndLine(run, finished: false) : reply))
     }
     deliverHandoffReports()
     startWaitingHandoffs()
     return true
   }
+  /// What a hand-off's run wrote: its `finish` summary, else its last written reply, else the
+  /// commentary it streamed (a run whose words landed only there). Empty when it wrote nothing.
+  static func handoffWords(_ run: AgentRun) -> String {
+    let candidates: [String?] = [
+      run.reportedSummary,
+      run.transcript.last(where: { $0.role == "assistant" && !trimmed($0.text).isEmpty })?.text,
+      run.commentary,
+    ]
+    return candidates.lazy.compactMap { $0.map(trimmed) }.first { !$0.isEmpty } ?? ""
+  }
+  /// The line a hand-off closes with when its run wrote nothing: that it finished (or could not)
+  /// without a reply, with the last few steps it took, so the person can tell what happened.
+  static func silentEndLine(_ run: AgentRun, finished: Bool) -> String {
+    var labels = run.steps.map(\.label)
+    if let activities = run.transcript.last(where: { $0.role == "assistant" })?.activities {
+      labels += activities.map(\.label)
+    }
+    var seen = Set<String>()
+    let steps = labels.map(trimmed).filter { !$0.isEmpty && seen.insert($0).inserted }.suffix(5)
+    let head = finished ? "It finished without writing a reply." : "It could not finish, and wrote no reply."
+    return steps.isEmpty ? head : head + " Its last steps: " + steps.joined(separator: "; ") + "."
+  }
+  private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
   /// The result goes back to the asking assistant's chat, fenced as untrusted, in a turn of its
   /// own (never the person's), once that assistant is the active one, idle, on that chat.
   func deliverHandoffReports() {
