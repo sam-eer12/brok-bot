@@ -112,7 +112,7 @@ public enum PageDiff {
       !$0.isEmpty
     }
   }
-  public struct Result: Equatable {
+  public struct Result: Equatable, Sendable {
     public var added: [String]
     public var addedText: String { added.joined(separator: "\n") }
     public var characters: Int { added.reduce(0) { $0 + $1.count } }

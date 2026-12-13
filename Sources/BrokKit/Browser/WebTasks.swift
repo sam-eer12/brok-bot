@@ -166,7 +166,7 @@ public enum AgentTabPolicy {
 }
 
 /// One timestamped entry in a run's "Show what the agent did" list.
-public struct AgentStep: Codable, Equatable, Identifiable {
+public struct AgentStep: Codable, Equatable, Identifiable, Sendable {
   public var id = UUID().uuidString
   public var time: Date
   public var tool: String
@@ -415,8 +415,8 @@ public struct AgentStep: Codable, Equatable, Identifiable {
 }
 
 /// The small bubble on an agent's tab once its run ends.
-public struct TabBubble: Equatable {
-  public enum Kind: String { case done, waiting, stuck, stopped }
+public struct TabBubble: Equatable, Sendable {
+  public enum Kind: String, Sendable { case done, waiting, stuck, stopped }
   public var kind: Kind
   public var text: String
   public static let wordLimit = 30

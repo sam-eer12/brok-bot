@@ -46,7 +46,7 @@ public enum CSVTable {
     }.joined(separator: "\r\n")
   }
 }
-public struct PasswordImport {
+public struct PasswordImport: Sendable {
   public var origin: String
   public var username: String
   public var password: String
