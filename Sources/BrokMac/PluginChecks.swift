@@ -341,7 +341,8 @@ for line in sys.stdin:
 /// A real OAuth 2.1 server on loopback for the live check: metadata, dynamic registration, an
 /// authorize endpoint that hands back the callback (the automated "browser"), a token endpoint
 /// that verifies the PKCE challenge, and an MCP endpoint that demands the bearer token.
-final class OAuthTestServer {
+/// Its port is set before the first connection and its other state is touched on `io` only.
+final class OAuthTestServer: @unchecked Sendable {
   let listener: NWListener
   let queue = DispatchQueue(label: "oauth-test")
   let io = DispatchQueue(label: "oauth-test-io")

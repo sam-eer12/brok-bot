@@ -141,6 +141,8 @@ import SwiftUI
   try await TranscriptScrolling.settle(host)
   try await TranscriptScrolling.pressEarlier(in: host, "task chat, a newly opened thread", check)
 
+  try await checkLiveChatScroll(in: window, check)
+
   if TranscriptScrolling.timesPages {
     try check(TranscriptScrolling.overBudget.isEmpty,
               "95% of each scroll's pages are within \(Int(TranscriptScrolling.taskChatBudget)) ms in a task chat and \(Int(TranscriptScrolling.pageBudget)) ms in Brok's chat, and none takes longer than a frame (over:\(TranscriptScrolling.overBudget.joined(separator: "; ")))")
@@ -153,6 +155,76 @@ import SwiftUI
   try check(pages.liveStart(in: many, thread: "a", newest: 16) == 84, "a chat can draw fewer of them")
   try check(pages.height(thread: "a", older: 0) == 0, "a chat with nothing older has no region above")
   try check(pages.height(thread: "a", older: 70) <= EarlierPages.reach + 40, "the region's guess is bounded")
+}
+
+@MainActor private func checkLiveChatScroll(
+  in window: NSWindow, _ check: (Bool, String) throws -> Void
+) async throws {
+  let stream = LiveChatScrollSample()
+  let host = NSHostingView(rootView: LiveChatScrollHost(stream: stream).environment(\.palette, Palette.dusk))
+  window.contentView = host
+  try await TranscriptScrolling.settle(host)
+  let scroll = try TranscriptScrolling.chat(in: host)
+  try check(TranscriptScrolling.scrollViews(in: host).count == 1,
+    "the live thinking preview shares the chat's scroll view")
+  let height = scroll.documentView?.frame.height ?? 0
+
+  for line in 1...6 {
+    stream.reply += "\n\nStreamed paragraph \(line)."
+    try await Task.sleep(for: .milliseconds(60))
+  }
+  try await TranscriptScrolling.settle(host)
+  try check((scroll.documentView?.frame.height ?? 0) > height + 40 && TranscriptScrolling.belowView(scroll) <= 2,
+    "a paced reply grows while the chat stays at the latest line")
+
+  // Alternate live deltas with wheel events, as when reading above an ongoing reply.
+  for line in 7...16 {
+    let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 36, wheel2: 0, wheel3: 0)
+    guard let event, let wheel = NSEvent(cgEvent: event) else { throw BrokError.invalid("Live chat: no scroll event") }
+    scroll.scrollWheel(with: wheel)
+    stream.reply += "\n\nStreamed paragraph \(line)."
+    try await Task.sleep(for: .milliseconds(35))
+  }
+  try await TranscriptScrolling.settle(host)
+  let visibleTop = scroll.documentVisibleRect.minY
+  try check(TranscriptScrolling.belowView(scroll) > 220, "upward wheel input detaches while the reply streams")
+  stream.reply += String(repeating: "\n\nMore live text arrives.", count: 4)
+  try await Task.sleep(for: .milliseconds(600))
+  try check(abs(scroll.documentVisibleRect.minY - visibleTop) <= 2,
+    "further stream growth leaves the reader's position fixed")
+
+  try await TranscriptScrolling.backToEnd(host)
+  stream.reply += "\n\nThe next paragraph follows the wheel back to the end."
+  try await Task.sleep(for: .milliseconds(600))
+  try check(TranscriptScrolling.belowView(scroll) <= 2, "scrolling back down restores following")
+  scroll.contentView.scroll(to: CGPoint(x: 0, y: scroll.documentVisibleRect.minY - 300))
+  try await TranscriptScrolling.settle(host)
+  stream.sent += 1
+  stream.reply += "\n\nThe reply grows during the send glide."
+  try await Task.sleep(for: .milliseconds(650))
+  try check(TranscriptScrolling.belowView(scroll) <= 2, "sending glides to the end and keeps following through growth")
+}
+
+private final class LiveChatScrollSample: ObservableObject {
+  let startedAt = Date()
+  @Published var reply = "Here's the first line of the answer."
+  @Published var sent = 0
+}
+
+private struct LiveChatScrollHost: View {
+  @ObservedObject var stream: LiveChatScrollSample
+
+  var body: some View {
+    RelayChatScroll(thread: "synthetic-live", sent: stream.sent, reduce: false) { _ in
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(0..<38) { line in Text("Earlier chat line \(line)").padding(.vertical, 6) }
+        ThinkingTrail(steps: [], startedAt: stream.startedAt,
+                      reasoning: String(repeating: "A live reasoning line.\n", count: 20))
+        PacedReplyPieces(text: stream.reply, streaming: true) { piece, _ in Text(piece.text) }
+      }
+      .padding(16)
+    }
+  }
 }
 
 /// A person reading up a chat: scroll-wheel steps, as a trackpad sends them.

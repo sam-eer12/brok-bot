@@ -40,8 +40,9 @@ import WebKit
 
   // The helper as a harness's child: MCP over stdio, off the main actor so the browser can answer it.
   let file = task.file.path
+  let grokProfile = profile(.grok)
   let (tabs, page) = try await Task.detached {
-    let mcp = try StdioPeer("/usr/bin/sandbox-exec", ["-p", profile(.grok), helper, file], cwd: workspace)
+    let mcp = try StdioPeer("/usr/bin/sandbox-exec", ["-p", grokProfile, helper, file], cwd: workspace)
     defer { mcp.stop() }
     _ = try mcp.call(1, "initialize", [
       "protocolVersion": "2025-06-18", "capabilities": [:] as [String: Any],
@@ -73,11 +74,12 @@ import WebKit
   }
   for (driver, executable, args) in starts where FileManager.default.isExecutableFile(atPath: executable) {
     let sandbox = profile(driver)
+    let request = TaskHandoff(acp)
     let reply = try await Task.detached {
       let peer = try StdioPeer("/usr/bin/sandbox-exec", ["-p", sandbox, executable] + args, cwd: workspace)
       defer { peer.stop() }
-      return try peer.call(1, "initialize", acp)
-    }.value
+      return TaskHandoff(try peer.call(1, "initialize", request.value))
+    }.value.value
     try check(reply["result"] is [String: Any], "\(driver.rawValue) starts under the sandbox and answers ACP initialize")
   }
   let pi = "/opt/homebrew/bin/pi"

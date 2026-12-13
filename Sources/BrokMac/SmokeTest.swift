@@ -232,8 +232,8 @@ enum SmokeTest {
       } catch { try check(error.localizedDescription.contains("HTTP"), "Non-HTTP URL refused") }
       let cap = task.capability
       let socketResponse = try await Task.detached {
-        try LocalSocket.request(["name": "list_tabs", "arguments": [:]], capability: cap)
-      }.value
+        TaskHandoff(try LocalSocket.request(["name": "list_tabs", "arguments": [:]], capability: cap))
+      }.value.value
       try check(socketResponse["tabs"] != nil, "Unix socket authenticated request")
       let readOnly = try browser.beginTask(
         isolated: true, allowActions: false, includeCurrent: false)
@@ -401,7 +401,7 @@ enum SmokeTest {
       }
       if let filterPath = ProcessInfo.processInfo.environment["BROK_FILTER_FIXTURE"] {
         let source = try String(contentsOfFile: filterPath)
-        let converted = await Task.detached { FilterRules.convert(source) }.value
+        let converted = await Task.detached { TaskHandoff(FilterRules.convert(source)) }.value.value
         func compileChunk(_ chunk: [[String: Any]]) async throws {
           let identifier = "BrokFilterCheck-" + UUID().uuidString
           let _: WKContentRuleList = try await withCheckedThrowingContinuation { c in

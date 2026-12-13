@@ -106,7 +106,7 @@ enum FirstReadFixture {
     let daysAgo: Double
     let turns: [(person: String, answer: String, tools: [(String, [String: Any])])]
   }
-  static let chats: [Chat] = [
+  nonisolated(unsafe) static let chats: [Chat] = [
     Chat(id: "11111111-aaaa-4aaa-8aaa-000000000001", project: "lumen-shop", title: "Set up the product page", daysAgo: 1, turns: [
       ("I'm Maya. Set up the product page for lumen-shop, our Next.js storefront for handmade lamps. Strict TypeScript and Tailwind only, please, and keep answers short.",
        "Done: app/products/[slug]/page.tsx renders the lamp, price and gallery. Types are strict; styles are Tailwind only.",
@@ -129,7 +129,7 @@ enum FirstReadFixture {
   ]
 
   /// A chat that starts after the first read and ends on a question for the person.
-  static let waiting = Chat(id: "11111111-aaaa-4aaa-8aaa-000000000005", project: "lumen-shop", title: "Fix the checkout tax rounding",
+  nonisolated(unsafe) static let waiting = Chat(id: "11111111-aaaa-4aaa-8aaa-000000000005", project: "lumen-shop", title: "Fix the checkout tax rounding",
     daysAgo: 0, turns: [
       ("Totals are off by a cent on some orders. Fix the checkout tax rounding.",
        "Found it: tax is rounded per line, so 3 lamps at $12.35 with 8.875% tax come to $1.07 off from rounding once on the total. Should I round half up on the order total (matches Stripe) or keep per line and adjust the receipt? I need your call before I change it.",

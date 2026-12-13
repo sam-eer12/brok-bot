@@ -31,12 +31,7 @@ import WebKit
   baseline.publications = 0
   let keys = [#keyPath(WKWebView.title), #keyPath(WKWebView.url),
     #keyPath(WKWebView.isLoading), #keyPath(WKWebView.canGoBack), #keyPath(WKWebView.canGoForward)]
-  for _ in 0..<1_000 {
-    for key in keys {
-      tab.web.willChangeValue(forKey: key)
-      tab.web.didChangeValue(forKey: key)
-    }
-  }
+  notifyUnchanged(tab.web, keys, times: 1_000)
   try await drain()
   try check(baseline.publications == 5_000, "the retained original observers publish for every unchanged notification")
   try check(tabPublications == 0 && extraPublications == 0,
@@ -77,10 +72,7 @@ import WebKit
 
   let previous = tab.web
   // All these tasks queue before the page is replaced, then run after replacement.
-  for key in keys {
-    previous.willChangeValue(forKey: key)
-    previous.didChangeValue(forKey: key)
-  }
+  notifyUnchanged(previous, keys)
   tab.discardPage()
   tab.title = "Synthetic queued replacement"
   tab.address = "http://127.0.0.1/synthetic-queued-replacement"
@@ -154,6 +146,17 @@ import WebKit
         Task { @MainActor in self?.forward = w.canGoForward }
       },
     ]
+  }
+}
+
+/// KVO change notices for `keys` with nothing changed, `times` over. Synchronous: an async
+/// context may not send them.
+@MainActor private func notifyUnchanged(_ web: WKWebView, _ keys: [String], times: Int = 1) {
+  for _ in 0..<times {
+    for key in keys {
+      web.willChangeValue(forKey: key)
+      web.didChangeValue(forKey: key)
+    }
   }
 }
 #endif
