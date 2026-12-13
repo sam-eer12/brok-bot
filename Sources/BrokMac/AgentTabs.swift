@@ -114,13 +114,14 @@ import WebKit
     entries.append(Entry(tab: tab, taskID: task))
   }
   /// Per-task audit with timestamps (bug 16).
-  func step(task: String, tool: String, arguments: [String: Any]) {
+  @discardableResult func step(task: String, tool: String, arguments: [String: Any]) -> AgentStep {
     var info = runs[task] ?? RunInfo()
     var step = AgentStep(tool: tool, label: AgentStep.label(tool: tool, arguments: arguments))
     step.tab = arguments["tab"] as? String
     info.steps.append(step)
     if info.steps.count > AgentTabPolicy.maxSteps { info.steps.removeFirst() }
     runs[task] = info
+    return step
   }
   /// Names what the latest step did once it is known (an upload's field comes from the page).
   func relabelLast(task: String, tool: String, _ label: String) {
@@ -678,30 +679,32 @@ private struct AgentTabRow: View {
   var recording: Bool { board.entry(tab.id).map { recordings.isRecording(task: $0.taskID) } ?? false }
   var selected: Bool { browser.section == ShellSection.agent && board.focused == tab.id }
   private var words: String { working ? "Brok is using this page" : "Brok used this page" }
+  private var title: String { tab.title.isEmpty ? (URL(string: tab.address)?.host ?? "Brok’s page") : tab.title }
+  private var label: some View {
+    HStack(spacing: 8) {
+      BrokMark(size: 13).frame(width: 16).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title)
+          .font(UIStyle.meta)
+          .foregroundStyle(selected || hovered ? p.ink : p.secondary)
+          .lineLimit(1).truncationMode(.tail)
+        Text(words).font(UIStyle.micro).foregroundStyle(p.secondary).lineLimit(1)
+      }.layoutPriority(1)
+      if recording {
+        Circle().fill(p.danger).frame(width: 6, height: 6).help("Recording this task").accessibilityHidden(true)
+      }
+      // Right after the words, never at the cell's far edge, where it would read as the next
+      // tab's spinner.
+      if working {
+        ActivityRing(active: true).accessibilityHidden(true)
+      } else if board.unseen.contains(tab.id) {
+        Circle().fill(p.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+      }
+      Spacer(minLength: 0)
+    }.frame(minHeight: 34).padding(.horizontal, 8).contentShape(Rectangle())
+  }
   var body: some View {
-    Button { browser.viewAgentTab(tab) } label: {
-      HStack(spacing: 8) {
-        BrokMark(size: 13).frame(width: 16).accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(tab.title.isEmpty ? (URL(string: tab.address)?.host ?? "Brok’s page") : tab.title)
-            .font(UIStyle.meta)
-            .foregroundStyle(selected || hovered ? p.ink : p.secondary)
-            .lineLimit(1).truncationMode(.tail)
-          Text(words).font(UIStyle.micro).foregroundStyle(p.secondary).lineLimit(1)
-        }.layoutPriority(1)
-        if recording {
-          Circle().fill(p.danger).frame(width: 6, height: 6).help("Recording this task").accessibilityHidden(true)
-        }
-        // Right after the words, never at the cell's far edge, where it would read as the next
-        // tab's spinner.
-        if working {
-          ActivityRing(active: true).accessibilityHidden(true)
-        } else if board.unseen.contains(tab.id) {
-          Circle().fill(p.accent).frame(width: 6, height: 6).accessibilityHidden(true)
-        }
-        Spacer(minLength: 0)
-      }.frame(minHeight: 34).padding(.horizontal, 8).contentShape(Rectangle())
-    }.buttonStyle(.pressable)
+    Button { browser.viewAgentTab(tab) } label: { label }.buttonStyle(.pressable)
       .background(selected ? p.selected : hovered ? p.hover : Color.clear,
         in: RoundedRectangle(cornerRadius: UIStyle.rowRadius))
       .onHover { hovered = $0 }
