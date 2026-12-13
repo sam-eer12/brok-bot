@@ -80,7 +80,7 @@ import WebKit
   }
   func download(
     _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
-    completionHandler: @escaping (URL?) -> Void
+    completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
   ) {
     guard let id = ids[ObjectIdentifier(download)],
       let index = items.firstIndex(where: { $0.id == id })

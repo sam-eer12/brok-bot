@@ -217,7 +217,7 @@ import WebKit
     menu.insertItem(ask, at: 0)
     menu.insertItem(item, at: 0)
   }
-  final class MenuTarget: NSObject {
+  @MainActor final class MenuTarget: NSObject {
     static let shared = MenuTarget()
     @objc func sendElement(_ item: NSMenuItem) {
       MainActor.assumeIsolated {

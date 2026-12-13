@@ -3,7 +3,7 @@ import BrokKit
 import SwiftUI
 
 enum BrowserOnboardingPreview {
-  static var profiles: [BrowserImportProfile] = []
+  @MainActor static var profiles: [BrowserImportProfile] = []
 }
 
 private struct BrowserImportChoice {

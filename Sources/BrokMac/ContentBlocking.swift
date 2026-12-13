@@ -99,7 +99,7 @@ import WebKit
     let sites = candidateAllowed.split(separator: ",").map {
       $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }.filter { $0.range(of: "^[a-z0-9.-]+$", options: .regularExpression) != nil }
-    let result = await Task.detached { FilterRules.convert(text, allowedSites: sites) }.value
+    let result = await Task.detached { TaskHandoff(FilterRules.convert(text, allowedSites: sites)) }.value.value
     var compiledRules: [WKContentRuleList] = []
     var committed = false
     defer { if !committed { discard(compiledRules) } }

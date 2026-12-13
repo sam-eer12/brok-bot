@@ -323,7 +323,7 @@ struct SignInImportView: View {
   /// macOS for the browser's key one time). `ended` gets the stage the window closed in.
   /// False when the window was already open: it then keeps its own model.
   @discardableResult
-  static func show(prepared: SignInImportModel? = nil, ended: ((SignInImportModel.Stage) -> Void)? = nil) -> Bool {
+  static func show(prepared: SignInImportModel? = nil, ended: (@MainActor (SignInImportModel.Stage) -> Void)? = nil) -> Bool {
     if let window {
       window.makeKeyAndOrderFront(nil)
       return false

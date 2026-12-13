@@ -23,9 +23,9 @@ enum BrokChipSlot: Equatable {
 @MainActor final class BrokPageChip: ObservableObject {
   static let shared = BrokPageChip()
   /// Settings › Privacy › “The page you're viewing” (on unless turned off).
-  static let shareKey = "brok.assistant.sharePage"
+  nonisolated static let shareKey = "brok.assistant.sharePage"
   /// The first chip's line was dismissed (Got it, or a message sent with the chip).
-  static let seenKey = "brok.assistant.pageChipSeen"
+  nonisolated static let seenKey = "brok.assistant.pageChipSeen"
   /// In GateSettings; on unless turned off, and off while that file cannot be read.
   static var sharing: Bool { GateSettings.shared.object(forKey: shareKey) as? Bool ?? !GateSettings.shared.unreadable }
 

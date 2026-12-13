@@ -356,11 +356,18 @@ extension BrowserTab {
     waiters = []
     manager?.delegate = nil
     manager = nil
-    for waiter in list { waiter.resume(returning: result) }
+    // Each waiter gets its own copy of the plain JSON answer.
+    for waiter in list {
+      nonisolated(unsafe) let answer = result
+      waiter.resume(returning: answer)
+    }
   }
   nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    // Only the manager's identity crosses: the one this asks through is its own `manager`.
+    let changed = ObjectIdentifier(manager)
     Task { @MainActor in
-      guard self.manager === manager, manager.authorizationStatus != .notDetermined else { return }
+      guard let manager = self.manager, ObjectIdentifier(manager) == changed,
+        manager.authorizationStatus != .notDetermined else { return }
       self.begin(manager)
     }
   }
