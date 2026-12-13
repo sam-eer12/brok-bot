@@ -181,6 +181,11 @@ public struct TurnPrompt: Hashable, Sendable {
     self.message = message
     self.recovery = recovery
   }
+  /// Both a warm message and a recovery message carry this context. A retry replaces
+  /// the old snapshot without changing the stable prefix or the user's message.
+  public mutating func setCheckpoint(_ block: String?) {
+    volatile = TaskCheckpointCache.resumeMessage(volatile, block: block)
+  }
   /// The slice and the packet moved into `volatile`; `stable` is never touched, so the warm key holds.
   public var contextInVolatile: TurnPrompt {
     guard registry != nil || packet != nil else { return self }
