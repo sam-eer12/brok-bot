@@ -45,9 +45,16 @@ public actor InMemorySecretVault: SecretStorePort {
 }
 
 /// Production macOS Keychain secret store (`com.brokbot.mac.vault`).
+///
+/// Items are written device-only (`AfterFirstUnlockThisDeviceOnly`), matching the app's
+/// `KeychainItem` policy, so a secret never moves to another Mac with a backup.
 public actor KeychainSecretVault: SecretStorePort {
   private let service: String
+  /// Accounts seen this session. Rebuilt from the Keychain by `allSecretValues()`, so a fresh
+  /// instance after a restart still finds every stored secret.
   private var knownAccounts: Set<String> = []
+  /// Whether items saved before the device-only rule were moved to it this session.
+  private var restrictedToThisDevice = false
 
   public init(service: String = "com.brokbot.mac.vault") {
     self.service = service
@@ -64,7 +71,7 @@ public actor KeychainSecretVault: SecretStorePort {
 
     var addQuery = baseQuery
     addQuery[kSecValueData as String] = data
-    addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+    addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     let status = SecItemAdd(addQuery as CFDictionary, nil)
     guard status == errSecSuccess else {
       throw SecretVaultError.keychainFailure(status: status)
@@ -105,14 +112,61 @@ public actor KeychainSecretVault: SecretStorePort {
     knownAccounts.remove(account)
   }
 
+  /// Every non-empty stored secret under `service`. Enumerates the Keychain's account names
+  /// first, so this works on a fresh instance before any `getSecret` call.
   public func allSecretValues() async -> [String] {
+    if let stored = storedAccounts() {
+      knownAccounts.formUnion(stored)
+      restrictToThisDeviceOnce()
+    }
     var values: [String] = []
-    for account in knownAccounts {
-      if let secret = try? await getSecret(forAccount: account), !secret.isEmpty {
-        values.append(secret)
+    for account in knownAccounts.sorted() {
+      do {
+        if let secret = try await getSecret(forAccount: account) {
+          if !secret.isEmpty { values.append(secret) }
+        } else {
+          // errSecItemNotFound: deleted outside this instance.
+          knownAccounts.remove(account)
+        }
+      } catch {
+        // Locked keychain or a denied read: keep the account and try again next time.
+        continue
       }
     }
     return values
+  }
+
+  /// The account names stored under `service`, read from attributes only (no secret data, so
+  /// no Keychain dialog). Empty when there are none; nil when the Keychain refused.
+  private func storedAccounts() -> Set<String>? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecReturnAttributes as String: true,
+      kSecMatchLimit as String: kSecMatchLimitAll,
+    ]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { return [] }
+    guard status == errSecSuccess else { return nil }
+    let items = result as? [[String: Any]] ?? []
+    return Set(items.compactMap { $0[kSecAttrAccount as String] as? String })
+  }
+
+  /// Moves items saved under the older `AfterFirstUnlock` class to the device-only class.
+  /// Changes only the attribute, never the value.
+  private func restrictToThisDeviceOnce() {
+    guard !restrictedToThisDevice else { return }
+    restrictedToThisDevice = true
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    let update: [String: Any] = [
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    SecItemUpdate(query as CFDictionary, update as CFDictionary)
   }
 }
 
