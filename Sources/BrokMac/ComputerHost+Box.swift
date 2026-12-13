@@ -128,7 +128,7 @@ extension ComputerHost {
   /// while the driver is not open there; nil when there is none to keep.
   func stepPicture(_ computer: Computer) async -> Data? {
     let helper = computer.helper, rule = ScreenPicture.rule(isolated: computer.place.capabilities.isolated, driver: false)
-    let shoot = { @MainActor () async throws -> Data in
+    let shoot = { @MainActor @Sendable () async throws -> Data in
       guard let base64 = try await helper.call("screenshot", timeout: 10)["png"] as? String, let png = Data(base64Encoded: base64),
         Self.screenSize(png, rule: rule) != nil
       else { throw BrokError.invalid("The computer sent no picture.") }
