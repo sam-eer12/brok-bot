@@ -4,7 +4,7 @@ import Foundation
 /// content, so they are untrusted: only http(s) URLs are accepted and the result is a URL to fetch
 /// without cookies, nothing more.
 public enum FaviconChoice {
-  public struct Candidate: Equatable {
+  public struct Candidate: Equatable, Sendable {
     public var href: String
     public var rel: String
     public var sizes: String
@@ -78,7 +78,7 @@ public enum FaviconChoice {
 }
 
 /// What an agent's status bar on a tab row shows.
-public enum AgentTabStatus: String, Equatable {
+public enum AgentTabStatus: String, Equatable, Sendable {
   case working, done, needsYou, failed, stopped
 
   /// From the board: a tab still in use is working; otherwise the finish outcome decides.

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Optional narrowing for a journal search: one site and an inclusive day range.
-public struct RecallFilter: Equatable {
+public struct RecallFilter: Equatable, Sendable {
   public var site: String
   public var from: Date?
   public var to: Date?
@@ -35,7 +35,7 @@ public struct RecallFilter: Equatable {
   }
 }
 
-public struct RecallMatch: Codable, Equatable {
+public struct RecallMatch: Codable, Equatable, Sendable {
   public var visit_id: String
   public var reason: String
   public var relevance: Double
@@ -47,7 +47,7 @@ public struct RecallMatch: Codable, Equatable {
 }
 
 /// What the agent recall job must return. Unknown visit IDs reject the whole reply.
-public struct RecallReply: Codable {
+public struct RecallReply: Codable, Sendable {
   public var matches: [RecallMatch]
   public static let maxMatches = 10
   public init(matches: [RecallMatch]) { self.matches = matches }

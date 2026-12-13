@@ -4,7 +4,7 @@ import Foundation
 
 /// The steps of the onboarding preview (import first, your sites, try Relay,
 /// ready). Which of them apply is a pure function, so it is checked in BrokChecks.
-public enum OnboardingStep: String, CaseIterable, Codable, Identifiable {
+public enum OnboardingStep: String, CaseIterable, Codable, Identifiable, Sendable {
   case welcome, importData, sites, relay, ready
   public var id: String { rawValue }
   public var title: String {
@@ -49,7 +49,7 @@ public enum OnboardingPlan {
 /// addresses Brok keeps for them. Keeping one pins a real tab. (The reference's catalog
 /// shape; Brok's marks come from its own favicon store.)
 public enum OnboardingSites {
-  public struct Site: Identifiable, Equatable {
+  public struct Site: Identifiable, Equatable, Sendable {
     public var id: String { host }
     public let name: String
     public let host: String

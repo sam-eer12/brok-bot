@@ -15,7 +15,7 @@ public enum JevPolicy {
   public static let textLimit = 4000
   public static let noInput = "NONE"
 
-  public struct Job {
+  public struct Job: Sendable {
     public let goal: String
     public let inputs: [(key: String, value: String)]
     public let checks: [String]
@@ -45,7 +45,7 @@ public enum JevPolicy {
   }
 
   /// One control from a PageKit read, with a short id for the model.
-  public struct Element {
+  public struct Element: Sendable {
     public let id: String
     public let ref: String
     public let role: String
@@ -77,7 +77,7 @@ public enum JevPolicy {
     }
   }
 
-  public enum Operation: String, CaseIterable {
+  public enum Operation: String, CaseIterable, Sendable {
     case click = "CLICK", type = "TYPE_TEXT", select = "SELECT"
     case scrollUp = "SCROLL_UP", scrollDown = "SCROLL_DOWN", wait = "WAIT"
     public var act: String? { [.click: "click", .type: "type", .select: "select"][self] }
@@ -92,11 +92,11 @@ public enum JevPolicy {
       }
     }
   }
-  public enum Terminal: String {
+  public enum Terminal: String, Sendable {
     case complete = "SUBTASK_COMPLETE", blocked = "BLOCKED", needsAgent = "NEEDS_AGENT", needsInput = "NEEDS_INPUT"
   }
 
-  public struct Decision {
+  public struct Decision: Sendable {
     public var operation: Operation?
     public var terminal: Terminal?
     public var target: Element?

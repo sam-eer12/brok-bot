@@ -54,7 +54,7 @@ public enum TalkLanguage {
   }
 
   /// Picker choices: the system language, Automatic, then every supported locale by name.
-  public struct Choice: Equatable, Identifiable {
+  public struct Choice: Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String
     public init(id: String, title: String) {
@@ -77,7 +77,7 @@ public enum TalkLanguage {
 
 // MARK: Recording history
 
-public struct TalkRecording: Codable, Equatable, Identifiable {
+public struct TalkRecording: Codable, Equatable, Identifiable, Sendable {
   /// The file stem; the audio is `<id>.caf` beside the index.
   public var id: String
   public var date: Date
@@ -92,7 +92,7 @@ public struct TalkRecording: Codable, Equatable, Identifiable {
 }
 
 /// The kept recordings and what was recognized in them, stored as `index.json` beside the audio.
-public struct TalkRecordingStore {
+public struct TalkRecordingStore: Sendable {
   public static let retentionDays = 30
   public var directory: URL
   public init(directory: URL) { self.directory = directory }

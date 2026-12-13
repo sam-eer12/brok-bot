@@ -1,7 +1,7 @@
 import Foundation
 
 /// The key the user holds to talk. Fn/Globe is the default.
-public enum TalkKey: String, CaseIterable, Identifiable {
+public enum TalkKey: String, CaseIterable, Identifiable, Sendable {
   case fn, rightOption, rightCommand, rightControl
   public var id: String { rawValue }
   public var title: String {
@@ -34,10 +34,10 @@ public enum TalkKey: String, CaseIterable, Identifiable {
   public static let keepKey = "brok.talk.keepRecordings"
 }
 
-public enum TalkKeyEvent: Equatable { case down, up, cancelled }
+public enum TalkKeyEvent: Equatable, Sendable { case down, up, cancelled }
 
 /// Turns raw modifier and key events into hold, release and cancel. Pure so it can be checked without a window.
-public struct TalkKeyMachine {
+public struct TalkKeyMachine: Sendable {
   public var key: TalkKey
   public private(set) var held = false
   public init(key: TalkKey) { self.key = key }
@@ -113,14 +113,14 @@ public enum GlobeConflict {
 // MARK: Target resolution
 
 /// What has keyboard focus inside Brok's own interface.
-public enum TalkNativeFocus: Equatable {
+public enum TalkNativeFocus: Equatable, Sendable {
   case textField(secure: Bool)  // composer, address field or any other native field
   case webView
   case none
 }
 
 /// Raw attributes of the focused page element. The page only reports facts; Swift decides.
-public struct TalkPageElement: Equatable, Decodable {
+public struct TalkPageElement: Equatable, Decodable, Sendable {
   public var editable: Bool
   public var tag: String
   public var type: String
@@ -142,8 +142,8 @@ public struct TalkPageElement: Equatable, Decodable {
   }
 }
 
-public enum TalkClipboardReason: Equatable { case noField, sensitiveField }
-public enum TalkTarget: Equatable {
+public enum TalkClipboardReason: Equatable, Sendable { case noField, sensitiveField }
+public enum TalkTarget: Equatable, Sendable {
   case nativeField
   case pageElement
   case clipboard(TalkClipboardReason)
@@ -196,7 +196,7 @@ public enum TalkTargetResolver {
 
 // MARK: Proofreading
 
-public struct TalkSegment: Equatable {
+public struct TalkSegment: Equatable, Sendable {
   public var text: String
   public var confidence: Double  // 0...1; 0 means the recognizer did not report one
   public init(text: String, confidence: Double) {

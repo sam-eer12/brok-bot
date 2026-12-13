@@ -3,7 +3,7 @@ import Foundation
 
 /// Certificate exceptions the person accepted. An exception covers one certificate on one host and
 /// port, so a different (for example intercepting) certificate for the same host is not accepted.
-public struct TrustExceptions: Equatable {
+public struct TrustExceptions: Equatable, Sendable {
   private var keys = Set<String>()
   public init() {}
 

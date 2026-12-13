@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: First-run steps
 
-public enum SetupStep: String, CaseIterable, Codable, Identifiable {
+public enum SetupStep: String, CaseIterable, Codable, Identifiable, Sendable {
   case welcome, agent, macAccess, relay, importData, signIns, talking
   /// Retired with the browser. Kept so saved progress that names it still decodes (a progress
   /// that failed to decode would ask everyone to run setup again); never one of `allCases`.
@@ -27,7 +27,7 @@ public enum SetupStep: String, CaseIterable, Codable, Identifiable {
 
 /// Which steps are done or skipped, and the one the user is on. Persisted as JSON so closing the
 /// window part-way resumes in place.
-public struct SetupProgress: Codable, Equatable {
+public struct SetupProgress: Codable, Equatable, Sendable {
   public var current: SetupStep = .welcome
   public var done: Set<SetupStep> = []
   public var skipped: Set<SetupStep> = []
@@ -86,8 +86,8 @@ public struct SetupProgress: Codable, Equatable {
 // MARK: Agent install and sign-in commands
 
 /// A command Brok shows in full and runs in Terminal only after a click.
-public struct SetupCommand: Equatable, Identifiable {
-  public enum Kind: Equatable { case install, signIn }
+public struct SetupCommand: Equatable, Identifiable, Sendable {
+  public enum Kind: Equatable, Sendable { case install, signIn }
   public var id: String { provider + "." + label }
   public var provider: String  // "claude" or "codex"
   public var kind: Kind
@@ -205,7 +205,7 @@ public enum AgentSetup {
 
 // MARK: Version comparison
 
-public struct AppVersion: Comparable, Equatable, CustomStringConvertible {
+public struct AppVersion: Comparable, Equatable, CustomStringConvertible, Sendable {
   public var parts: [Int]
   public var prerelease: String?
   public init?(_ text: String) {
@@ -314,7 +314,7 @@ public enum SetupSource {
 
 // MARK: Keyboard pane
 
-public struct ShortcutEntry: Equatable, Identifiable {
+public struct ShortcutEntry: Equatable, Identifiable, Sendable {
   public var id: String { group + "/" + title + "/" + keys }
   public var group: String
   public var title: String

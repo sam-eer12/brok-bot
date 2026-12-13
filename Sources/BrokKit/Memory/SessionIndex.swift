@@ -22,7 +22,7 @@ public struct DiscoveredSession: Codable, Equatable, Sendable {
 }
 
 /// A folder that appears in CLI history, with its newest sessions.
-public struct DiscoveredProject: Codable, Equatable, Identifiable {
+public struct DiscoveredProject: Codable, Equatable, Identifiable, Sendable {
   public var path: String
   public var name: String
   public var lastActive: Date
@@ -382,7 +382,7 @@ public enum SessionIndex {
 
 // MARK: - Repository summary
 
-public struct GitSummary: Codable, Equatable {
+public struct GitSummary: Codable, Equatable, Sendable {
   public var branch: String
   public var commits: [String]
   public init(branch: String, commits: [String]) {
@@ -437,7 +437,7 @@ public struct GitSummary: Codable, Equatable {
 
 // MARK: - Activity markers
 
-public struct ProjectActivityState: Equatable {
+public struct ProjectActivityState: Equatable, Sendable {
   public var running = false
   public var needsYou = false
   public var doneToday = false
@@ -487,7 +487,7 @@ extension ProjectInsight {
 
 // MARK: - Routing evidence
 
-public struct ProjectInsight: Codable, Equatable {
+public struct ProjectInsight: Codable, Equatable, Sendable {
   public var sessionTitles: [String]
   public var git: GitSummary?
   public init(sessionTitles: [String] = [], git: GitSummary? = nil) {
