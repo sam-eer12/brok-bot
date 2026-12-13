@@ -65,8 +65,8 @@ public enum ProcessGroup {
   private static let recordQueue = DispatchQueue(label: "brok.process-groups")
   /// The groups last written to this Brok's file, and whether the 5 s rewrite runs. Only
   /// touched on `recordQueue`.
-  private static var recorded: [ProcessGroupRecord.Group] = []
-  private static var ticking = false
+  nonisolated(unsafe) private static var recorded: [ProcessGroupRecord.Group] = []
+  nonisolated(unsafe) private static var ticking = false
 
   /// Writes the record 0.5 s after a start, then every 5 s while any group lives, which also drops
   /// the groups that ended. A crash leaves at most the last few seconds unrecorded.

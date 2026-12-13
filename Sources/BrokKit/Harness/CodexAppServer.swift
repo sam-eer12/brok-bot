@@ -121,7 +121,7 @@ public enum TokenCount {
 }
 
 /// A request the server sent to Brok.
-public struct CodexServerRequest: Equatable {
+public struct CodexServerRequest: Equatable, Sendable {
   public var id: CodexRPC.ID
   public var method: String
   public var thread: String?

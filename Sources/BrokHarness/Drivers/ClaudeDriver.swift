@@ -137,7 +137,8 @@ struct ClaudeDriver: Driver {
   static func withVolatileNote(_ text: String, volatile: String, had: String?) -> String {
     let part = volatile.trimmingCharacters(in: .whitespacesAndNewlines)
     let body: String
-    if had == volatile || (had == nil && part.isEmpty) { return text }
+    // A stopped turn may never have delivered the previous reminder to the model.
+    if had == volatile && !part.contains("[Task Checkpoint") || (had == nil && part.isEmpty) { return text }
     if part.isEmpty {
       body = "The notes that were in your instructions when this session started no longer apply."
     } else if had == nil {
@@ -281,7 +282,8 @@ private struct ClaudeLaunch {
 /// later launch of the thread never removes them.
 private enum LaunchFilesInUse {
   private static let lock = NSLock()
-  private static var holds: [String: Int] = [:]
+  /// Guarded by `lock`.
+  nonisolated(unsafe) private static var holds: [String: Int] = [:]
 
   static func hold(_ paths: [String]) { lock.withLock { for path in paths { holds[path, default: 0] += 1 } } }
   static func release(_ paths: [String]) {

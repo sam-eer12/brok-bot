@@ -80,7 +80,7 @@ public final class SaveCoalescer: @unchecked Sendable {
 public final class BackgroundRead<T>: @unchecked Sendable {
   private let done = DispatchGroup()
   private var result: T?
-  public init(_ read: @escaping () -> T?) {
+  public init(_ read: @escaping @Sendable () -> T?) {
     done.enter()
     DispatchQueue.global(qos: .userInitiated).async { [self] in
       result = read()

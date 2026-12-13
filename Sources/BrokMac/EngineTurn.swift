@@ -39,7 +39,7 @@ enum Recovery: Equatable {
   private var ended = false
   /// Engines closed the turn: after Stop, the CLI's whole group is gone.
   private var closed = false
-  private var openTools = Set<String>()
+  private(set) var openTools = Set<String>()
   private var toolsAtSend = 0
   private var cut: StopNote.Next?
   private(set) var work: Task<Void, Never>?
@@ -134,22 +134,35 @@ enum Recovery: Equatable {
         end: end, tried: &tried)
     }
     guard run.isActive, !detached else { return .end(.done) }
+    func checkpoint() -> String? {
+      hub.checkpoints.resumeBlock(for: run.spec.threadID, ownSetup: run.spec.grants.ownSetup)
+    }
     switch step {
     case .tell(let line):
       var again = sent
       again.resume = end.sessionID ?? sent.resume
-      if again.resume == nil { again.prompt.message = sent.prompt.message + "\n\n" + line }
-      else { again.prompt.message = Self.joined(line, journalLine()) }
+      hub.saveCheckpoint(for: run)
+      let base = again.resume == nil ? self.request.prompt.message : ""
+      let journal = again.resume == nil ? nil : journalLine()
+      Self.carryCheckpoint(into: &again, base: base, block: checkpoint(), line, journal)
       return .send(again)
     case .freshSession:
+      hub.saveCheckpoint(for: run, failure: run.error)
       var again = sent
       again.resume = nil
-      again.prompt.message = Self.joined(sent.prompt.recovery ?? sent.prompt.message, StopNote.line(for: end.stopReason, app: run.spec.provider.name), journalLine())
+      Self.carryCheckpoint(into: &again, base: self.request.prompt.recovery ?? self.request.prompt.message,
+                           block: checkpoint(),
+                           StopNote.line(for: end.stopReason, app: run.spec.provider.name), journalLine())
       again.prompt.recovery = nil
       return .send(again)
     case .retry:
+      hub.saveCheckpoint(for: run, failure: run.error)
       try? await Task.sleep(for: .seconds(2 * tried.retries))
-      return run.isActive && !detached ? .send(sent) : .end(.done)
+      guard run.isActive && !detached else { return .end(.done) }
+      var again = sent
+      let base = sent.resume == nil ? self.request.prompt.message : sent.prompt.message
+      Self.carryCheckpoint(into: &again, base: base, block: checkpoint())
+      return .send(again)
     case .waitForPerson: return .wait
     case .otherApp, .waitForReset:
       // The relay's turns keep its failover and limit hold, which read a stuck run's error
@@ -207,8 +220,11 @@ enum Recovery: Equatable {
     return StopNote.journalLine(StepJournal.stuck(request.entries).map(\.tool))
   }
 
-  private static func joined(_ parts: String?...) -> String {
-    parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+  /// Volatile context accompanies both the normal message and the native-resume fallback.
+  private static func carryCheckpoint(into request: inout TurnRequest, base: String, block: String?, _ lines: String?...) {
+    let tail = lines.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    request.prompt.message = TaskCheckpointCache.resumeMessage(base, block: nil, tail)
+    request.prompt.setCheckpoint(block)
   }
 
   /// The hub's time limit cut this turn: the table's answer, already counted, for when it ends.

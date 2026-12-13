@@ -508,7 +508,7 @@ struct ConnectorToolCallingTests {
       models: ["gpt-test"])
     connection.id = "test-oai"
     connection.name = "Test OpenAI"
-    connection.wire = BrokKit.ProviderWire.openai
+    connection.wire = BrokKit.ProviderWire.openaiChat
     connection.keyless = true
     connection.tools = true
     let route = DirectHTTPRoute(connection: connection, key: "", isCurrent: { true })
@@ -598,7 +598,7 @@ struct ConnectorToolCallingTests {
       models: ["claude-test"])
     connection.id = "test-anthropic"
     connection.name = "Test Anthropic"
-    connection.wire = BrokKit.ProviderWire.anthropic
+    connection.wire = BrokKit.ProviderWire.anthropicMessages
     connection.keyless = true
     connection.tools = true
     let route = DirectHTTPRoute(connection: connection, key: "", isCurrent: { true })
@@ -623,6 +623,52 @@ struct ConnectorToolCallingTests {
     #expect(advertised.contains("notion__search"))
 
     #expect(socketServer.calls.map(\.name) == [ConnectedApps.callTool, "notion__search"])
+  }
+
+  // MARK: 4b. Brok Native on the OpenAI Responses wire
+
+  @Test("A Responses connection starts on /responses, unstored, and the facts keep pictures from a model that cannot see")
+  func brokNativeResponsesWire() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("brok-resp-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let answer = #"{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OK from Responses"}]}],"usage":{"input_tokens":12,"output_tokens":3}}"#
+    let llm = try MultiRoundHTTPServer(responses: [("200 OK", "application/json", answer)])
+    let port = try await llm.start()
+    defer { llm.stop() }
+
+    let row = try #require(ProviderTable.entries.first { $0.id == "openai-responses" })
+    #expect(row.wire == .openaiResponses)
+    var connection = ProviderConnection(entry: row, baseURL: "http://127.0.0.1:\(port)/v1", models: ["gpt-test"])
+    connection.keyless = true
+    let route = DirectHTTPRoute(connection: connection, key: "", isCurrent: { true })
+
+    let records = RunRecords(root: dir.appendingPathComponent("runs", isDirectory: true))
+    let engines = Engines(drivers: [BrokNativeDriver()], host: SingleProcessHost(FakeACPHostedProcess(modeToReport: nil, permissionsToAsk: [])), records: records)
+    var request = TurnRequest(
+      thread: ThreadKey("brok-responses"), cli: .brok,
+      executable: URL(fileURLWithPath: "/Applications/Brok.app/Contents/MacOS/Brok"), access: .answer,
+      prompt: TurnPrompt(stable: "Be brief.", volatile: "", message: "Say OK.", recovery: nil),
+      model: "gpt-test", effort: nil, resume: nil, browser: nil, taskID: "task-responses")
+    request.directHTTP = route
+
+    #expect(try await engines.ask(request) == "OK from Responses")
+    // The first request already went to the Responses API: no Chat Completions attempt came first.
+    #expect(llm.paths == ["/v1/responses"])
+    let body = try #require(llm.bodies.first)
+    #expect(body["store"] as? Bool == false)
+    #expect(body["input"] != nil && body["messages"] == nil)
+    await engines.shutdown()
+
+    // The catalog's facts ride the route: reasoning follows them, and a model the catalog says
+    // cannot see pictures takes none, while one it does not list is let try.
+    var blind = ModelFacts()
+    blind.vision = false
+    blind.reasoning = true
+    let factual = DirectHTTPRoute(connection: connection, key: "", facts: blind, isCurrent: { true })
+    #expect(factual.reasoning && !factual.takesImages)
+    #expect(DirectHTTPRoute(connection: connection, key: "", isCurrent: { true }).takesImages)
   }
 
   // MARK: 5. OpenCode & Antigravity (agy) ACP connector tool wiring and permission handling
@@ -954,17 +1000,19 @@ struct ConnectorToolCallingTests {
 
     let url = try #require(URL(string: "http://127.0.0.1:\(port)/mcp"))
     let hdr = MCPServerConnection.authHeader(tokenHeader: keySignIn.headerName, value: testKey)
-    let result = try await Task.detached {
-      try PluginSession.runRemote(url: url, headers: [hdr.name: hdr.value], timeout: 10) { rpc in
+    // Only Sendable values leave the detached task: the tool names and the call's text.
+    let (listed, callText) = try await Task.detached { () throws -> ([String], String) in
+      let result = try PluginSession.runRemote(url: url, headers: [hdr.name: hdr.value], timeout: 10) { rpc in
         let tools = try PluginSession.listTools(rpc)
         let call = try rpc("tools/call", ["name": "COMPOSIO_SEARCH_TOOLS", "arguments": ["query": "jira"]])
         return ["tools": tools, "call": call]
       }
+      let listed = (result["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+      let callText = (((result["call"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+      return (listed, callText)
     }.value
 
-    let listed = (result["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
     #expect(listed == ["COMPOSIO_SEARCH_TOOLS"])
-    let callText = (((result["call"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
     #expect(callText == "Found Jira & Gmail tools")
     #expect(server.seenConsumerKeys.allSatisfy { $0 == testKey })
     #expect(server.seenAuthHeaders.isEmpty)

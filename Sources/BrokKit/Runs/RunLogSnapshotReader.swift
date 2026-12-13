@@ -4,7 +4,7 @@ import Foundation
 /// A serial-use reader for the append-only run log. It retains the latest record per run,
 /// reads new bytes in bounded chunks, and returns its cached snapshot when the file has not
 /// changed. The writer and the durability of the log are independent of this display cache.
-public struct RunLogSnapshotReader {
+public struct RunLogSnapshotReader: Sendable {
   private struct Stamp: Equatable {
     let device: dev_t
     let inode: ino_t

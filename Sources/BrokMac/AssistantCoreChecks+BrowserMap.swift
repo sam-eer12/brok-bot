@@ -73,7 +73,7 @@ extension AssistantCoreChecks {
 
   // MARK: find
 
-  private static let browserMapRows: [[String: Any]] = [
+  private static var browserMapRows: [[String: Any]] { [
     ["ref": "e1_0_1", "role": "a", "label": "Pricing", "acts": ["click"]],
     ["ref": "e1_0_2", "role": "button", "label": "Sign in", "acts": ["click"]],
     ["ref": "e1_0_3", "role": "input", "label": "Search", "acts": ["type"], "value": "Café"],
@@ -82,7 +82,7 @@ extension AssistantCoreChecks {
     ["ref": "e1_0_5", "role": "input", "label": "Remember me", "acts": ["click"], "checked": false],
     ["ref": "e1_0_6", "role": "clickable", "label": "Sign in with Google", "acts": ["click"]],
     ["ref": "e1_0_7", "role": "input", "label": "Submit", "acts": ["click"]],
-  ]
+  ] }
 
   private static func browserMapFind(_ check: Check) throws {
     func refs(_ role: String?, _ text: String?) -> [String] {

@@ -166,7 +166,7 @@ public struct DeviceProbeResult: Codable, Equatable, Sendable {
 
 /// Executes commands and probes on unlimited named SSH hosts (Rung 2), reusing `SSHInvocation`
 /// and `SSHStream` without tying hosts to `assistantID`.
-final class ShellTransport {
+final class ShellTransport: Sendable {
   static let shared = ShellTransport()
 
   func sshAliases() -> [String] {
@@ -311,25 +311,21 @@ final class ShellTransport {
   }
 
   private func runSSH(arguments args: [String], timeout: TimeInterval) async throws -> ShellExecResult {
-    return try await withCheckedThrowingContinuation { continuation in
+    /// What ssh wrote, and whether the result went out, read and written under `lock` only: the
+    /// reader threads and the waiting task share it.
+    final class Output: @unchecked Sendable {
       let lock = NSLock()
-      var stdoutData = Data()
+      var stdout = Data()
       var stderrLines: [String] = []
       var finished = false
-
+    }
+    return try await withCheckedThrowingContinuation { continuation in
+      let output = Output()
       do {
         let stream = try SSHStream(
           arguments: args,
-          onStdout: { chunk in
-            lock.lock()
-            stdoutData.append(chunk)
-            lock.unlock()
-          },
-          onStderrLine: { line in
-            lock.lock()
-            stderrLines.append(line)
-            lock.unlock()
-          },
+          onStdout: { chunk in output.lock.withLock { output.stdout.append(chunk) } },
+          onStderrLine: { line in output.lock.withLock { output.stderrLines.append(line) } },
           onEnd: {}
         )
         Task {
@@ -350,12 +346,12 @@ final class ShellTransport {
             group.cancelAll()
             return first
           }
-          lock.lock()
-          guard !finished else { lock.unlock(); return }
-          finished = true
-          let out = String(decoding: stdoutData, as: UTF8.self)
-          let err = stderrLines.joined(separator: "\n")
-          lock.unlock()
+          let taken: (out: String, err: String)? = output.lock.withLock {
+            guard !output.finished else { return nil }
+            output.finished = true
+            return (String(decoding: output.stdout, as: UTF8.self), output.stderrLines.joined(separator: "\n"))
+          }
+          guard let (out, err) = taken else { return }
           if let code {
             continuation.resume(returning: ShellExecResult(exitCode: code, stdout: out, stderr: err))
           } else {

@@ -44,7 +44,7 @@ public enum RunDisplay {
       self.replying = replying
     }
   }
-  public struct State: Equatable {
+  public struct State: Equatable, Sendable {
     public var status: AgentTabStatus
     /// The agent reported it is finished, but the run has not ended yet.
     public var wrappingUp: Bool

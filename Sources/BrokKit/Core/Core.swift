@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-public enum BrokError: LocalizedError {
+public enum BrokError: LocalizedError, Sendable {
   case invalid(String)
   public var errorDescription: String? {
     if case .invalid(let value) = self { return value }
@@ -51,7 +51,7 @@ public struct Visit: Codable, Identifiable, Sendable {
     self.textExcerpt = AgentPrivacy.clipped(text, limit: 8000)
   }
 }
-public struct Project: Codable, Identifiable, Hashable {
+public struct Project: Codable, Identifiable, Hashable, Sendable {
   public var id: String = UUID().uuidString
   public var name: String
   public var path: String
@@ -82,7 +82,7 @@ public struct Mark: Codable, Identifiable, Sendable {
     self.quote = AgentPrivacy.clipped(quote, limit: KeptAnchor.maxExact)
   }
 }
-public final class Library {
+public final class Library: Sendable {
   public let root: URL
   public init(root: URL) throws {
     self.root = root

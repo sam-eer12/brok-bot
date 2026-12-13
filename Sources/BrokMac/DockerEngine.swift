@@ -70,7 +70,8 @@ struct DockerError: LocalizedError {
 }
 
 /// A connection in flight that another thread may end (a build the person cancelled).
-final class DockerCancel {
+/// Read and written under `lock` only, from the caller and the streaming thread.
+final class DockerCancel: @unchecked Sendable {
   private let lock = NSLock()
   private var fd: Int32 = -1
   private var cancelled = false
@@ -94,7 +95,7 @@ final class DockerCancel {
 /// HTTP/1.1 over the engine's Unix socket: one request per connection, blocking, so every call
 /// runs off the main thread. Bodies by Content-Length or chunked; `stream` hands chunked JSON
 /// lines over as they come; `hijack` keeps the connection as a raw byte stream (exec).
-final class DockerEngine {
+final class DockerEngine: Sendable {
   let socketPath: String
   init(socketPath: String) { self.socketPath = socketPath }
 

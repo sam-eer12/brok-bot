@@ -10,12 +10,16 @@ import SwiftUI
 /// The faces by assistant id. SHA-256 of the id gives the shape and the first tint; the row's own
 /// colour (`RelayProfile.colour`) then wins, so the face and the row agree.
 enum AssistantFaces {
-  private static var cache: [String: AssistantFace] = [:]
+  private static let lock = NSLock()
+  /// Guarded by `lock`.
+  nonisolated(unsafe) private static var cache: [String: AssistantFace] = [:]
   static func face(for id: String, wearing colour: String?) -> AssistantFace {
-    if let known = cache[id] { return known.wearing(colour) }
+    if let known = lock.withLock({ cache[id] }) { return known.wearing(colour) }
     let made = AssistantFace(id: id)
-    if cache.count >= 256 { cache.removeAll() }
-    cache[id] = made
+    lock.withLock {
+      if cache.count >= 256 { cache.removeAll() }
+      cache[id] = made
+    }
     return made.wearing(colour)
   }
 }

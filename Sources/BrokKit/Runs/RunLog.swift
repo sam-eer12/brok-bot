@@ -2,7 +2,7 @@ import Foundation
 
 /// One agent run, appended to `sessions/runs.jsonl` at start, on progress and at the end.
 /// The file is append-only; the latest record for an id wins.
-public struct RunRecord: Codable, Identifiable, Equatable {
+public struct RunRecord: Codable, Identifiable, Equatable, Sendable {
   public enum Outcome: String, Codable, Sendable {
     case running, done, waiting, stuck, stopped
     /// Hand-written: a record from an earlier version that says "needs_user", "failed", "refused",

@@ -46,8 +46,9 @@ public enum SiteRules {
   }
 
   private static let lock = NSLock()
-  private static var memo: [String: SiteRule]?
-  private static var watcher: NSObjectProtocol?
+  /// Guarded by `lock`.
+  nonisolated(unsafe) private static var memo: [String: SiteRule]?
+  nonisolated(unsafe) private static var watcher: NSObjectProtocol?
 
   /// The rules the person set, by site. Read per console message, tab row and navigation, so
   /// the shared store's parse is kept until GateSettings changes.

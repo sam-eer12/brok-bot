@@ -4,7 +4,7 @@ import ImageIO
 import os
 import BrokKit
 import UniformTypeIdentifiers
-import Vision
+@preconcurrency import Vision
 
 /// A picture of Brok's computer with places blacked out, so a value of the person's shown there
 /// reaches neither the model nor a record (DriverScreen.masked).
@@ -77,7 +77,7 @@ enum BoxPictureMask {
     request.usesLanguageCorrection = false
     return await withCheckedContinuation { done in
       let once = OSAllocatedUnfairLock<CheckedContinuation<Inspection, Never>?>(initialState: done)
-      let give = { (result: Inspection) in
+      let give: @Sendable (Inspection) -> Void = { result in
         once.withLock { waiting -> CheckedContinuation<Inspection, Never>? in
           defer { waiting = nil }
           return waiting

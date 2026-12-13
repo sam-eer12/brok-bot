@@ -92,6 +92,36 @@ struct TrustVaultAndConnectorsTests {
     #expect(matches == 32)
   }
 
+  @Test("KeychainSecretVault returns stored secrets from a fresh instance after a restart")
+  func keychainVaultSurvivesRestart() async throws {
+    let service = "com.brokbot.tests.vault.\(UUID().uuidString)"
+    let stored = [
+      "provider:openai": "sk-test-restart-111111",
+      "provider:anthropic": "sk-ant-test-restart-222222",
+      "oauth:linear": "lin-test-restart-333333",
+    ]
+
+    let firstLaunch = KeychainSecretVault(service: service)
+    for (account, value) in stored {
+      try await firstLaunch.setSecret(value, forAccount: account)
+    }
+
+    // A new instance starts with no in-memory account list, like the app after a restart.
+    let secondLaunch = KeychainSecretVault(service: service)
+    let values = await secondLaunch.allSecretValues()
+    #expect(Set(values) == Set(stored.values))
+
+    // An account deleted elsewhere drops out instead of failing the whole list.
+    try await firstLaunch.deleteSecret(forAccount: "oauth:linear")
+    let afterDelete = await secondLaunch.allSecretValues()
+    #expect(Set(afterDelete) == ["sk-test-restart-111111", "sk-ant-test-restart-222222"])
+
+    for account in stored.keys {
+      try await secondLaunch.deleteSecret(forAccount: account)
+    }
+    #expect(await KeychainSecretVault(service: service).allSecretValues().isEmpty)
+  }
+
   @Test("SecretRedactor scrubs secrets across outputs and ToolCatalog caps upfront tools at 150")
   func secretRedactionAndToolCatalog() async {
     let vault = InMemorySecretVault(initial: ["provider:openai": "sk-live-supersecret-998877"])

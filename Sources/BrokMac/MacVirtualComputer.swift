@@ -13,7 +13,7 @@ import Virtualization
   private(set) var machine: VZVirtualMachine?
   private let folder: URL
   private let internet: () -> Bool
-  private let progress: (String?) -> Void
+  private let progress: @MainActor (String?) -> Void
   private let stopped: () -> Void
   private let admission: () -> String?
   private let personAllowed: () -> Bool
@@ -86,7 +86,7 @@ import Virtualization
     /// Only used at the recognized initial account page; never at a login/password screen.
     var needsSetupAccount: Bool { installed && prepared != true && automaticAccount != true }
   }
-  init(folder: URL, internet: @escaping () -> Bool, progress: @escaping (String?) -> Void, stopped: @escaping () -> Void,
+  init(folder: URL, internet: @escaping () -> Bool, progress: @escaping @MainActor (String?) -> Void, stopped: @escaping () -> Void,
        admission: @escaping () -> String?, personAllowed: @escaping () -> Bool,
        personActed: @escaping (String) -> Void, setupChanged: @escaping (MacSetupPhase) -> Void) {
     self.folder = folder; self.internet = internet; self.progress = progress; self.stopped = stopped
@@ -134,7 +134,7 @@ import Virtualization
         try await Task.sleep(nanoseconds: 200_000_000)
       }
       setSetup(.preparing)
-      let operation = Task.detached(priority: .userInitiated) { [weak self] in
+      let operation = Task.detached(priority: .userInitiated) {
         try MacSetupAuthorization.authorize(approvalNeeded: {
           Task { @MainActor [weak self] in self?.progress("Allow Brok in System Settings › Login Items & Extensions to finish automatic setup.") }
         })
@@ -370,10 +370,10 @@ import Virtualization
     readiness?.cancel()
     isReady = false
   }
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void) async throws -> ComputerStream {
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void) async throws -> ComputerStream {
     throw BrokError.invalid(MacComputerPolicy.unsupportedTool)
   }
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     throw BrokError.invalid(MacComputerPolicy.unsupportedTool)
   }
   func pause() async throws {
@@ -698,8 +698,9 @@ import Virtualization
     return (values["name"] ?? "File", data)
   }
   nonisolated func guestDidStop(_ virtualMachine: VZVirtualMachine) {
+    let stopped = ObjectIdentifier(virtualMachine)
     Task { @MainActor in
-      guard self.machine === virtualMachine else { return }
+      guard self.machine.map(ObjectIdentifier.init) == stopped else { return }
       self.readiness?.cancel(); self.machine = nil; self.isReady = false
       self.display?.close(); self.display = nil; self.stopped()
     }

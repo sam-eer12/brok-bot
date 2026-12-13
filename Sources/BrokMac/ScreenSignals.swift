@@ -197,8 +197,10 @@ import SwiftUI
       context.duration = 0.2
       window.animator().alphaValue = alpha
     } completionHandler: {
-      // A window asked back while it faded out stays.
-      if window.alphaValue == 0 { window.orderOut(nil) }
+      // A window asked back while it faded out stays. AppKit ends the animation on the main thread.
+      MainActor.assumeIsolated {
+        if window.alphaValue == 0 { window.orderOut(nil) }
+      }
     }
   }
 

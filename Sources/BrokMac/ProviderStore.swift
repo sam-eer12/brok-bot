@@ -116,7 +116,7 @@ import BrokHarness
     guard let library else { throw BrokError.invalid("Brok's library is unavailable.") }
     guard var address = entry.address(fields) else { throw BrokError.invalid("Fill in every field with letters, digits, dots or dashes.") }
     // The Anthropic wire adds /v1/messages itself (AnthropicWire).
-    if entry.wire == .anthropic, address.hasSuffix("/v1") { address.removeLast(3) }
+    if entry.wire.isAnthropic, address.hasSuffix("/v1") { address.removeLast(3) }
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
     guard entry.keyless || !key.isEmpty else { throw BrokError.invalid("Enter the key.") }
     let named = ProviderConnection(entry: entry, baseURL: address, models: [])
@@ -126,17 +126,23 @@ import BrokHarness
       throw BrokError.invalid("That does not look like a key.")
     }
     var models: [String] = []
+    let manual = modelID.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    if let manual, !ModelCatalog.plain(manual) { throw BrokError.invalid("Enter a valid model ID.") }
     if entry.lists {
       do { models = try await ProviderAPI.listModels(baseURL: address, wire: entry.wire, key: entry.keyless ? nil : key) } catch let failure as ProviderListFailure {
-        throw BrokError.invalid(failure.message)
+        // A model list the host does not serve (a gateway, or deployment names Azure lists apart
+        // from its base models) does not stop a connection that names its model. A refused key,
+        // a refused address or a host out of reach still does.
+        guard manual != nil, case .unexpected = failure else { throw BrokError.invalid(failure.message) }
       }
     } else if let refused = await Task.detached(operation: { ProviderAddress.check(address, place: .thisMac, keyless: entry.keyless) }).value {
       throw BrokError.invalid(refused)
     }
     if models.isEmpty { models = catalog.modelIDs(entry.catalogID) }
-    if let model = modelID?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
-      guard ModelCatalog.plain(model) else { throw BrokError.invalid("Enter a valid model ID.") }
-      if !models.contains(model) { models.append(model) }
+    if let manual, !models.contains(manual) { models.append(manual) }
+    // A provider that lists no models and that the catalog does not know needs one named.
+    guard !models.isEmpty || entry.lists else {
+      throw BrokError.invalid("\(entry.name) does not list its models. Enter a model ID.")
     }
     var connection = ProviderConnection(entry: entry, baseURL: address, models: models)
     // A refresh of the same server keeps what the Local model moved in with.
@@ -171,7 +177,7 @@ import BrokHarness
   /// Re-list the saved address with its own credential. A concurrent edit or removal wins.
   func refreshModels(_ saved: ProviderConnection) async throws {
     guard let library, connection(saved.id) == saved,
-      let entry = ProviderTable.all(catalog).first(where: { $0.id == saved.id }) else {
+      let entry = ProviderTable.find(saved.id, catalog: catalog) else {
       throw BrokError.invalid("The provider connection changed.")
     }
     var models: [String] = []
@@ -179,7 +185,11 @@ import BrokHarness
       guard let credential = key(saved) else { throw BrokError.invalid("Reconnect this provider to restore its key.") }
       do {
         models = try await ProviderAPI.listModels(baseURL: saved.baseURL, wire: saved.wire, key: saved.keyless ? nil : credential)
-      } catch let failure as ProviderListFailure { throw BrokError.invalid(failure.message) }
+      } catch let failure as ProviderListFailure {
+        // A host that serves no model list keeps the ids the connection already has (deployment
+        // names typed at connect); a refused key or address, or a host out of reach, still fails.
+        guard !saved.models.isEmpty, case .unexpected = failure else { throw BrokError.invalid(failure.message) }
+      }
     }
     if models.isEmpty { models = catalog.modelIDs(saved.catalogID) }
     // Saved IDs can be manual deployment names, migrated IDs, or still referenced in chats.
@@ -262,15 +272,21 @@ import BrokHarness
     return Self.nativeConnection(forModel: model, in: enabled)
   }
 
-  /// The connection a Brok Native model id belongs to, on either wire.
+  /// The connection a Brok Native model id belongs to, on any wire: Chat Completions, Responses
+  /// or Anthropic Messages, in that order.
   static func nativeConnection(forModel model: String, in connections: [ProviderConnection]) -> ProviderConnection? {
-    ProviderRun.connection(forModel: model, wire: .openai, in: connections)
-      ?? ProviderRun.connection(forModel: model, wire: .anthropic, in: connections)
+    for wire in [ProviderWire.openaiChat, .openaiResponses, .anthropicMessages] {
+      if let found = ProviderRun.connection(forModel: model, wire: wire, in: connections) { return found }
+    }
+    return nil
   }
 
+  /// The turn's route, with what the catalog knows about its model: its context window, whether
+  /// it sees pictures and reasons, and its prices. A deployment name or a local model the catalog
+  /// does not list has no facts, and the session lets it try.
   private func directRoute(_ c: ProviderConnection, key: String, model: String? = nil) -> DirectHTTPRoute {
-    let reasoning = model.flatMap { catalog.facts(provider: c.catalogID, model: $0)?.reasoning } ?? false
-    return DirectHTTPRoute(connection: c, key: key, reasoning: reasoning) { @MainActor [weak self] in self?.connection(c.id) == c }
+    let facts = model.flatMap { catalog.facts(provider: c.catalogID, model: $0) }
+    return DirectHTTPRoute(connection: c, key: key, facts: facts) { @MainActor [weak self] in self?.connection(c.id) == c }
   }
 
   func testDirectHTTP(_ c: ProviderConnection, model: String) async throws {
@@ -298,7 +314,8 @@ import BrokHarness
   }
 
   func setDirectHTTP(_ id: String, enabled: Bool) throws {
-    guard let library, let i = connections.connections.firstIndex(where: { $0.id == id && $0.wire == .openai }) else { return }
+    // Only a Chat Completions row can run through OpenCode instead; the others are in-process only.
+    guard let library, let i = connections.connections.firstIndex(where: { $0.id == id && $0.wire == .openaiChat }) else { return }
     let old = connections.connections[i].directHTTP
     connections.connections[i].directHTTP = enabled
     do { try save(library) } catch { connections.connections[i].directHTTP = old; throw error }
@@ -311,7 +328,7 @@ import BrokHarness
       guard let model, let found = Self.nativeConnection(forModel: model, in: enabled) else { return nil }
       c = found
     case .opencode:
-      guard let model, let found = ProviderRun.connection(forModel: model, wire: .openai, in: enabled) else { return nil }
+      guard let model, let found = ProviderRun.connection(forModel: model, wire: .openaiChat, in: enabled) else { return nil }
       c = found
     default: return nil
     }
@@ -336,7 +353,7 @@ import BrokHarness
       let nativeID = model.hasPrefix(prefix) ? String(model.dropFirst(prefix.count)) : model
       return (nativeID, [:], directRoute(c, key: key, model: nativeID))
     }
-    guard wire == .openai else { return nil }
+    guard wire == .openaiChat else { return nil }
     guard let config = ProviderRun.openCodeConfig([c]) else { return nil }
     return (ProviderRun.cliModel(model, of: c), ["OPENCODE_CONFIG_CONTENT": config, c.keyVariable: key], nil)
   }
@@ -350,7 +367,7 @@ import BrokHarness
   }
   /// The Anthropic-wire connections' models for Claude Code's list, beside its own.
   var claudeModels: [HarnessModel] {
-    enabled.filter { $0.wire == .anthropic }.flatMap { c in c.models.map { HarnessModel(id: c.openCodeID + "/" + $0, name: $0) } }
+    enabled.filter { $0.wire.isAnthropic }.flatMap { c in c.models.map { HarnessModel(id: c.openCodeID + "/" + $0, name: $0) } }
   }
 
   /// Catalog facts and a one-line blurb on a model OpenCode lists for a connection.
@@ -359,7 +376,7 @@ import BrokHarness
       var model = model
       guard driver == .brok || driver == .opencode,
         let c = driver == .brok ? Self.nativeConnection(forModel: model.id, in: enabled)
-          : ProviderRun.connection(forModel: model.id, wire: .openai, in: enabled)
+          : ProviderRun.connection(forModel: model.id, wire: .openaiChat, in: enabled)
       else { return model }
       let id = String(model.id.drop { $0 != "/" }.dropFirst())
       model.subProvider = c.name
@@ -398,7 +415,7 @@ import BrokHarness
   }
   /// What OpenCode would list for the previewed connections (its probe never runs in a preview).
   var previewOpenCodeModels: [HarnessModel] {
-    enabled.filter { $0.wire == .openai }.flatMap { c in c.models.map { HarnessModel(id: c.openCodeID + "/" + $0, name: $0) } }
+    enabled.filter { $0.wire == .openaiChat }.flatMap { c in c.models.map { HarnessModel(id: c.openCodeID + "/" + $0, name: $0) } }
   }
 
   // MARK: Moves from before the table

@@ -1434,7 +1434,7 @@ struct UIPreview {
     data.append(10)
     FileHandle.standardOutput.write(data)
   }
-  static func renderInProcess(_ window: NSWindow, destination: URL, overlays: [(NSRect, Data)] = []) throws {
+  @MainActor static func renderInProcess(_ window: NSWindow, destination: URL, overlays: [(NSRect, Data)] = []) throws {
     guard let view = window.contentView?.superview ?? window.contentView,
       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
     else { throw BrokError.invalid("In-process capture has no view") }

@@ -87,7 +87,7 @@ struct AgentBubbleLayer: View {
   @ObservedObject var agent: AgentModel
   @ObservedObject private var dock = TaskDock.shared
   @Environment(\.palette) var p
-  static let space = "brok-shell"
+  nonisolated static let space = "brok-shell"
   var body: some View {
     GeometryReader { geometry in
       if let id = dock.bubbleTabID, let row = dock.rowFrames[id],

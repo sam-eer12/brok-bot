@@ -135,8 +135,8 @@ public enum MacFiles {
         ["path": text, "page": number], ["path"]),
     ]
   }
-  private static let text: [String: Any] = ["type": "string"]
-  private static let number: [String: Any] = ["type": "integer"]
+  private static var text: [String: Any] { ["type": "string"] }
+  private static var number: [String: Any] { ["type": "integer"] }
   private static func schema(_ name: String, _ description: String, _ properties: [String: Any], _ required: [String]) -> [String: Any] {
     let input: [String: Any] = ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
     return ["name": name, "description": description, "inputSchema": input]

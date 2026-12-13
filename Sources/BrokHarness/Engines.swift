@@ -18,6 +18,11 @@ public actor Engines {
   var room: EngineRoom
 
   var slots: [ThreadKey: Slot] = [:]
+  /// `thread`'s warm process, as its generation and warm key, for checks that a second send
+  /// reused it. Slots never leave the actor; this copy does.
+  func warmState(_ thread: ThreadKey) -> (generation: Int, warmKey: WarmKey)? {
+    slots[thread].map { ($0.generation, $0.contract.warmKey) }
+  }
   /// Generations are unique across slots: a retired process's late exit or wire event never
   /// reaches the slot that replaced it on the same thread.
   private var generations = 0
@@ -398,8 +403,9 @@ public actor Engines {
       let begin: @Sendable (String, String, String) async -> Bool = { [weak self] id, name, arguments in
         await self?.beginDirectTool(thread, generation, id, name, arguments) ?? false
       }
-      // Brok Native: the connection's wire picks the session. Neither starts a process.
-      let session: any EngineSession = route.connection.wire == .anthropic
+      // Brok Native: the connection's wire picks the session (Chat Completions and Responses share
+      // DirectHTTPSession). Neither starts a process.
+      let session: any EngineSession = route.connection.wire.isAnthropic
         ? AnthropicDirectSession(route: route, beginTool: begin)
         : DirectHTTPSession(route: route, beginTool: begin)
       slot.session = session

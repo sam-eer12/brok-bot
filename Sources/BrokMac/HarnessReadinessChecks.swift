@@ -22,7 +22,7 @@ extension SmokeTest {
       try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
       return url
     }
-    func waitFor(_ seconds: Double = 15, _ condition: () -> Bool) async throws {
+    @MainActor func waitFor(_ seconds: Double = 15, _ condition: @MainActor () -> Bool) async throws {
       for _ in 0..<Int(seconds * 10) where !condition() {
         try await Task.sleep(nanoseconds: 100_000_000)
       }
@@ -70,7 +70,7 @@ extension SmokeTest {
   /// asks a question and gets an answer. The row's action goes Sign in →
   /// Ready, the harness is turned on, and Cancel ends a running command's process group.
   @MainActor static func harnessSignIn(
-    dir: URL, install: (String, String) throws -> URL, waitFor: (Double, () -> Bool) async throws -> Void
+    dir: URL, install: (String, String) throws -> URL, waitFor: (Double, @MainActor () -> Bool) async throws -> Void
   ) async throws -> [String] {
     var results: [String] = []
     func pass(_ condition: Bool, _ label: String) throws {
@@ -151,7 +151,7 @@ extension SmokeTest {
   /// A fake Claude Code below Brok's floor: the probe starts its own update with no terminal,
   /// probes again and the gate opens. A CLI that is still old afterwards is not updated twice.
   @MainActor static func harnessFloorUpdate(
-    dir: URL, install: (String, String) throws -> URL, waitFor: (Double, () -> Bool) async throws -> Void
+    dir: URL, install: (String, String) throws -> URL, waitFor: (Double, @MainActor () -> Bool) async throws -> Void
   ) async throws -> [String] {
     var results: [String] = []
     func pass(_ condition: Bool, _ label: String) throws {

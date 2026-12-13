@@ -6,3 +6,4 @@ Serein-Bot/
 DerivedData/
 .DS_Store
 dist/
+.vscode/

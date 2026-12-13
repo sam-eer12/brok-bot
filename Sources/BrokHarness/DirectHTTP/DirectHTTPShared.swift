@@ -20,7 +20,7 @@ enum DirectHTTPShared {
   static func loadImages(_ urls: [URL], allowed: Bool) throws -> [EncodedImage] {
     guard !urls.isEmpty else { return [] }
     guard allowed, urls.count <= maxImages else {
-      throw DirectHTTPError.invalid("This connection cannot take these images.")
+      throw DirectHTTPError.invalid("This model or connection cannot take these images.")
     }
     return try urls.map { url in
       let data = try Data(contentsOf: url, options: .mappedIfSafe)

@@ -60,7 +60,7 @@ extension AssistantCoreChecks {
     let records = RunRecords(root: FileManager.default.temporaryDirectory.appendingPathComponent("engine-room-\(UUID().uuidString)"))
     defer { try? FileManager.default.removeItem(at: records.root) }
     let reading = RoomReading(RoomSnapshot(totalBytes: 8 * gb, availableBytes: gb))
-    func makeEngines(_ host: RoomHost, giveUp: TimeInterval = 60, real: Bool = false) -> Engines {
+    @Sendable func makeEngines(_ host: RoomHost, giveUp: TimeInterval = 60, real: Bool = false) -> Engines {
       let room = real
         ? EngineRoom(tick: .milliseconds(5))
         : EngineRoom(sample: { reading.value }, footprint: { _ in nil }, tick: .milliseconds(5), giveUp: giveUp)
@@ -68,18 +68,18 @@ extension AssistantCoreChecks {
         drivers: [RoomDriver()], host: host, records: records, sleep: { try? await Task.sleep(for: min($0, .milliseconds(20))) },
         tickEvery: .seconds(3_600), room: room)
     }
-    func request(_ thread: String, _ message: String) -> TurnRequest {
+    @Sendable func request(_ thread: String, _ message: String) -> TurnRequest {
       TurnRequest(
         thread: ThreadKey(thread), cli: .codex, executable: URL(fileURLWithPath: "/usr/bin/true"), access: .answer,
         prompt: TurnPrompt(stable: "s", volatile: "v", message: message, recovery: nil), model: nil, effort: nil, resume: nil,
         browser: nil, taskID: "task")
     }
-    func until(_ done: @Sendable () async -> Bool) async -> Bool {
+    @Sendable func until(_ done: @Sendable () async -> Bool) async -> Bool {
       let deadline = Date().addingTimeInterval(5)
       while Date() < deadline { if await done() { return true }; try? await Task.sleep(for: .milliseconds(5)) }
       return false
     }
-    func events(_ handle: TurnHandle) async -> [EngineEvent] {
+    @Sendable func events(_ handle: TurnHandle) async -> [EngineEvent] {
       var seen: [EngineEvent] = []
       for await event in handle.events { seen.append(event) }
       return seen
@@ -204,7 +204,7 @@ extension AssistantCoreChecks {
     let reading = RoomReading(nil)
     let plenty = RoomSnapshot(totalBytes: 8 * gb, availableBytes: 4 * gb)
     let short = RoomSnapshot(totalBytes: 8 * gb, availableBytes: gb)
-    func world() -> (Engines, RoomHost) {
+    @Sendable func world() -> (Engines, RoomHost) {
       let host = RoomHost()
       let room = EngineRoom(sample: { reading.value }, footprint: { _ in nil }, tick: .milliseconds(5), giveUp: 60)
       let engines = Engines(
@@ -228,7 +228,7 @@ extension AssistantCoreChecks {
       Task { for await event in handle.events { log.append(event) } }
       return log
     }
-    func waits(_ log: TurnLog) -> Bool { log.events.contains { if case .waiting = $0 { return true } else { return false } } }
+    @Sendable func waits(_ log: TurnLog) -> Bool { log.events.contains { if case .waiting = $0 { return true } else { return false } } }
 
     let crossed = try blocking { () async throws -> Bool in
       reading.value = plenty

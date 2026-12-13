@@ -12,7 +12,7 @@ public enum DeviceAdapterMethod: String, CaseIterable, Sendable {
 
 /// Runs Rung 4 5-method stdio JSON-RPC adapters inside `PluginSandbox` + `PluginEgress`,
 /// and discovers compute-capable MCP connections from `PluginHost`.
-final class DeviceAdapterBridge {
+final class DeviceAdapterBridge: Sendable {
   static let shared = DeviceAdapterBridge()
 
   private static let computeToolKeywords = [
@@ -71,7 +71,8 @@ final class DeviceAdapterBridge {
     }
 
     let sandboxArgs = ["-p", profile] + command
-    return try await Task.detached(priority: .userInitiated) {
+    let handedParams = TaskHandoff(params)
+    return try await Task.detached(priority: .userInitiated) { () throws -> TaskHandoff<[String: Any]> in
       let process = Process()
       process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
       process.arguments = sandboxArgs
@@ -96,7 +97,7 @@ final class DeviceAdapterBridge {
         "jsonrpc": "2.0",
         "id": 1,
         "method": method.rawValue,
-        "params": params,
+        "params": handedParams.value,
       ]
       let requestData = try JSONSerialization.data(withJSONObject: payload)
       var lineData = requestData
@@ -118,7 +119,7 @@ final class DeviceAdapterBridge {
               let msg = error["message"] as? String ?? "Adapter error"
               throw BrokError.invalid("Adapter '\(adapterID)' error: \(msg)")
             }
-            return object["result"] as? [String: Any] ?? [:]
+            return TaskHandoff(object["result"] as? [String: Any] ?? [:])
           }
           continue
         }
@@ -138,7 +139,7 @@ final class DeviceAdapterBridge {
           throw BrokError.invalid("Adapter '\(adapterID)' response exceeded 4 MB.")
         }
       }
-    }.value
+    }.value.value
   }
 
   /// Runs `device/probe` against a Rung 4 sandboxed adapter.

@@ -65,9 +65,9 @@ enum EngineLivePay {
       ENV=<what cat printed, or its error>
       """)
     let seconds = Int(Date().timeIntervalSince(started))
-    let warm = await engines.slots[thread].map { ($0.generation, $0.contract.warmKey) }
+    let warm = await engines.warmState(thread)
     let second = try await turn("Reply with the single word DONE.")
-    let rewarm = await engines.slots[thread].map { ($0.generation, $0.contract.warmKey) }
+    let rewarm = await engines.warmState(thread)
     await engines.shutdown()
 
     let lines = Dictionary(first.text.split(separator: "\n").compactMap { line -> (String, String)? in

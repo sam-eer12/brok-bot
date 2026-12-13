@@ -9,7 +9,9 @@ import BrokKit
 /// Like HelperChannel: each request carries an id, each answer comes back under it, a request
 /// with no answer in time fails on its own (a late answer is dropped), and the stream's end fails
 /// every request still waiting. A line longer than `DriverWire.lineLimit` ends the stream.
-final class DriverChannel {
+/// Every mutable field is read and written under `lock`, so the stream's reader thread and the
+/// callers share one channel.
+final class DriverChannel: @unchecked Sendable {
   private var stream: ComputerStream?
   private let lock = NSLock()
   private var nextID = 1
@@ -30,8 +32,8 @@ final class DriverChannel {
   }
 
   /// The callbacks a backend's stream is opened with (ComputerBackend.openStream).
-  var sink: (Data) -> Void { { [weak self] data in self?.received(data) } }
-  var ender: () -> Void { { [weak self] in self?.finish(closeStream: false) } }
+  var sink: @Sendable (Data) -> Void { { [weak self] data in self?.received(data) } }
+  var ender: @Sendable () -> Void { { [weak self] in self?.finish(closeStream: false) } }
   func attach(_ stream: ComputerStream) {
     lock.lock()
     if didEnd {
@@ -69,7 +71,9 @@ final class DriverChannel {
   }
 
   /// One tool of the closed set, and its answer read into typed parts (untrusted).
-  func call(_ tool: DriverWire.Tool, _ arguments: [String: Any], timeout seconds: Int) async throws -> DriverWire.ToolAnswer {
+  /// Runs on its caller's actor, so the arguments never cross to another one; the reader thread
+  /// hands back only the freshly parsed answer.
+  nonisolated(nonsending) func call(_ tool: DriverWire.Tool, _ arguments: [String: Any], timeout seconds: Int) async throws -> DriverWire.ToolAnswer {
     let result = try await send(timeout: seconds) { DriverWire.call(id: $0, tool, arguments) }
     guard let answer = DriverWire.toolAnswer(result) else { throw BrokError.invalid(DriverWire.unreadable(tool)) }
     return answer
@@ -91,7 +95,7 @@ final class DriverChannel {
     lock.unlock()
     for line in taken { handle(DriverWire.message(line)) }
   }
-  private func handle(_ message: DriverWire.Message) {
+  private func handle(_ message: sending DriverWire.Message) {
     switch message {
     case .result(let id, let result):
       resume(id, .success(result))
@@ -103,7 +107,7 @@ final class DriverChannel {
       break
     }
   }
-  private func resume(_ id: Int, _ result: Result<[String: Any], Error>) {
+  private func resume(_ id: Int, _ result: sending Result<[String: Any], Error>) {
     lock.lock()
     let waiter = waiting.removeValue(forKey: id)
     lock.unlock()
@@ -144,7 +148,7 @@ final class DriverChannel {
 
   /// One request line built for its id, and the result under that id. Throws the driver's refusal
   /// in Brok's words, a timeout, or a closed link.
-  private func send(timeout seconds: Int, _ build: (Int) -> Data?) async throws -> [String: Any] {
+  private nonisolated(nonsending) func send(timeout seconds: Int, _ build: (Int) -> Data?) async throws -> [String: Any] {
     guard let reserved = reserve() else { throw Self.closed }
     let id: Int = reserved.0
     let stream: ComputerStream = reserved.1

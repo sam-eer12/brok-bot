@@ -98,7 +98,7 @@ enum CloudVoiceError: LocalizedError {
 
   /// Fetches and plays `text`. `failed` gets the reason when nothing could be played, so the caller
   /// can read it with this Mac's voice instead.
-  func speak(_ text: String, provider: VoiceProvider, started: @escaping () -> Void, level: @escaping (Double) -> Void,
+  func speak(_ text: String, provider: VoiceProvider, started: @escaping () -> Void, level: @escaping @MainActor (Double) -> Void,
              finished: @escaping () -> Void, failed: @escaping (Error) -> Void) {
     stop()
     // shortcut: one request of at most 4000 characters (OpenAI's limit is 4096); split it into passages if long replies matter.

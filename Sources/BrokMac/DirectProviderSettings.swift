@@ -206,8 +206,10 @@ private struct ProviderDirectory: View {
         if row.localPort != nil {
           Text(running ? "Running" : "Not running").font(UIStyle.meta)
             .foregroundStyle(running ? p.success : p.secondary)
-        } else if row.wire == .anthropic && row.id != "anthropic" {
+        } else if row.wire == .anthropicMessages && row.id != "anthropic" {
           Text("Anthropic API").role(.meta)
+        } else if row.wire == .openaiResponses {
+          Text("Responses API").role(.meta)
         }
         InterfaceIcon(systemName: "chevron.right", size: 11)
           .foregroundStyle(p.faint).accessibilityHidden(true)
@@ -255,13 +257,21 @@ private struct DirectConnectionRow: View {
   @State private var status = ""
   @State private var checking = false
   @State private var confirmingRemoval = false
+  /// The API a connection's turns use, in the words its row shows.
+  static func wireCaption(_ wire: ProviderWire) -> String {
+    switch wire {
+    case .openaiChat: return "OpenAI-compatible API"
+    case .openaiResponses: return "OpenAI Responses API"
+    case .anthropicMessages: return "Anthropic Messages API"
+    }
+  }
   var body: some View {
     VStack(alignment: .leading) {
       Toggle(connection.name, isOn: Binding(get: { connection.enabled }, set: { value in
         do { try store.setEnabled(connection.id, value); status = "" }
         catch { status = error.localizedDescription }
       })).font(.headline)
-      Text(connection.wire == .anthropic ? "Anthropic Messages API · in-process" : "OpenAI-compatible API · in-process")
+      Text(Self.wireCaption(connection.wire) + " · in-process")
         .font(.caption).foregroundStyle(.secondary)
       if connection.enabled, let first = connection.models.first {
         let selected = connection.models.contains(model) ? model : first
@@ -316,6 +326,7 @@ private struct ProviderConnectionForm: View {
   @State private var modelID = ""
   @State private var busy = false
   @State private var error = ""
+  private var needsModelID: Bool { !entry.lists && store.catalog.modelIDs(entry.catalogID).isEmpty }
   var body: some View {
     Form {
         Text(entry.name).font(.headline)
@@ -325,7 +336,9 @@ private struct ProviderConnectionForm: View {
             text: Binding(get: { fields[field] ?? "" }, set: { fields[field] = $0 }))
         }
         if !entry.keyless { SecureField("API key", text: $secret) }
-        TextField("Model ID (optional)", text: $modelID)
+        // A provider with no model list of its own and none in the catalog needs one named; a
+        // deployment name (Azure) is a model ID too.
+        TextField(needsModelID ? "Model ID" : "Model ID (optional)", text: $modelID)
         if let note = entry.note { Text(note).font(.caption) }
         if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
         HStack {

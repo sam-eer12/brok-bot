@@ -51,8 +51,8 @@ final class SSHStream: ComputerStream, @unchecked Sendable {
 
   /// Starts ssh at once: `onStdout` gets the output as it comes (on a reader thread),
   /// `onStderrLine` each line ssh or the command writes to stderr, `onEnd` fires once at the end.
-  init(arguments: [String], onStdout: @escaping (Data) -> Void, onStderrLine: ((String) -> Void)? = nil,
-       onEnd: @escaping () -> Void) throws {
+  init(arguments: [String], onStdout: @escaping @Sendable (Data) -> Void, onStderrLine: (@Sendable (String) -> Void)? = nil,
+       onEnd: @escaping @Sendable () -> Void) throws {
     let process = Process()
     let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
     process.executableURL = URL(fileURLWithPath: SSHInvocation.ssh)
@@ -268,7 +268,7 @@ struct SSHResult {
   /// One command on the machine to its end: the file `input`, if any, is its stdin; its stdout
   /// goes to `sink` and each stderr line to `lines` (on reader threads). ssh's own failures throw
   /// in plain words; any other exit code is the command's.
-  func run(_ words: [String], input: URL? = nil, lines: ((String) -> Void)? = nil, sink: @escaping (Data) -> Void = { _ in })
+  func run(_ words: [String], input: URL? = nil, lines: (@Sendable (String) -> Void)? = nil, sink: @escaping @Sendable (Data) -> Void = { _ in })
     async throws -> SSHResult
   {
     let result = try await Self.run(try arguments(words), input: input, lines: lines, sink: sink)
@@ -287,11 +287,10 @@ struct SSHResult {
       if box.data.count < 65_536 { box.data.append(piece) }
       box.lock.unlock()
     })
-    box.lock.lock(); defer { box.lock.unlock() }
-    return (result, String(decoding: box.data, as: UTF8.self))
+    return (result, box.lock.withLock { String(decoding: box.data, as: UTF8.self) })
   }
   /// A command kept open as a stream (the helper, the proxy shim).
-  func open(_ words: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void) throws -> SSHStream {
+  func open(_ words: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void) throws -> SSHStream {
     let stream = try SSHStream(arguments: try arguments(words), onStdout: onStdout, onEnd: onEnd)
     if !stdin { stream.closeWrite() }
     return stream
@@ -314,7 +313,7 @@ struct SSHResult {
     return file
   }
 
-  nonisolated static func run(_ arguments: [String], input: URL?, lines: ((String) -> Void)?, sink: @escaping (Data) -> Void)
+  nonisolated static func run(_ arguments: [String], input: URL?, lines: (@Sendable (String) -> Void)?, sink: @escaping @Sendable (Data) -> Void)
     async throws -> SSHResult
   {
     let stream = try SSHStream(arguments: arguments, onStdout: sink, onStderrLine: lines, onEnd: {})
@@ -355,11 +354,12 @@ struct SSHResult {
   /// Brok's recipe as a tar (ComputerHost's build context).
   private let context: () throws -> Data
   /// A line of the image build, on a reader thread.
-  private let progress: (String) -> Void
+  /// Called from the ssh stream's reader thread with each build line.
+  private let progress: @Sendable (String) -> Void
   /// The caps the container runs with, once known (memory in MB, processors).
   private let caps: (Int, Int) -> Void
 
-  init?(assistantID: String, link: SSHLink, context: @escaping () throws -> Data, progress: @escaping (String) -> Void,
+  init?(assistantID: String, link: SSHLink, context: @escaping () throws -> Data, progress: @escaping @Sendable (String) -> Void,
         caps: @escaping (Int, Int) -> Void) {
     guard let names = OwnDesktop.names(assistantID) else { return nil }
     self.assistantID = assistantID
@@ -430,20 +430,20 @@ struct SSHResult {
     guard result.code == 0 else { throw BrokError.invalid("Brok's computer could not be built on \(link.name): \(result.reason)") }
   }
 
-  func openShell(_ command: [String], onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openShell(_ command: [String], onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream?
   {
     let words = OwnDesktop.execCommand(container: container, stdin: true, command: command, asShell: true)
     return try link.open(words, stdin: true, onStdout: onStdout, onEnd: onEnd)
   }
 
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     try link.open(OwnDesktop.execCommand(container: container, stdin: stdin, command: command), stdin: stdin,
                   onStdout: onStdout, onEnd: onEnd)
   }
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     try await link.run(OwnDesktop.execCommand(container: container, stdin: input != nil, command: command), input: input, sink: sink).code
   }
   func pause() async throws {
@@ -499,12 +499,12 @@ struct SSHResult {
     default: throw BrokError.invalid("Brok's helper could not be installed on \(link.name): \(result.reason)")
     }
   }
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     try link.open(command, stdin: stdin, onStdout: onStdout, onEnd: onEnd)
   }
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     try await link.run(command, input: input, sink: sink).code
   }
   /// The helper's link is closed first (`linksSurvivePause` is false); the machine carries on.

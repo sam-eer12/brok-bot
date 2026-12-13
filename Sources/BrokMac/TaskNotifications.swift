@@ -1,6 +1,6 @@
 import AppKit
 import BrokKit
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// A value set from a notification callback and read after a wait.
 private final class Locked<Value>: @unchecked Sendable {
@@ -162,7 +162,7 @@ private final class Locked<Value>: @unchecked Sendable {
       try? await center.add(request)
     }
   }
-  static let resultCategory = "brok.finished"
+  nonisolated static let resultCategory = "brok.finished"
   static let resultAction = "brok.finished.result"
   static let chatAction = "brok.finished.chat"
   private static var resultCategoryRegistered = false

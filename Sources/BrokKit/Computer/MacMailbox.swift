@@ -3,7 +3,7 @@ import Darwin
 
 /// A request nobody answered in time. `pickedUp` is false when the request file was never even
 /// read: no helper is running, for example because the guest is still at its login screen.
-public struct MacMailboxTimeout: LocalizedError {
+public struct MacMailboxTimeout: LocalizedError, Sendable {
     public let action: String
     public let pickedUp: Bool
     public var errorDescription: String? {
@@ -13,7 +13,7 @@ public struct MacMailboxTimeout: LocalizedError {
 
 /// Flat virtio-fs mailbox. No network listener, credentials, or executable guest responses.
 /// Pin the directory and reject symlinks for every exchanged file.
-public final class MacMailbox {
+public final class MacMailbox: Sendable {
     private let fd: Int32
     public init(_ url: URL, create: Bool = false) throws {
         if create { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }

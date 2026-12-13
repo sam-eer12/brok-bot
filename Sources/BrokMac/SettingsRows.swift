@@ -343,8 +343,9 @@ struct SettingsChoicePill: View {
 /// Brok's own text field, in place of the system's rounded border: the choice pill's `track` fill and
 /// `line` hairline at 28 high, 13-point `ink` text, and the `focus` colour as the ring while typing.
 /// `.textFieldStyle(.brok)`; it styles secure fields the same way.
-struct BrokFieldStyle: TextFieldStyle {
-  func _body(configuration: TextField<Self._Label>) -> some View { Field(content: configuration) }
+/// SwiftUI asks a text field style for its body on the main actor only.
+struct BrokFieldStyle: @preconcurrency TextFieldStyle {
+  @MainActor func _body(configuration: TextField<Self._Label>) -> some View { Field(content: configuration) }
   private struct Field<Content: View>: View {
     let content: Content
     @FocusState private var focused: Bool

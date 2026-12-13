@@ -101,8 +101,8 @@ actor AnthropicDirectSession: EngineSession {
     if let schema = request.schema {
       system += (system.isEmpty ? "" : "\n\n") + "Reply with only one JSON value that matches this JSON Schema, and nothing else:\n" + schema
     }
-    let text = [prompt.volatile, prompt.recovery ?? prompt.message].filter { !$0.isEmpty }.joined(separator: "\n\n")
-    let images = try Self.imageBlocks(request.images, allowed: c.images != false)
+    let text = [prompt.registry ?? "", prompt.packet?.text ?? "", prompt.volatile, prompt.recovery ?? prompt.message].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    let images = try Self.imageBlocks(request.images, allowed: route.takesImages)
     var messages: [WireMessage] = [.user(text)]
     var effort = Self.effort(request.effort, reasoning: route.reasoning)
     var offerTools = !definitions.isEmpty
@@ -118,44 +118,43 @@ actor AnthropicDirectSession: EngineSession {
       inFlight = waiting
       waiting = []
 
-      func ask() async throws -> Reply {
-        while true {
-          try await checkConnection()
-          var post = try AnthropicWire.buildRequest(
-            baseURL: c.baseURL, apiKey: route.key, model: model, effort: effort, systemPrompt: system,
-            messages: messages, tools: offerTools ? definitions : [], timeoutSeconds: TimeInterval(Self.idle))
-          if !c.isOfficialAnthropic, !c.keyless { post.setValue("Bearer " + route.key, forHTTPHeaderField: "Authorization") }
-          if c.keyless { post.setValue(nil, forHTTPHeaderField: "x-api-key") }
-          if round == 0, !images.isEmpty { post.httpBody = try Self.attaching(images, to: post.httpBody) }
-          guard (post.httpBody?.count ?? 0) <= DirectHTTPShared.maxRequestBytes else {
-            throw DirectHTTPError.invalid("The conversation exceeds the provider request limit.")
-          }
-          do {
-            return try await Self.stream(post, hiding: route.key, events: events)
-          } catch DirectHTTPError.status(let status, _, let after)
-            where round == 0 && busyTries < 3 && (status == 429 || status == 529 || status >= 500) && (after ?? 0) <= 30 {
-            // Nothing has run or reached the person yet, so the same request can go again.
-            let wait = max(0, after ?? [1, 3, 8][busyTries])
-            busyTries += 1
-            events.yield(.notice("The provider is busy (HTTP \(status)). Brok is asking again."))
-            try await Task.sleep(for: .seconds(wait))
-          } catch DirectHTTPError.status(let status, let said, _) where round == 0 && [400, 422].contains(status) {
-            // Nothing ran on a refused request, so one changed resend is safe.
-            let words = said.lowercased()
-            if effort != .off, words.contains("thinking") || words.contains("budget_tokens") {
-              effort = .off
-              events.yield(.notice("This model does not take extended thinking, so Brok asked it without."))
-            } else if offerTools, words.contains("tool") {
-              offerTools = false
-              events.yield(.notice("This model does not take tools, so Brok asked it without them."))
-            } else {
-              throw DirectHTTPError.status(status, said)
-            }
+      // Asked until the provider answers: a busy provider or a refused option sends again.
+      var answered: Reply?
+      while answered == nil {
+        try await checkConnection()
+        var post = try AnthropicWire.buildRequest(
+          baseURL: c.baseURL, apiKey: route.key, model: model, effort: effort, systemPrompt: system,
+          messages: messages, tools: offerTools ? definitions : [], timeoutSeconds: TimeInterval(Self.idle))
+        if !c.isOfficialAnthropic, !c.keyless { post.setValue("Bearer " + route.key, forHTTPHeaderField: "Authorization") }
+        if c.keyless { post.setValue(nil, forHTTPHeaderField: "x-api-key") }
+        if round == 0, !images.isEmpty { post.httpBody = try Self.attaching(images, to: post.httpBody) }
+        guard (post.httpBody?.count ?? 0) <= DirectHTTPShared.maxRequestBytes else {
+          throw DirectHTTPError.invalid("The conversation exceeds the provider request limit.")
+        }
+        do {
+          answered = try await Self.stream(post, hiding: route.key, events: events)
+        } catch DirectHTTPError.status(let status, _, let after)
+          where round == 0 && busyTries < 3 && (status == 429 || status == 529 || status >= 500) && (after ?? 0) <= 30 {
+          // Nothing has run or reached the person yet, so the same request can go again.
+          let wait = max(0, after ?? [1, 3, 8][busyTries])
+          busyTries += 1
+          events.yield(.notice("The provider is busy (HTTP \(status)). Brok is asking again."))
+          try await Task.sleep(for: .seconds(wait))
+        } catch DirectHTTPError.status(let status, let said, _) where round == 0 && [400, 422].contains(status) {
+          // Nothing ran on a refused request, so one changed resend is safe.
+          let words = said.lowercased()
+          if effort != .off, words.contains("thinking") || words.contains("budget_tokens") {
+            effort = .off
+            events.yield(.notice("This model does not take extended thinking, so Brok asked it without."))
+          } else if offerTools, words.contains("tool") {
+            offerTools = false
+            events.yield(.notice("This model does not take tools, so Brok asked it without them."))
+          } else {
+            throw DirectHTTPError.status(status, said)
           }
         }
       }
-
-      let reply = try await ask()
+      guard let reply = answered else { throw CancellationError() }
       if !reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { said = true }
       for words in inFlight { words.taken.resume(returning: .steered) }
       inFlight = []

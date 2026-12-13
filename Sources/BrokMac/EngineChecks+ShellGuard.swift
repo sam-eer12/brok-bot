@@ -60,7 +60,7 @@ extension AssistantCoreChecks {
     let records = RunRecords(root: folder.appendingPathComponent(".runs"))
     let engines = Engines(drivers: DriverRegistry.all, host: BrokProcessHost(records: records), records: records)
     defer { _ = try? blocking { await engines.shutdown() } }
-    func request(_ cli: HarnessDriver, thread: String = "wiring") -> TurnRequest {
+    @Sendable func request(_ cli: HarnessDriver, thread: String = "wiring") -> TurnRequest {
       TurnRequest(
         thread: ThreadKey(thread), cli: cli, executable: URL(fileURLWithPath: "/usr/bin/true"),
         access: .project(folder: folder, level: .full),

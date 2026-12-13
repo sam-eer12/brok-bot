@@ -2,7 +2,7 @@ import Foundation
 
 /// How long a run may last. `hard` is a wall-clock ceiling (nil means none);
 /// `idle` stops a run whose CLI has printed nothing for that long.
-public struct RunLimits: Equatable {
+public struct RunLimits: Equatable, Sendable {
   public var hard: TimeInterval?
   public var idle: TimeInterval
   public init(hard: TimeInterval?, idle: TimeInterval) {
@@ -22,7 +22,7 @@ public struct RunLimits: Equatable {
     default: return RunLimits(hard: 30 * 60, idle: 3 * 60)
     }
   }
-  public enum Breach: Equatable { case hard(minutes: Int), idle(minutes: Int) }
+  public enum Breach: Equatable, Sendable { case hard(minutes: Int), idle(minutes: Int) }
   public func breach(startedAt: Date, lastEventAt: Date, now: Date = Date()) -> Breach? {
     if let hard, now.timeIntervalSince(startedAt) >= hard { return .hard(minutes: Int(hard / 60)) }
     if now.timeIntervalSince(lastEventAt) >= idle { return .idle(minutes: Int(idle / 60)) }
@@ -31,7 +31,7 @@ public struct RunLimits: Equatable {
 }
 
 /// Grouping for "What your agents did today".
-public struct RunGroup: Identifiable, Equatable {
+public struct RunGroup: Identifiable, Equatable, Sendable {
   public var id: String
   public var name: String
   public var runs: [RunRecord]

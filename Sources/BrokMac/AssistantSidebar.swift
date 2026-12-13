@@ -270,7 +270,7 @@ struct AssistantRowFrameKey: PreferenceKey {
 /// did not drop. One drag at a time, so one controller for the sidebar.
 @MainActor final class AssistantDragController: ObservableObject {
   static let shared = AssistantDragController()
-  static let space = "brok.sidebar.assistants"
+  nonisolated static let space = "brok.sidebar.assistants"
   struct Drag: Equatable {
     var key: String
     var profileID: String?

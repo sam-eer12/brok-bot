@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-public struct Capability: Codable {
+public struct Capability: Codable, Sendable {
   public var socket: String
   public var token: String
   public var task: String
@@ -159,6 +159,9 @@ public final class SocketServer {
       throw BrokError.invalid("Could not listen on socket")
     }
     let serverFD = fd
+    // Each call of the handler only starts a main-actor task (BrowserModel, OutsideAgents), so
+    // the accept thread and connection threads may call it at the same time.
+    let handler = TaskHandoff(handler)
     DispatchQueue.global(qos: .userInitiated).async {
       while true {
         let client = Darwin.accept(serverFD, nil, nil)
@@ -170,10 +173,10 @@ public final class SocketServer {
           continue
         }
         if concurrent {
-          DispatchQueue.global(qos: .userInitiated).async { SocketServer.serve(client, handler) }
+          DispatchQueue.global(qos: .userInitiated).async { SocketServer.serve(client, handler.value) }
         } else {
           // Serial connection processing bounds resource use; tool calls are short.
-          SocketServer.serve(client, handler)
+          SocketServer.serve(client, handler.value)
         }
       }
     }

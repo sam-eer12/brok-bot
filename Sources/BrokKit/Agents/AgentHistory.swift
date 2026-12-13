@@ -19,7 +19,7 @@ public enum AgentHistoryHarness: String, Codable, Sendable {
 }
 
 /// Content-free records owned by Brok. Nothing in this format is executable or grants access.
-public struct AgentHistoryRun: Codable, Equatable {
+public struct AgentHistoryRun: Codable, Equatable, Sendable {
   public let id: UUID
   public let threadID: UUID?
   public let projectID: UUID?
@@ -37,7 +37,7 @@ public struct AgentHistoryRun: Codable, Equatable {
   /// runs and for records written before this field existed.
   public var initiator: Initiator?
 
-  public enum Mode: String, Codable { case answer, library, anywhere, research, page, project, auto }
+  public enum Mode: String, Codable, Sendable { case answer, library, anywhere, research, page, project, auto }
   /// Who set a run in motion: every run in the ledger
   /// says whether the person, Relay, a schedule or a watch started it.
   public enum Initiator: String, Codable, Sendable {
@@ -68,7 +68,7 @@ public struct AgentHistoryRun: Codable, Equatable {
       }
     }
   }
-  public struct Grants: Codable, Equatable {
+  public struct Grants: Codable, Equatable, Sendable {
     public var currentTab: Bool
     public var actions: Bool
     public var edits: Bool
@@ -98,7 +98,7 @@ public struct AgentHistoryRun: Codable, Equatable {
     self.mode = mode; self.permission = permission; self.grants = grants
     self.initiator = initiator
   }
-  public enum CodingKeys: String, CodingKey {
+  public enum CodingKeys: String, CodingKey, Sendable {
     case id, threadID, projectID, harness, harnessVersion, modelFingerprint
     case mode, permission, grants, initiator
   }
@@ -118,8 +118,8 @@ public struct AgentHistoryRun: Codable, Equatable {
   }
 }
 
-public struct AgentHistoryEvent: Codable, Equatable, Identifiable {
-  public enum Kind: String, Codable {
+public struct AgentHistoryEvent: Codable, Equatable, Identifiable, Sendable {
+  public enum Kind: String, Codable, Sendable {
     case runStarted, toolRequested, toolReturned, toolFailed, toolReported, toolFailureReported
     case grantChanged, permissionAnswered, approvalRequested, approvalResolved, capabilityRevoked, runEnded
     case sessionLinked, outcomeReported, outcomeClassified, interrupted
@@ -127,12 +127,12 @@ public struct AgentHistoryEvent: Codable, Equatable, Identifiable {
     case keptSignInUsed
   }
   /// Host tool returns confirm only that the call returned, never a purchase or other effect.
-  public enum Source: String, Codable { case host, harness, agent }
-  public enum Grant: String, Codable { case actions, edits, mac, signIns }
-  public enum Effect: String, Codable { case currentRun, nextTurn }
+  public enum Source: String, Codable, Sendable { case host, harness, agent }
+  public enum Grant: String, Codable, Sendable { case actions, edits, mac, signIns }
+  public enum Effect: String, Codable, Sendable { case currentRun, nextTurn }
   /// `allowedByAutopilot`: Relay's Autopilot let an ordinary step go ahead without asking (RelayAutonomy).
-  public enum Decision: String, Codable { case allowedOnce, alwaysAllowed, denied, allowedByAutopilot }
-  public enum Tool: String, Codable {
+  public enum Decision: String, Codable, Sendable { case allowedOnce, alwaysAllowed, denied, allowedByAutopilot }
+  public enum Tool: String, Codable, Sendable {
     case tabs, open, navigate, readPage, click, typeText, select, hover, scroll, key, back
     case wait, screenshot, close, finish, macScript, macObserve, macAct, plugin, unknown
     case fileRead, fileEdit, command, test, build, web, plan, other
@@ -189,7 +189,7 @@ public struct AgentHistoryEvent: Codable, Equatable, Identifiable {
 }
 
 /// Unsigned, versioned transport. The checksum detects accidental changes, not forgery.
-public struct AgentHistoryArchive: Codable, Equatable {
+public struct AgentHistoryArchive: Codable, Equatable, Sendable {
   public static let format = "brok-agent-history"
   public static let version = 1
   public static let maxBytes = 64 * 1024 * 1024

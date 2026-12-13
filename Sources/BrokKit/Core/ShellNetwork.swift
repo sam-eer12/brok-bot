@@ -28,7 +28,7 @@ public enum ShellNetwork {
 
   /// Codex's permissions-profile `network` value: the shell's network is on. Its shells get the
   /// proxy through `shell_environment_policy.set`, as every other CLI's shells get it.
-  public static let codexNetwork: [String: Any] = ["enabled": true]
+  public static var codexNetwork: [String: Any] { ["enabled": true] }
 
   /// Claude's `sandbox.network`: its Bash reaches the network only through these ports, here
   /// the thread's proxy, which serves both framings (Claude gives Bash `ALL_PROXY=socks5h://`).

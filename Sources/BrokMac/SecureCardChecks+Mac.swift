@@ -152,9 +152,9 @@ private let fixtureSource = #"""
     rows.first { $0["secure"] as? String == secure }?["ref"] as? String ?? ""
   }
   /// Starts a call that raises a card, and waits for the card.
-  func raising(_ arguments: [String: Any]) async -> (Task<[String: Any], Error>, SecureCards.Card?) {
+  func raising(_ arguments: [String: Any]) async -> (Task<TaskHandoff<[String: Any]>, Error>, SecureCards.Card?) {
     let before = browser.secureCards.open.count
-    let pending = Task { try await call("mac_act", arguments) }
+    let pending = Task { TaskHandoff(try await call("mac_act", arguments)) }
     for _ in 0..<100 where browser.secureCards.open.count == before {
       try? await Task.sleep(nanoseconds: 50_000_000)
     }
@@ -184,7 +184,7 @@ private let fixtureSource = #"""
     "type on a Mac password field raises a password card naming the app")
   check(fixture.fields.first == "", "The field stays empty while the card waits")
   if let raised { check(browser.secureCards.submit(raised.id, SecretEntry(key: canary)) == nil, "The person's entry is taken") }
-  let filled = try await pending.value
+  let filled = try await pending.value.value
   let notified = await answered(.filled, app)
   let landed = await settled(0, canary)
   check(
@@ -196,7 +196,7 @@ private let fixtureSource = #"""
   (pending, raised) = await raising(["app": app, "kind": "type", "ref": ref("code", in: rows), "text": "000000"])
   check(raised?.kind == .code, "type on a Mac code field raises a code card")
   if let raised { _ = browser.secureCards.submit(raised.id, SecretEntry(key: code)) }
-  let coded = try await pending.value
+  let coded = try await pending.value.value
   let codeNotified = await answered(.filled, app)
   let codeLanded = await settled(1, code)
   rows = try await observe()
@@ -218,7 +218,7 @@ private let fixtureSource = #"""
   let original = fixture.fields
   check(original == [canary, code], "Both fixture fields contain their original values before the focus-change submission")
   check(browser.secureCards.submit(raised.id, SecretEntry(key: "Other-entry-1")) == nil, "The stale card submission is processed")
-  let moved = try await pending.value
+  let moved = try await pending.value.value
   let rejected = await answered(.pageChanged, app)
   let afterRejection = try await fixture.nextFields()
   check(moved["result"] as? String == "asked" && rejected && afterRejection == original,

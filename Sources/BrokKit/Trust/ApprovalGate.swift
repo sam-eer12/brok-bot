@@ -59,9 +59,9 @@ public enum ApprovalGate {
   /// Release builds have no such path: the tables are constants.
   @_spi(BrokReview)
   public enum Review {
-    public static var mustAsk: Set<Effect>?
-    public static var submitKeys: Set<String>?
-    public static var labelRaises: [String: Effect]?
+    nonisolated(unsafe) public static var mustAsk: Set<Effect>?
+    nonisolated(unsafe) public static var submitKeys: Set<String>?
+    nonisolated(unsafe) public static var labelRaises: [String: Effect]?
   }
   #endif
 

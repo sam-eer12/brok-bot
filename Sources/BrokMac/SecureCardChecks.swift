@@ -81,9 +81,9 @@ import WebKit
     return (read["elements"] as? [[String: Any]])?.first { $0["secure"] as? String == kind }?["ref"] as? String
   }
   /// Starts a call that raises a card, and waits for the card.
-  func raising(_ name: String, _ arguments: [String: Any]) async -> (Task<[String: Any], Error>, SecureCards.Card?) {
+  func raising(_ name: String, _ arguments: [String: Any]) async -> (Task<TaskHandoff<[String: Any]>, Error>, SecureCards.Card?) {
     let before = browser.secureCards.open.count
-    let pending = Task { try await call(name, arguments) }
+    let pending = Task { TaskHandoff(try await call(name, arguments)) }
     for _ in 0..<100 where browser.secureCards.open.count == before {
       try? await Task.sleep(nanoseconds: 50_000_000)
     }
@@ -152,7 +152,7 @@ import WebKit
     check(browser.secureCards.submit(raised.id, SecretEntry()) == SecureCard.refusal(.password), "A blank entry is refused on the card")
     check(browser.secureCards.submit(raised.id, SecretEntry(key: canary)) == nil, "The person's entry is taken")
   }
-  let filled = try await pending.value
+  let filled = try await pending.value.value
   let loginAnswered = await answered(.filled, host: "127.0.0.1", tabID: tab.id)
   check(filled["result"] as? String == "asked" && loginAnswered, "The tool answers asked and the running turn later hears that the field was filled")
   check(await value("#p") == canary, "After the submit the field holds the person's value")
@@ -177,7 +177,7 @@ import WebKit
   (pending, raised) = await raising("fill", ["tab": tab.id, "ref": typeRef, "text": "model-typed"])
   check(raised?.kind == .password, "type on a password field raises the secure card")
   if let raised { browser.secureCards.decline(raised.id) }
-  let declined = try await pending.value
+  let declined = try await pending.value.value
   let declineAnswered = await answered(.declined, host: "127.0.0.1", tabID: tab.id)
   let afterDecline = await value("#p")
   check(
@@ -209,7 +209,7 @@ import WebKit
     entry.cvc = "123"
     check(browser.secureCards.submit(raised.id, entry) == nil, "The card entry is taken")
   }
-  let paid = try await pending.value
+  let paid = try await pending.value.value
   let cardAnswered = await answered(.filled, host: "127.0.0.1", tabID: tab.id)
   let cardValues = [await value("#n"), await value("#e"), await value("#c")]
   check(paid["result"] as? String == "asked" && cardAnswered && cardValues == [card, "04/29", "123"], "Every card part is filled from one submit")
@@ -220,7 +220,7 @@ import WebKit
   (pending, raised) = await raising("fill", ["tab": tab.id, "ref": keyRef, "text": "model-typed"])
   check(raised?.kind == .key && raised?.title == "Enter the key for 127.0.0.1", "type on an API key field raises a key card naming the site")
   if let raised { check(browser.secureCards.submit(raised.id, SecretEntry(key: apiKey)) == nil, "The key entry is taken") }
-  let keyed = try await pending.value
+  let keyed = try await pending.value.value
   let keyAnswered = await answered(.filled, host: "127.0.0.1", tabID: tab.id)
   let keyValue = await value("#k")
   check(keyed["result"] as? String == "asked" && keyAnswered && keyValue == apiKey, "The key fills the field and the model's text is dropped")
@@ -253,7 +253,7 @@ import WebKit
   (pending, raised) = await raising("secure_card", ["tab": tab.id, "ref": movedRef])
   await load(login)
   if let raised { _ = browser.secureCards.submit(raised.id, SecretEntry(key: canary)) }
-  let moved = try await pending.value
+  let moved = try await pending.value.value
   let movedAnswered = await answered(.pageChanged, host: "127.0.0.1", tabID: tab.id)
   let afterMove = await value("#p")
   check(moved["result"] as? String == "asked" && movedAnswered && afterMove.isEmpty, "A page that changed under the card fills nothing")
@@ -330,7 +330,7 @@ import WebKit
   let steps = (browser.agentTabs.runs[id]?.steps ?? []).map { "\($0.tool) \($0.label)" }
   var files: [String] = []
   if let walk = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
-    for case let url as URL in walk {
+    for case let url as URL in walk.allObjects {
       if let bytes = try? Data(contentsOf: url) { files.append(String(decoding: bytes, as: UTF8.self)) }
     }
   }

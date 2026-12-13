@@ -8,7 +8,7 @@ import BrokKit
 /// actions switch, the agent's sites, the user's fields, the step list and the agent history. One
 /// call does many steps, and only what the program logs or returns goes back to the model.
 @MainActor final class Repl {
-  typealias Call = (String, [String: Any]) async throws -> [String: Any]
+  typealias Call = @MainActor (String, [String: Any]) async throws -> [String: Any]
   /// On by default. `defaults write com.brokbot.mac brok.repl -bool false` turns it off;
   /// in debug builds BROK_BENCH_REPL=0 or 1 decides (bench arms).
   static var available: Bool {
@@ -34,7 +34,7 @@ import BrokKit
     .map { unsafeBitCast($0, to: SetLimit.self) }
 
   private var context: JSContext!
-  private var pending: CheckedContinuation<[String: Any], Never>?
+  private var pending: CheckedContinuation<TaskHandoff<[String: Any]>, Never>?
   private var call: Call?
   private var run = 0, steps = 0, inflight = 0
   private var started = Date.distantPast
@@ -54,7 +54,7 @@ import BrokKit
     run += 1
     (started, steps, log, logSize, self.tab) = (Date(), 0, [], 0, nil)
     let (context, run) = (self.context!, self.run)
-    return await withCheckedContinuation { continuation in
+    return await withCheckedContinuation { (continuation: CheckedContinuation<TaskHandoff<[String: Any]>, Never>) in
       pending = continuation
       Task { @MainActor [weak self] in
         try? await Task.sleep(nanoseconds: UInt64(Self.hard * 1_000_000_000))
@@ -63,7 +63,7 @@ import BrokKit
       }
       context.evaluateScript("__tabID = \(jsonString(tab ?? NSNull())); __tabList = \(jsonString(tabs)); __seed(\(jsonString(pages)))")
       context.evaluateScript("__finish((async () => {\n" + code + "\n})())")
-    }
+    }.value
   }
 
   private func makeContext() -> JSContext {
@@ -198,7 +198,7 @@ import BrokKit
       inflight = 0
       out["note"] = "A step was still running when this call ended, so globalThis starts empty on the next call."
     }
-    pending.resume(returning: out)
+    pending.resume(returning: TaskHandoff(out))
   }
 
   /// The program's globals. Pages stay here: an action returns the page after it, which the next

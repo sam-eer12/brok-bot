@@ -62,7 +62,7 @@ public enum AgentAccess {
 }
 
 /// What one paired agent may do. The token travels in every request; the file is 0600.
-public struct AgentGrant: Codable, Equatable, Identifiable {
+public struct AgentGrant: Codable, Equatable, Identifiable, Sendable {
   public var id: String
   public var name: String
   public var token: String

@@ -9,11 +9,12 @@ import BrokKit
 /// computer has no network of its own and no mount but the folder the person shares read-only. One stream carries the helper's JSON lines
 /// (HelperChannel); another the browser's proxy connections (ProxyMux). Both run on their own
 /// threads and hand results back through callbacks that hop to the main actor only where the
-/// caller needs it.
-final class ExecStream: ComputerStream {
+/// caller needs it. Its reader thread and its callers share it: `closed` is read and written under
+/// `closedLock`, the stderr tail and exit status under `tailLock`, and the rest never changes.
+final class ExecStream: ComputerStream, @unchecked Sendable {
   /// The descriptor, closed only when nobody can use it any more: the stream and its reader
   /// thread each hold this box, so a number the system hands out again never gets our bytes.
-  private final class Descriptor {
+  private final class Descriptor: Sendable {
     let fd: Int32
     init(_ fd: Int32) { self.fd = fd }
     deinit { Darwin.close(fd) }
@@ -35,8 +36,8 @@ final class ExecStream: ComputerStream {
   /// Starts reading at once: `onStdout` gets each stdout frame's bytes (every byte when the
   /// stream is not `framed`), `onEnd` fires once when the stream ends (the process exited, the
   /// engine or the computer closed it, or `close` was called).
-  init(fd: Int32, rest: Data, framed: Bool = true, keep: AnyObject? = nil, onStdout: @escaping (Data) -> Void,
-       onEnd: @escaping () -> Void) {
+  init(fd: Int32, rest: Data, framed: Bool = true, keep: AnyObject? = nil, onStdout: @escaping @Sendable (Data) -> Void,
+       onEnd: @escaping @Sendable () -> Void) {
     let descriptor = Descriptor(fd)
     self.descriptor = descriptor
     self.keep = keep
@@ -126,7 +127,9 @@ final class ExecStream: ComputerStream {
 
 /// The helper's JSON lines over an exec stream: each request carries an id, each answer comes
 /// back under it, and a request with no answer in time fails on its own (a late answer is dropped).
-final class HelperChannel {
+/// Every mutable field is read and written under `lock` (`onEnd` is set once, before the stream
+/// opens), so one channel is shared by the tasks that call it.
+final class HelperChannel: @unchecked Sendable {
   private var stream: ComputerStream?
   private let lock = NSLock()
   private var nextID = 1
@@ -139,8 +142,8 @@ final class HelperChannel {
 
   /// The callbacks a backend's stream is opened with (ComputerBackend.openStream); output that
   /// comes before `attach` is kept.
-  var sink: (Data) -> Void { { [weak self] data in self?.received(data) } }
-  var ender: () -> Void { { [weak self] in self?.ended() } }
+  var sink: @Sendable (Data) -> Void { { [weak self] data in self?.received(data) } }
+  var ender: @Sendable () -> Void { { [weak self] in self?.ended() } }
   func attach(_ stream: ComputerStream) {
     lock.lock()
     self.stream = stream
@@ -171,7 +174,9 @@ final class HelperChannel {
         let waiter = waiting.removeValue(forKey: id)
       {
         lock.unlock()
-        waiter.resume(returning: object)
+        // Parsed from this line alone and handed to its one waiter.
+        nonisolated(unsafe) let answer = object
+        waiter.resume(returning: answer)
         lock.lock()
       }
     }
@@ -187,15 +192,14 @@ final class HelperChannel {
   }
 
   /// One request and its answer. Throws the helper's error, a timeout, or a closed link.
-  func call(_ op: String, _ arguments: [String: Any] = [:], timeout seconds: Int = 30) async throws -> [String: Any] {
-    lock.lock()
-    let id = nextID
-    nextID += 1
-    guard let stream, !stream.isClosed else {
-      lock.unlock()
-      throw BrokError.invalid("The link to Brok's computer is not open.")
+  /// Runs on its caller's actor, so the arguments never cross to another one.
+  nonisolated(nonsending) func call(_ op: String, _ arguments: [String: Any] = [:], timeout seconds: Int = 30) async throws -> [String: Any] {
+    let (id, open): (Int, ComputerStream?) = lock.withLock {
+      let id = nextID
+      nextID += 1
+      return (id, stream.flatMap { $0.isClosed ? nil : $0 })
     }
-    lock.unlock()
+    guard let stream = open else { throw BrokError.invalid("The link to Brok's computer is not open.") }
     var request = arguments
     request["id"] = id
     request["op"] = op
@@ -214,9 +218,7 @@ final class HelperChannel {
       Task.detached { [weak self] in
         try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
         guard let self else { return }
-        self.lock.lock()
-        let late = self.waiting.removeValue(forKey: id)
-        self.lock.unlock()
+        let late = self.lock.withLock { self.waiting.removeValue(forKey: id) }
         late?.resume(throwing: BrokError.invalid("Brok's computer did not answer within \(seconds) seconds."))
       }
     }
@@ -234,7 +236,9 @@ final class HelperChannel {
 /// The browser's proxy connections, multiplexed over one command stream by the shim inside the
 /// computer. Each `open` becomes a socket pair: one end is served by the CONNECT proxy
 /// (ComputerProxy.serve, on its own thread), the other is pumped to and from the stream.
-final class ProxyMux {
+/// `stream` is read and written under `streamLock`, `ends` and `frameBuffer` under `lock`, and
+/// `rules` never changes, so the stream's reader thread and the pumps share one mux.
+final class ProxyMux: @unchecked Sendable {
   private var stream: ComputerStream?
   /// Guards `stream` only. Pumps take it to send while the reader may sit in a blocking write
   /// under `lock`, so the two never wait on each other. Never held while taking `lock`.
@@ -250,8 +254,8 @@ final class ProxyMux {
   init(rules: ComputerProxy.Rules) { self.rules = rules }
 
   /// The callbacks a backend's stream is opened with (ComputerBackend.openStream).
-  var sink: (Data) -> Void { { [weak self] data in self?.received(data) } }
-  var ender: () -> Void { { [weak self] in self?.ended() } }
+  var sink: @Sendable (Data) -> Void { { [weak self] data in self?.received(data) } }
+  var ender: @Sendable () -> Void { { [weak self] in self?.ended() } }
   func attach(_ stream: ComputerStream) {
     streamLock.lock()
     self.stream = stream

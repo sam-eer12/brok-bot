@@ -87,16 +87,20 @@ import BrokKit
   var finished = false
   var wordsStarted = false
   var endingIsExpected = false
+  // The utterance stays with the synthesizer: only its identity crosses to the main actor.
   nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-    let identifier = utterance.voice?.identifier
-    Task { @MainActor in self.voice = identifier; self.sameUtterance = self.expected === utterance; self.started = true }
+    let identifier = utterance.voice?.identifier, said = ObjectIdentifier(utterance)
+    Task { @MainActor in self.voice = identifier; self.sameUtterance = self.isExpected(said); self.started = true }
   }
   nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-    Task { @MainActor in self.cancelled = true; self.endingIsExpected = self.expected === utterance }
+    let said = ObjectIdentifier(utterance)
+    Task { @MainActor in self.cancelled = true; self.endingIsExpected = self.isExpected(said) }
   }
   nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-    Task { @MainActor in self.finished = true; self.endingIsExpected = self.expected === utterance }
+    let said = ObjectIdentifier(utterance)
+    Task { @MainActor in self.finished = true; self.endingIsExpected = self.isExpected(said) }
   }
+  private func isExpected(_ said: ObjectIdentifier) -> Bool { expected.map(ObjectIdentifier.init) == said }
   nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
     willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
     Task { @MainActor in self.wordsStarted = true }

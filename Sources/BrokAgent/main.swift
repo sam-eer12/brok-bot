@@ -7,13 +7,13 @@ import BrokKit
 // guarded path its own agents use (OutsideAgents.swift). Output is one JSON object on stdout.
 
 var args = Array(CommandLine.arguments.dropFirst())
-func option(_ name: String) -> String? {
+@MainActor func option(_ name: String) -> String? {
   guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
   let value = args[i + 1]
   args.removeSubrange(i...(i + 1))
   return value
 }
-func flag(_ name: String) -> Bool {
+@MainActor func flag(_ name: String) -> Bool {
   guard let i = args.firstIndex(of: name) else { return false }
   args.remove(at: i)
   return true
@@ -327,8 +327,9 @@ default:
   }
 }
 
-/// One answer from the network, written once from the callback thread.
-final class LockedBox<T> {
+/// One answer from the network, written once from the callback thread. Every read and write
+/// holds `lock`, so the box may cross to that thread.
+final class LockedBox<T: Sendable>: @unchecked Sendable {
   private let lock = NSLock()
   private var value: T?
   func set(_ v: T) { lock.lock(); value = v; lock.unlock() }

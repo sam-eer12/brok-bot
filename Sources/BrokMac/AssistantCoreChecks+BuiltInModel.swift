@@ -23,7 +23,7 @@ extension AssistantCoreChecks {
     let rows = ProviderTable.entries.filter { $0.id == BuiltInModel.connectionID }
     try check(rows.count == 1, "The built-in model has exactly one provider row")
     let row = rows[0]
-    try check(row.section == .local && row.keyless && row.wire == .openai && row.localPort == BuiltInModel.port
+    try check(row.section == .local && row.keyless && row.wire == .openaiChat && row.localPort == BuiltInModel.port
       && row.baseURL == "http://127.0.0.1:\(BuiltInModel.port)/v1",
       "Its row is a keyless local OpenAI-compatible server on its own port")
     try check(ProviderTable.entries.filter { $0.localPort == BuiltInModel.port }.count == 1,
@@ -55,11 +55,11 @@ extension AssistantCoreChecks {
       "A turn on the 27B stays on it too")
     var connected = ProviderConnection(entry: row, baseURL: row.baseURL, models: [BuiltInModel.alias])
     connected.directHTTP = true
-    try check(ProviderRun.connection(forModel: BuiltInModel.modelID, wire: .openai, in: [connected])?.id == BuiltInModel.connectionID,
+    try check(ProviderRun.connection(forModel: BuiltInModel.modelID, wire: .openaiChat, in: [connected])?.id == BuiltInModel.connectionID,
       "A run on its model id finds its connection")
     try check(connected.openCodeID + "/" + BuiltInModel.alias == BuiltInModel.modelID, "Its model id is the one OpenCode's route spells")
     connected.enabled = false
-    try check(ProviderRun.connection(forModel: BuiltInModel.modelID, wire: .openai, in: [connected]) == nil,
+    try check(ProviderRun.connection(forModel: BuiltInModel.modelID, wire: .openaiChat, in: [connected]) == nil,
       "Turned off, no run finds it")
 
     let args = BuiltInModel.arguments(model: "/m.gguf")

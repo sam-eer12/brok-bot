@@ -41,7 +41,7 @@ public enum ApprovalDoor {
     }
   }
 
-  public enum Step {
+  public enum Step: Sendable {
     case effect(ApprovalGate.Effect)
     case action(ApprovalGate.GateAction)
     case macStep(RelayAutonomy.MacStep)

@@ -12,7 +12,7 @@ import Foundation
 /// filter driver the repository defines blanked out, so git never runs a program the repository
 /// names. Blocking: call off the main thread.
 public struct GitTurns: Sendable {
-  public enum Failure: Error, LocalizedError, Equatable {
+  public enum Failure: Error, LocalizedError, Equatable, Sendable {
     /// A limit or trust rule; the message is user-facing copy.
     case refused(String)
     case git(String)

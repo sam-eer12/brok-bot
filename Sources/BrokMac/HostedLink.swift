@@ -121,15 +121,14 @@ final class HostedInput: @unchecked Sendable {
   private func run(_ kicks: AsyncStream<Void>) async {
     for await _ in kicks {
       while true {
-        state.lock()
-        if closed {
-          state.unlock()
-          return
+        let next: (batch: Data, closing: Bool)? = state.withLock {
+          if closed { return nil }
+          let batch = Data(pending.prefix(batchLimit))
+          let closing = batch.isEmpty && closeWanted
+          if closing { closeWanted = false }
+          return (batch, closing)
         }
-        let batch = Data(pending.prefix(batchLimit))
-        let closing = batch.isEmpty && closeWanted
-        if closing { closeWanted = false }
-        state.unlock()
+        guard let (batch, closing) = next else { return }
         if batch.isEmpty {
           if closing { await end() }
           break
@@ -141,10 +140,10 @@ final class HostedInput: @unchecked Sendable {
           close()
           return
         }
-        state.lock()
-        pending.removeFirst(batch.count)
-        state.broadcast()
-        state.unlock()
+        state.withLock {
+          pending.removeFirst(batch.count)
+          state.broadcast()
+        }
       }
     }
   }

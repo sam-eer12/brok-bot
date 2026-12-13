@@ -15,7 +15,7 @@ public enum PageContext {
   public static let maxDocuments = 4
   public static let documentTextLimit = 40_000
 
-  public struct Box: Codable, Equatable {
+  public struct Box: Codable, Equatable, Sendable {
     public var x: Double
     public var y: Double
     public var width: Double
@@ -29,7 +29,7 @@ public enum PageContext {
   }
 
   /// One page the task reads: the current page or another tab the user chose.
-  public struct Page: Codable, Equatable, Identifiable {
+  public struct Page: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var url: String
     public var title: String
@@ -51,7 +51,7 @@ public enum PageContext {
     }
   }
 
-  public struct Selection: Codable, Equatable {
+  public struct Selection: Codable, Equatable, Sendable {
     public var url: String
     public var title: String
     public var text: String
@@ -63,7 +63,7 @@ public enum PageContext {
   }
 
   /// One element the user pointed at.
-  public struct Element: Codable, Equatable, Identifiable {
+  public struct Element: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var url: String
     public var tag: String
@@ -111,7 +111,7 @@ public enum PageContext {
     }
   }
 
-  public struct Picture: Codable, Equatable, Identifiable {
+  public struct Picture: Codable, Equatable, Identifiable, Sendable {
     public var id: String { path }
     public var path: String
     public var name: String
@@ -124,7 +124,7 @@ public enum PageContext {
   /// A document the person attached (PDF, text, Markdown, CSV, RTF or Word): its text, read on
   /// this Mac, and the file itself, the only kind of file an upload may use. `path` is the
   /// waiting copy, then this turn's own copy once staged (TurnAttachments.stage).
-  public struct Document: Codable, Equatable, Identifiable {
+  public struct Document: Codable, Equatable, Identifiable, Sendable {
     public var id: String { path }
     public var path: String
     /// The file's name as the person and the agent see it, and as an upload sends it.
@@ -146,7 +146,7 @@ public enum PageContext {
   }
 
   /// Everything attached to one turn.
-  public struct Turn: Equatable {
+  public struct Turn: Equatable, Sendable {
     public var page: Page?
     public var selection: Selection?
     public var elements: [Element] = []
@@ -442,7 +442,7 @@ public enum DevServer {
     return found.filter { (1...65535).contains($0) && seen.insert($0).inserted }
   }
 
-  public struct Candidate: Equatable {
+  public struct Candidate: Equatable, Sendable {
     public var id: String
     public var name: String
     public var path: String

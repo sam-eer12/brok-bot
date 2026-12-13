@@ -6,7 +6,7 @@ import Foundation
 /// The lock is an advisory flock, taken only when singleInstance is true.
 /// The kernel releases it when the process dies, so a crash does not block the next start.
 /// The socket listens on 127.0.0.1 and on no other address.
-enum ManagedLocalServer {
+@MainActor enum ManagedLocalServer {
   private static var lockFD: Int32 = -1
   private static var listener: Int32 = -1
   private static var lockURL: URL?

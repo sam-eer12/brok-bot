@@ -31,7 +31,8 @@ import BrokKit
   // MARK: permissions
 
   static func accessibilityGranted(prompt: Bool) -> Bool {
-    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
+    // kAXTrustedCheckOptionPrompt's value, spelled out: the C global is not concurrency-safe.
+    let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
     return AXIsProcessTrustedWithOptions(options)
   }
   static let accessibilityHelp =
@@ -144,7 +145,7 @@ import BrokKit
            policy: ((RelayAutonomy.MacStep) async throws -> RelayAutonomy.Decision)? = nil,
            ask: ((String, String) async -> ApprovalGate.HumanAnswer)? = nil,
            background: MacBackgroundAsk? = nil,
-           secureCard: ((SecureTarget, SecureCard.Kind) async throws -> [String: Any])? = nil) async throws
+           secureCard: (@MainActor (SecureTarget, SecureCard.Kind) async throws -> [String: Any])? = nil) async throws
     -> [String: Any]
   {
     guard Self.accessibilityGranted(prompt: true) else { throw BrokError.invalid(Self.accessibilityHelp) }

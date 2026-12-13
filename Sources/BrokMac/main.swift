@@ -39,8 +39,10 @@ import SwiftUI
     closeWatch = NotificationCenter.default.addObserver(
       forName: NSWindow.willCloseNotification, object: nil, queue: .main
     ) { [weak self] note in
-      guard let closing = note.object as? NSWindow, closing.styleMask.contains(.titled), !(closing is NSPanel) else { return }
+      // Delivered on the main queue, so the window is read on the main actor.
+      guard let closing = note.object as? NSWindow else { return }
       MainActor.assumeIsolated {
+        guard closing.styleMask.contains(.titled), !(closing is NSPanel) else { return }
         DispatchQueue.main.async {
           // Only when a hidden agent page keeps AppKit from asking; otherwise AppKit's own
           // callback decides, and deciding twice could ask the request question twice.
@@ -705,7 +707,7 @@ import SwiftUI
 }
 /// The lock on a library folder. It ends with the process, so a crash leaves nothing behind,
 /// and the programs Brok starts do not take it with them.
-enum LibraryLock {
+@MainActor enum LibraryLock {
   private static var descriptor: Int32 = -1
   static func take(_ root: URL) -> Bool {
     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

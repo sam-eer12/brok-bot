@@ -29,11 +29,11 @@ protocol ComputerStream: AnyObject {
   func start() async throws -> Bool
   /// Starts `command` inside as the computer's unprivileged user and keeps it open: `onStdout`
   /// gets its output as it comes (on a background thread), `onEnd` fires once when it ends.
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   /// One command to its end: the file `input`, if any, is its stdin; its stdout goes to `sink`
   /// (on a background thread). Returns its exit code.
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int
   /// Pauses it, with its memory where `capabilities.pauseKeepsMemory`.
   func pause() async throws
   /// Ends every process inside, for a reset. Docker stops the container (the next start starts
@@ -52,14 +52,14 @@ protocol ComputerStream: AnyObject {
   var driverCommand: [String]? { get }
   /// `openStream` with stdin as the computer's `shell` user (brok-start.sh), which neither the
   /// display nor the buses admit: computer_run's helper. Nil where this backend has no such user.
-  func openShell(_ command: [String], onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openShell(_ command: [String], onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream?
 }
 
 extension ComputerBackend {
   var helperCommand: [String] { ["python3", "-I", "/opt/brok/helper.py"] }
   var driverCommand: [String]? { nil }
-  func openShell(_ command: [String], onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openShell(_ command: [String], onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream? { nil }
 }
 
@@ -234,9 +234,9 @@ extension HostedComputer {
       _ = try await Task.detached {
         try engine.json("POST", "/volumes/create", ["Name": volume, "Labels": [ComputerPolicy.label: owner]], timeout: 30)
       }.value
-      let config = containerConfig(memoryMB: memory, cpus: cpus, volume: volume, shared: shared)
+      let config = TaskHandoff(containerConfig(memoryMB: memory, cpus: cpus, volume: volume, shared: shared))
       let name = containerName
-      let made = try await Task.detached { try engine.json("POST", "/containers/create?name=\(name)", config, timeout: 60) }.value
+      let made = try await Task.detached { try engine.json("POST", "/containers/create?name=\(name)", config.value, timeout: 60) }.value
       guard made.ok, let id = made.dictionary["Id"] as? String else { throw DockerError(text: made.message + sharingHint) }
       found = (id, "created", image, shared ?? "")
       created = true
@@ -284,14 +284,14 @@ extension HostedComputer {
   }
 
   /// A `docker exec` kept open as a raw stream (the helper, the proxy shim).
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     let stream = try await execStream(try liveEngine(), container: try running(), cmd: command, stdin: stdin)
     return ExecStream(fd: stream.fd, rest: stream.rest, onStdout: onStdout, onEnd: onEnd)
   }
   /// The image's `shell` user (uid 1001) in the desktop user's group.
-  func openShell(_ command: [String], onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openShell(_ command: [String], onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream?
   {
     let stream = try await execStream(try liveEngine(), container: try running(), cmd: command, stdin: true, user: "1001:1000")
@@ -300,7 +300,7 @@ extension HostedComputer {
 
   /// One command to its end: the file `input` is streamed to its stdin in 1 MB pieces off the
   /// main actor, its stdout goes to `sink` (on the reader thread); returns its exit code.
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     let engine = try liveEngine()
     let stream = try await execStream(engine, container: try running(), cmd: command, stdin: input != nil)
     return try await finishOnce(stream, engine: engine, input: input, sink: sink)
@@ -326,7 +326,7 @@ extension HostedComputer {
 
   /// A private maintenance container can read both owners without granting capabilities to
   /// the desktop. It receives only the home volume and the exact image of the running box.
-  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func checkpoint(_ operation: CheckpointOperation, input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     let engine = try liveEngine()
     guard let found = try await findContainer(engine) else { throw BrokError.invalid("The checkpoint computer is missing.") }
     if operation == .restore && !["created", "exited"].contains(found.state) {
@@ -398,11 +398,12 @@ extension HostedComputer {
   }
 
   private func finishOnce(_ stream: (fd: Int32, rest: Data, execID: String), engine: DockerEngine,
-                          input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+                          input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     let execID = stream.execID
     // The stream may end before its initializer returns (a fast command): the first end resumes,
     // whenever it comes. The holder keeps the stream alive until then.
-    final class Holder {
+    /// Read and written under `lock` only.
+    final class Holder: @unchecked Sendable {
       let lock = NSLock()
       var done = false
       var stream: ExecStream?
@@ -431,9 +432,7 @@ extension HostedComputer {
         }
       }
     }
-    holder.lock.lock()
-    holder.stream = nil
-    holder.lock.unlock()
+    holder.lock.withLock { holder.stream = nil }
     return try await Task.detached {
       try DockerExecExit.wait(inspect: {
         try engine.request("GET", "/exec/\(execID)/json", timeout: 2)

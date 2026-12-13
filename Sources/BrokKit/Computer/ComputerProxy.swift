@@ -8,13 +8,13 @@ import Foundation
 /// name is resolved once and every answer is checked, so a name that later points at this Mac
 /// changes nothing. Each client is one file descriptor served on the calling thread.
 public enum ComputerProxy {
-  public struct Rules {
+  public struct Rules: Sendable {
     /// Why the host is refused before any lookup, or nil (ComputerNetworkPolicy.hostRefusal
     /// with the task's assistant's Never sites).
-    public var hostRefusal: (String, Int) -> String?
+    public var hostRefusal: @Sendable (String, Int) -> String?
     /// Every connection, once, with the host and the refusal if there was one (the step timeline).
-    public var log: (String, String?) -> Void
-    public init(hostRefusal: @escaping (String, Int) -> String?, log: @escaping (String, String?) -> Void) {
+    public var log: @Sendable (String, String?) -> Void
+    public init(hostRefusal: @escaping @Sendable (String, Int) -> String?, log: @escaping @Sendable (String, String?) -> Void) {
       self.hostRefusal = hostRefusal
       self.log = log
     }

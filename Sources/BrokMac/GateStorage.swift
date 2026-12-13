@@ -54,8 +54,9 @@ import SwiftUI
   static let maps = [SitePermissions.gateKey: SitePermissions.siteDefaultsPrefix]
 }
 
-/// Redraws the views that show a gate switch whenever GateSettings changes.
-final class GateWatch: ObservableObject {
+/// Redraws the views that show a gate switch whenever GateSettings changes. Holds only the
+/// observer token set in `init`; the change is sent on the main queue.
+final class GateWatch: ObservableObject, @unchecked Sendable {
   static let shared = GateWatch()
   private var token: NSObjectProtocol?
   private init() {
@@ -68,7 +69,7 @@ final class GateWatch: ObservableObject {
 /// `@AppStorage` for a key GateSettings holds: the same use in a view, with the value in the
 /// Library. The initial value is shown while nothing is stored, and `unreadable`, when given,
 /// while the file cannot be read (the value the code then uses).
-@propertyWrapper struct GateStorage<Value>: DynamicProperty {
+@MainActor @propertyWrapper struct GateStorage<Value>: DynamicProperty {
   @ObservedObject private var watch = GateWatch.shared
   private let key: String
   private let initial: Value

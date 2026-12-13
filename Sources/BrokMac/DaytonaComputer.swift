@@ -314,7 +314,7 @@ import BrokKit
     guard (200..<300).contains(marked.status) else { throw failure(marked, key) }
   }
 
-  private func open(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void) async throws
+  private func open(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void) async throws
     -> DaytonaStream
   {
     guard let id = sandboxID, runningSince != nil, let key = account.key() else { throw notRunning }
@@ -334,7 +334,7 @@ import BrokKit
     return stream
   }
 
-  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void)
+  func openStream(_ command: [String], stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void)
     async throws -> ComputerStream
   {
     try await open(command, stdin: stdin, onStdout: onStdout, onEnd: onEnd)
@@ -342,7 +342,7 @@ import BrokKit
 
   /// One command to its end. Its input, when there is one, is uploaded first under a name of
   /// Brok's own and given to it as stdin, then removed.
-  func runOnce(_ command: [String], input: URL?, sink: @escaping (Data) -> Void) async throws -> Int {
+  func runOnce(_ command: [String], input: URL?, sink: @escaping @Sendable (Data) -> Void) async throws -> Int {
     var command = command
     if let input {
       let path = "/tmp/brok/input-" + UUID().uuidString.lowercased()
@@ -497,9 +497,9 @@ import BrokKit
 /// message at a time: a slow reader, such as the proxy writing to a slow site, holds back only
 /// this stream. Its stdin goes through HostedInput as ordered input calls of one base64 line each.
 /// The session is deleted when the stream ends.
-final class DaytonaStream: HostedStream, URLSessionWebSocketDelegate {
-  private let onStdout: (Data) -> Void
-  private let onEnd: () -> Void
+final class DaytonaStream: HostedStream, URLSessionWebSocketDelegate, @unchecked Sendable {
+  private let onStdout: @Sendable (Data) -> Void
+  private let onEnd: @Sendable () -> Void
   private let sandbox: String
   private let sessionID: String
   private let key: String
@@ -511,8 +511,8 @@ final class DaytonaStream: HostedStream, URLSessionWebSocketDelegate {
   private var sawExit = false
   private var over = false
 
-  private init(sandbox: String, sessionID: String, key: String, http: URLSession, onStdout: @escaping (Data) -> Void,
-               onEnd: @escaping () -> Void) {
+  private init(sandbox: String, sessionID: String, key: String, http: URLSession, onStdout: @escaping @Sendable (Data) -> Void,
+               onEnd: @escaping @Sendable () -> Void) {
     self.sandbox = sandbox
     self.sessionID = sessionID
     self.key = key
@@ -530,7 +530,7 @@ final class DaytonaStream: HostedStream, URLSessionWebSocketDelegate {
   /// fires. Otherwise `onEnd` fires once, when the stream ends.
   static func open(
     sandbox: String, session: String, key: String, http: URLSession, command: [String], environment: [String: String],
-    stdin: Bool, onStdout: @escaping (Data) -> Void, onEnd: @escaping () -> Void
+    stdin: Bool, onStdout: @escaping @Sendable (Data) -> Void, onEnd: @escaping @Sendable () -> Void
   ) async throws -> DaytonaStream {
     guard let line = DaytonaWire.armoredLine(command, environment: environment) else {
       throw BrokError.invalid("Brok could not start the command in its computer.")

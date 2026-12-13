@@ -2,7 +2,7 @@ import Foundation
 
 /// What one pass over local agent history found: folders not saved yet (projects and other
 /// folders alike) and how each looks on disk.
-public struct ProjectDiscoveryResult {
+public struct ProjectDiscoveryResult: Sendable {
   public var added: [Project]
   public var kinds: [String: ProjectCandidateKind]
   public var discovered: [DiscoveredProject]

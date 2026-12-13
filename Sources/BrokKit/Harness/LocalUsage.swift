@@ -1,7 +1,7 @@
 import Foundation
 
 /// Identities exist only in memory to avoid double-counting repeated completion updates.
-public struct LocalDownloadCounter {
+public struct LocalDownloadCounter: Sendable {
   private var seen: Set<UUID>
   public init(alreadyComplete: Set<UUID> = []) { seen = alreadyComplete }
   public mutating func completed(id: UUID, isPrivate: Bool, enabled: Bool) -> Bool {
@@ -10,7 +10,7 @@ public struct LocalDownloadCounter {
   }
 }
 
-public struct UsageActivityClock {
+public struct UsageActivityClock: Sendable {
   private var previous: TimeInterval?
   private var wasEligible = false
   private var pendingSeconds: TimeInterval = 0
@@ -28,7 +28,7 @@ public struct UsageActivityClock {
   }
 }
 
-public struct LocalUsageDay: Codable, Identifiable, Equatable {
+public struct LocalUsageDay: Codable, Identifiable, Equatable, Sendable {
   public var id: String
   public var activeSeconds: Int = 0
   public var sessions: Int = 0
@@ -38,7 +38,7 @@ public struct LocalUsageDay: Codable, Identifiable, Equatable {
 }
 
 /// Daily aggregates only. No user IDs, file names, URLs or browsing/task records.
-public struct LocalUsageLedger: Codable {
+public struct LocalUsageLedger: Codable, Sendable {
   public var schemaVersion = 1
   public var startedAt: Date
   public private(set) var days: [LocalUsageDay] = []
@@ -122,7 +122,7 @@ public struct LocalUsageLedger: Codable {
   }
 }
 
-public struct LocalUsageSummary {
+public struct LocalUsageSummary: Sendable {
   public let rows: [LocalUsageDay]
   public var activeSeconds: Int { rows.reduce(0) { $0 + $1.activeSeconds } }
   public var sessions: Int { rows.reduce(0) { $0 + $1.sessions } }

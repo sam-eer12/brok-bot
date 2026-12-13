@@ -149,7 +149,7 @@ public enum RelayApproval {
   /// Decline automatically after this long unanswered.
   public static let declineAfter: TimeInterval = 24 * 3600
 
-  public enum Duty { case none, remind, decline }
+  public enum Duty: Sendable { case none, remind, decline }
 
   public static func duty(askedAt: Date, remindedAt: Date?, now: Date) -> Duty {
     let waited = now.timeIntervalSince(askedAt)

@@ -43,7 +43,7 @@ enum FullAccessConsent {
   static let threadsKey = "brok.linkedReplyThreads"
   static let appsKey = "brok.linkedReplyApps"
   /// Replaced in checks, which have no window to ask in.
-  static var request: (_ thread: String, _ link: SessionLink, _ folder: String?) -> Bool = ask
+  static var request: @MainActor (_ thread: String, _ link: SessionLink, _ folder: String?) -> Bool = ask
 
   static func ask(_ thread: String, _ link: SessionLink, _ folder: String?) -> Bool {
     let defaults = GateSettings.shared

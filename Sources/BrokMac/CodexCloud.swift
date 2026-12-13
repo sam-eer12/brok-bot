@@ -23,7 +23,7 @@ import SwiftUI
   /// Where the diff goes: the project named like the task's environment, else the one chosen.
   @Published var folder: URL?
   /// Asks the person before anything is written (replaced in checks).
-  var confirm: (URL, Int) -> Bool = CloudTaskModel.askToApply
+  var confirm: @MainActor (URL, Int) -> Bool = CloudTaskModel.askToApply
 
   init(task: CloudTask, projects: [Project]) {
     self.task = task

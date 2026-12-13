@@ -50,13 +50,13 @@ public enum MacComputerPolicy {
   }
 }
 
-public struct MacGuestFailure: LocalizedError {
+public struct MacGuestFailure: LocalizedError, Sendable {
   public let message: String
   public init(_ message: String) { self.message = message }
   public var errorDescription: String? { message }
 }
 
-public struct MacGuestRequest: Codable {
+public struct MacGuestRequest: Codable, Sendable {
   public let id: UUID
   public let action: String
   public let arguments: [String: String]
@@ -66,7 +66,7 @@ public struct MacGuestRequest: Codable {
   }
 }
 
-public struct MacGuestReply: Codable {
+public struct MacGuestReply: Codable, Sendable {
   public let id: UUID
   public let ok: Bool
   public let values: [String: String]

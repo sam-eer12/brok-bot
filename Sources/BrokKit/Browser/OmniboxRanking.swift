@@ -1,15 +1,15 @@
 import Foundation
 
 /// Pure ranking for the unified address field. No UI, no network.
-public enum OmniboxKind: String, Equatable {
+public enum OmniboxKind: String, Equatable, Sendable {
   case open, search, task, suggestion, tab, history, saved
 }
 
-public enum OmniboxInputClass: Equatable {
+public enum OmniboxInputClass: Equatable, Sendable {
   case empty, url, search, task
 }
 
-public struct OmniboxRow: Identifiable, Equatable {
+public struct OmniboxRow: Identifiable, Equatable, Sendable {
   public var id: String { kind.rawValue + "|" + payload }
   public let kind: OmniboxKind
   public let title: String
@@ -25,7 +25,7 @@ public struct OmniboxRow: Identifiable, Equatable {
   }
 }
 
-public struct OmniboxTab: Equatable {
+public struct OmniboxTab: Equatable, Sendable {
   public let id: String
   public let title: String
   public let url: String
@@ -38,7 +38,7 @@ public struct OmniboxTab: Equatable {
   }
 }
 
-public struct OmniboxPage: Equatable {
+public struct OmniboxPage: Equatable, Sendable {
   public let title: String
   public let url: String
   public let note: String

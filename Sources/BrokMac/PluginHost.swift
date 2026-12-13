@@ -86,7 +86,7 @@ import Security
   }
   /// Every skill Relay may read (skill_list, skill_read); a saved skill never replaces another.
   var skills: [PluginSkill] { installedSkills + savedSkills }
-  static let builtInSkills: [PluginSkill] = {
+  nonisolated static let builtInSkills: [PluginSkill] = {
     guard let folder = Bundle.assets.url(forResource: "Skills", withExtension: nil) else { return [] }
     let scanned = PluginCatalog.scan(folder).flatMap(\.skills)
     let order = ["design-your-look", "explain-visually", "ui-sdk", "connect-computer"]
@@ -413,11 +413,14 @@ import Security
       hosts: declaredHosts, proxyPort: egress?.port)
     let arguments = ["-p", profile, command] + args
     let timeout = Self.callTimeout
+    // The exchange and its egress belong to the detached task alone; only its JSON comes back.
+    let handedBody = TaskHandoff(body), handedEgress = TaskHandoff(egress)
     return try await Task.detached(priority: .userInitiated) {
+      let egress = handedEgress.value
       defer { egress?.stop() }
-      return try PluginSession.run(
-        arguments: arguments, folder: folder, environment: environment, timeout: timeout, body: body)
-    }.value
+      return TaskHandoff(try PluginSession.run(
+        arguments: arguments, folder: folder, environment: environment, timeout: timeout, body: handedBody.value))
+    }.value.value
   }
 
   /// One exchange with a remote server: the bearer token from the Keychain (signed-in tokens,
@@ -442,10 +445,12 @@ import Security
       headers[authHeader.name] = authHeader.value
     }
     let remoteTimeout = Self.callTimeout
+    // The exchange runs on the detached task alone; only its JSON comes back.
+    let handed = TaskHandoff(body)
     do {
       return try await Task.detached(priority: .userInitiated) { [headers] in
-        try PluginSession.runRemote(url: url, headers: headers, timeout: remoteTimeout, body: body)
-      }.value
+        TaskHandoff(try PluginSession.runRemote(url: url, headers: headers, timeout: remoteTimeout, body: handed.value))
+      }.value.value
     } catch is PluginSession.Unauthorized {
       // One refresh, one retry; a second 401 asks for a fresh sign-in. A write already sent is
       // not sent again (`mayRetry`).
@@ -456,8 +461,8 @@ import Security
       }
       headers["Authorization"] = "Bearer \(access)"
       return try await Task.detached(priority: .userInitiated) { [headers] in
-        try PluginSession.runRemote(url: url, headers: headers, timeout: remoteTimeout, body: body)
-      }.value
+        TaskHandoff(try PluginSession.runRemote(url: url, headers: headers, timeout: remoteTimeout, body: handed.value))
+      }.value.value
     }
   }
 

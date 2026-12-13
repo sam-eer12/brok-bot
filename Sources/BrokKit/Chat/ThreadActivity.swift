@@ -4,7 +4,7 @@ import Foundation
 /// change it, so clearing "the last hour" never removes old threads the user only looked at.
 public enum ThreadActivity {
   /// A short fingerprint of a transcript's end: its length and last message.
-  public struct Tail: Equatable {
+  public struct Tail: Equatable, Sendable {
     public var count: Int
     public var last: String?
     public init(count: Int, lastID: String?, lastText: String?) {

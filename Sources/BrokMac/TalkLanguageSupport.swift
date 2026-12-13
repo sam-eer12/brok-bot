@@ -5,15 +5,17 @@ import BrokKit
 
 /// What Apple Speech can recognize on this Mac without the network, and which of it to use now.
 enum TalkLanguageSupport {
-  private static var cached: [String]?
+  private static let lock = NSLock()
+  /// Guarded by `lock`.
+  nonisolated(unsafe) private static var cached: [String]?
 
   /// Every locale that recognizes on-device. Probed once per launch.
   static func supported() -> [String] {
-    if let cached { return cached }
+    if let cached = lock.withLock({ cached }) { return cached }
     let ids = SFSpeechRecognizer.supportedLocales().filter {
       SFSpeechRecognizer(locale: $0)?.supportsOnDeviceRecognition == true
     }.map(\.identifier)
-    cached = ids
+    lock.withLock { cached = ids }
     return ids
   }
 

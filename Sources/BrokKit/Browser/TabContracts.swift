@@ -115,7 +115,7 @@ public enum TabGroupLimits {
   public static let minTabsToGroup = 3
 }
 
-public struct TabCluster: Codable, Equatable {
+public struct TabCluster: Codable, Equatable, Sendable {
   public var name: String
   public var intent: String
   public var rationale: String
@@ -157,7 +157,7 @@ public func validateExactlyOnce(_ ids: [Int], expected: Set<Int>) throws {
   }
 }
 
-public struct TabGroupsReply: Codable, Equatable {
+public struct TabGroupsReply: Codable, Equatable, Sendable {
   public var clusters: [TabCluster]
   public var unassigned: [Int]
   enum CodingKeys: String, CodingKey { case clusters, unassigned }
@@ -182,7 +182,7 @@ public struct TabGroupsReply: Codable, Equatable {
   }
 }
 
-public struct TabAssignment: Codable, Equatable {
+public struct TabAssignment: Codable, Equatable, Sendable {
   public var tabID: Int
   public var groupID: Int
   enum CodingKeys: String, CodingKey {
@@ -195,7 +195,7 @@ public struct TabAssignment: Codable, Equatable {
   }
 }
 
-public struct TabIncrementalReply: Codable, Equatable {
+public struct TabIncrementalReply: Codable, Equatable, Sendable {
   public var assignments: [TabAssignment]
   public var newClusters: [TabCluster]
   public var unassigned: [Int]
@@ -229,7 +229,7 @@ public struct TabIncrementalReply: Codable, Equatable {
   }
 }
 
-public struct TabRef: Codable, Equatable, Hashable {
+public struct TabRef: Codable, Equatable, Hashable, Sendable {
   public var id: String
   public var url: String
   public init(id: String, url: String) {
@@ -238,7 +238,7 @@ public struct TabRef: Codable, Equatable, Hashable {
   }
 }
 
-public struct TabGroup: Codable, Identifiable, Equatable {
+public struct TabGroup: Codable, Identifiable, Equatable, Sendable {
   public var id: Int
   public var name: String
   public var intent: String
@@ -257,7 +257,7 @@ public struct TabGroup: Codable, Identifiable, Equatable {
   }
 }
 
-public struct TabArrangement: Codable, Equatable {
+public struct TabArrangement: Codable, Equatable, Sendable {
   public var groups: [TabGroup]
   public var ungrouped: [TabRef]
   public var nextGroupID: Int
@@ -413,7 +413,7 @@ extension TabArrangement {
 }
 
 /// Persisted in `index/tab-groups.json`. `previous` backs "Previous arrangement".
-public struct TabGroupsFile: Codable, Equatable {
+public struct TabGroupsFile: Codable, Equatable, Sendable {
   public static let path = "index/tab-groups.json"
   public var current: TabArrangement?
   public var previous: TabArrangement?
@@ -438,7 +438,7 @@ public struct TabGroupsFile: Codable, Equatable {
   }
 }
 
-public struct TabDigest: Codable, Equatable {
+public struct TabDigest: Codable, Equatable, Sendable {
   public var id: Int
   public var title: String
   public var url: String
@@ -507,7 +507,7 @@ public enum CompareLimits {
   public static func canCompare(_ count: Int) -> Bool { (minTabs...maxTabs).contains(count) }
 }
 
-public struct CompareCell: Codable, Equatable {
+public struct CompareCell: Codable, Equatable, Sendable {
   public var value: String
   public var quote: String?
   public init(value: String, quote: String? = nil) {
@@ -516,7 +516,7 @@ public struct CompareCell: Codable, Equatable {
   }
   public var isNotStated: Bool { value == CompareLimits.notStated }
 }
-public struct CompareRow: Codable, Equatable {
+public struct CompareRow: Codable, Equatable, Sendable {
   public var label: String
   public var cells: [CompareCell]
   public init(label: String, cells: [CompareCell]) {
@@ -524,7 +524,7 @@ public struct CompareRow: Codable, Equatable {
     self.cells = cells
   }
 }
-public struct CompareReply: Codable, Equatable {
+public struct CompareReply: Codable, Equatable, Sendable {
   public var subject: String
   public var summary: String
   public var rows: [CompareRow]
@@ -547,7 +547,7 @@ public struct CompareReply: Codable, Equatable {
   }
 }
 
-public struct ComparePage: Equatable {
+public struct ComparePage: Equatable, Sendable {
   public var title: String
   public var url: String
   public var structured: String
@@ -562,7 +562,7 @@ public struct ComparePage: Equatable {
   public var document: String { structured.isEmpty ? text : structured + "\n" + text }
 }
 
-public struct CellPosition: Equatable, Hashable {
+public struct CellPosition: Equatable, Hashable, Sendable {
   public var row: Int
   public var column: Int
   public init(row: Int, column: Int) {
@@ -571,7 +571,7 @@ public struct CellPosition: Equatable, Hashable {
   }
 }
 
-public struct VerifiedCompare: Equatable {
+public struct VerifiedCompare: Equatable, Sendable {
   public var reply: CompareReply
   /// Cells the model filled that failed local verification and became "Not stated".
   public var downgraded: Set<CellPosition>

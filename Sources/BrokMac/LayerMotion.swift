@@ -313,8 +313,9 @@ struct TypingDots: NSViewRepresentable {
 /// covered, and not scrolled out of its scroll view; otherwise its layers hold still. Subclasses
 /// lay their layers out in `layOut` and add the loop in `loop`.
 class ShownMotionView: MotionLayerView {
-  private var occlusion: NSObjectProtocol?
-  private var scrolling: NSObjectProtocol?
+  /// Main-actor only, except the reads in `deinit`, when nothing else can reach them.
+  nonisolated(unsafe) private var occlusion: NSObjectProtocol?
+  nonisolated(unsafe) private var scrolling: NSObjectProtocol?
   private var looping = false
   override func viewDidMoveToWindow() {
     for observer in [occlusion, scrolling].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }

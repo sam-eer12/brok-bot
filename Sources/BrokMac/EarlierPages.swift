@@ -413,7 +413,7 @@ struct EarlierRows {
     resizing = true
     pager.paused = true
     let started = DispatchTime.now().uptimeNanoseconds
-    let finish: () -> Void = { [weak self] in
+    let finish: @MainActor () -> Void = { [weak self] in
       guard let self else { return }
       self.resizing = false
       self.pager.paused = false
@@ -573,7 +573,8 @@ private struct EarlierRegionRepresentable: NSViewRepresentable {
 /// Holds the older messages' hosting views, laid out from its bottom.
 final class EarlierRegionView: NSView {
   weak var pages: EarlierPages?
-  private var watching: [NSObjectProtocol] = []
+  /// Main-actor only, except the read in `deinit`, when nothing else can reach it.
+  nonisolated(unsafe) private var watching: [NSObjectProtocol] = []
   override var isFlipped: Bool { false }
 
   override func viewDidMoveToWindow() {

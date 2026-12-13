@@ -20,6 +20,14 @@ import BrokKit
   private var rows: [String: ChatRegistry.Row] = [:]
   private var digests: [ChatRegistry.Digest] = []
   private var readers: [String: String] = [:]
+  private var pendingDeletions = Set<String>()
+
+  /// Suppress cleared chats immediately, even while an earlier indexing pass is still running.
+  func forget(_ threads: Set<String>, in model: AgentModel) {
+    pendingDeletions.formUnion(threads)
+    digests.removeAll { threads.contains($0.row.thread) }
+    refresh(model)
+  }
 
   /// Indexes the chats that changed since their watermark. One pass at a time; a call during a
   /// pass runs one more after it. Only the main actor's copy of the changed chats is made here.
@@ -48,14 +56,18 @@ import BrokKit
         }))
     }
     // An empty list is a library not read yet, never "every chat was deleted".
-    let keep: Set<String>? = model.conversations.isEmpty ? nil : Set(model.conversations.map(\.id))
+    let keep: Set<String>? = model.conversations.isEmpty
+      ? (pendingDeletions.isEmpty ? nil : Set(rows.keys).subtracting(pendingDeletions))
+      : Set(model.conversations.map(\.id))
     let gone = keep.map { !Set(rows.keys).subtracting($0).isEmpty } ?? false
+    pendingDeletions.formIntersection(rows.keys)
     guard !chats.isEmpty || gone else { return }
     passing = true
     let stored = rows
     let relay = RelayOrchestrator.shared
     let memory = relay?.memory
     let reader = relay.map { $0.memoryReader($0.team.mainProfileID ?? RelayTeam.mainID) }
+    let indexed = chats
     Task { [weak self] in
       // The memory rules saved in each chat are its preferences too.
       var rules: [String: [String]] = [:]
@@ -64,7 +76,7 @@ import BrokKit
       }
       let saved = rules
       let written = try? await store.run { store -> [ChatRegistry.Digest]? in
-        let updates = chats.compactMap { chat -> ChatRegistry.Update? in
+        let updates = indexed.compactMap { chat -> ChatRegistry.Update? in
           var chat = chat
           chat.rules = saved[chat.id] ?? []
           return ChatRegistry.update(chat, row: stored[chat.id])
@@ -129,7 +141,8 @@ import BrokKit
   }
 
   private func adopt(_ all: [ChatRegistry.Digest]) {
-    digests = all
     rows = Dictionary(all.map { ($0.row.thread, $0.row) }, uniquingKeysWith: { _, last in last })
+    pendingDeletions.formIntersection(rows.keys)
+    digests = all.filter { !pendingDeletions.contains($0.row.thread) }
   }
 }

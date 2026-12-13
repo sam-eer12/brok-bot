@@ -22,7 +22,7 @@ public struct RestSandboxSession: Codable, Equatable, Sendable {
 /// - Every URL is checked against `spec.allowedHosts` and `ProviderAddress` (`place: .cloud`)
 ///   and sent over `EphemeralHTTP` (no redirects, no cookies, no cache).
 /// - Enforces mandatory `device_probe` with up to 3 auto-heal retries before saving.
-final class RestSandboxTransport {
+final class RestSandboxTransport: Sendable {
   static let shared = RestSandboxTransport()
   static let keychainService = "brok.device"
   static let responseLimit = 4 * 1024 * 1024

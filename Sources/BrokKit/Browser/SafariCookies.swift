@@ -12,7 +12,7 @@ public enum SafariCookies {
   }
   public static var fileURL: URL { folderURL.appendingPathComponent(fileName) }
 
-  public enum Failure: Error, Equatable, LocalizedError {
+  public enum Failure: Error, Equatable, LocalizedError, Sendable {
     case blocked
     case notFound
     case invalid
