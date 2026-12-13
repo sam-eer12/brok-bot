@@ -1,9 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-/// Targets forked from Serein (the app shell, its core and its harness runner) keep Swift 5
-/// language mode until their strict-concurrency migration; Brok's own targets use Swift 6.
-let swift5: [SwiftSetting] = [.swiftLanguageMode(.v5)]
+// Every target builds in the Swift 6 language mode, with complete strict-concurrency checking.
 
 let package = Package(
   name: "BrokBot",
@@ -47,26 +45,22 @@ let package = Package(
     ),
     // Low-level, domain-neutral support utilities (HTTP, TLS, HTML, file I/O, keys, passwords, UI helpers).
     .target(
-      name: "BrokKitSupport",
-      swiftSettings: swift5
+      name: "BrokKitSupport"
     ),
     // The app's shell core (forked from SereinCore), organized by domain and re-exporting BrokKitSupport.
     .target(
       name: "BrokKit",
-      dependencies: ["BrokCore", "BrokKitSupport"],
-      swiftSettings: swift5
+      dependencies: ["BrokCore", "BrokKitSupport"]
     ),
     // Bounded exhaustive model checkers over BrokKit's state machines (--verify-formal).
     .target(
       name: "BrokKitFormal",
-      dependencies: ["BrokKit"],
-      swiftSettings: swift5
+      dependencies: ["BrokKit"]
     ),
     // Runs agent turns: the Engines actor, ACP sessions, direct BYOK sessions (forked from SereinEngines).
     .target(
       name: "BrokHarness",
-      dependencies: ["BrokKit", "BrokCore", "BrokEngines"],
-      swiftSettings: swift5
+      dependencies: ["BrokKit", "BrokCore", "BrokEngines"]
     ),
     // transcribe.cpp 0.4.2 runs the on-device dictation model on Metal.
     .binaryTarget(
@@ -86,7 +80,6 @@ let package = Package(
         .copy("Fonts"), .copy("Icons"), .copy("Mascot"), .copy("Quirks"), .copy("Wallpapers"), .copy("Skills"),
         .copy("Computer"), .copy("Catalog"),
       ],
-      swiftSettings: swift5,
       // The app's name and identity for a run from a build folder (scripts/BrokMac-Info.plist).
       linkerSettings: [
         .unsafeFlags([
@@ -95,11 +88,11 @@ let package = Package(
         ]),
       ]
     ),
-    .executableTarget(name: "BrokBrowserMCP", dependencies: ["BrokKit"], swiftSettings: swift5),
-    .executableTarget(name: "BrokProcessHost", swiftSettings: swift5),
-    .executableTarget(name: "BrokAgent", dependencies: ["BrokKit"], swiftSettings: swift5),
-    .executableTarget(name: "BrokMacGuest", dependencies: ["BrokKit"], swiftSettings: swift5),
-    .executableTarget(name: "BrokMacProvision", swiftSettings: swift5),
+    .executableTarget(name: "BrokBrowserMCP", dependencies: ["BrokKit"]),
+    .executableTarget(name: "BrokProcessHost"),
+    .executableTarget(name: "BrokAgent", dependencies: ["BrokKit"]),
+    .executableTarget(name: "BrokMacGuest", dependencies: ["BrokKit"]),
+    .executableTarget(name: "BrokMacProvision"),
     .testTarget(
       name: "BrokCoreTests",
       dependencies: ["BrokCore"]
@@ -115,8 +108,7 @@ let package = Package(
     // Brok Native wiring in the forked harness: engine set, Anthropic stream, Smart Trust default.
     .testTarget(
       name: "BrokHarnessTests",
-      dependencies: ["BrokHarness", "BrokKit", "BrokCore", "BrokEngines"],
-      swiftSettings: swift5
+      dependencies: ["BrokHarness", "BrokKit", "BrokCore", "BrokEngines"]
     ),
   ]
 )

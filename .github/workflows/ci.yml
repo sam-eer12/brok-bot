@@ -91,6 +91,14 @@ jobs:
       - name: Run Swift Testing suite
         run: swift test --parallel
 
+      # These regressions exercise the app's assistant orchestrator with a temporary library.
+      - name: Verify assistant handoff and chat history
+        env:
+          BROK_ONLY: noQueue
+        run: |
+          bin_path="$(swift build --show-bin-path)"
+          "$bin_path/Brok Bot" --verify-assistant-core
+
   release-build:
     name: Release build (Xcode 27.2)
     needs: guards
