@@ -12,7 +12,7 @@ extension ConnectedApps {
 
   /// Scoped to one task and connected account. Never use arbitrary nested IDs (threads,
   /// labels or attachments) as message identifiers.
-  public struct GmailReadScope {
+  public struct GmailReadScope: Sendable {
     private var ids = Set<String>()
     public init() {}
 

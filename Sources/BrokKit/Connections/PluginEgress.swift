@@ -9,7 +9,7 @@ import Network
 /// end to end, the proxy never sees plaintext. A stack that bypasses the proxy hits the deny
 /// rule: enforcement fails closed.
 public final class PluginEgress: @unchecked Sendable {
-  public enum Failure: Error {
+  public enum Failure: Error, Sendable {
     case closed
   }
   private let listener: NWListener

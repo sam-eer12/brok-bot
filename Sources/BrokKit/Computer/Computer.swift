@@ -503,7 +503,7 @@ public enum ComputerWire {
   }
 
   /// A proxy connection's frame: 4 bytes id, 1 byte kind, 4 bytes length, the payload.
-  public enum Kind: UInt8 { case open = 1, data = 2, close = 3 }
+  public enum Kind: UInt8, Sendable { case open = 1, data = 2, close = 3 }
   public static let frameLimit = 1 << 20
 
   public static func encode(id: UInt32, kind: Kind, payload: Data = Data()) -> Data {

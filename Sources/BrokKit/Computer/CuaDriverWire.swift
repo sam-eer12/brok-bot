@@ -13,13 +13,13 @@ public enum DriverWire {
   public static let protocolVersion = "2025-06-18"
   public static let serverName = "cua-driver"
 
-  public enum Failure: Error, Equatable {
+  public enum Failure: Error, Equatable, Sendable {
     /// A line (or the unfinished end of the stream) is longer than `lineLimit`: out of step.
     case lineTooLong
   }
 
   /// The whole lines in what the driver sent so far; the rest waits for its newline.
-  public struct Lines {
+  public struct Lines: Sendable {
     private var buffer = Data()
     /// Bytes at the front of `buffer` already searched for a newline, so a long line arriving in
     /// many pieces is searched once.

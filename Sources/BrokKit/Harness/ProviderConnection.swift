@@ -19,7 +19,8 @@ public struct ProviderConnection: Codable, Equatable, Identifiable, Sendable {
   /// The connection the old Local model moved into: a bare model id a saved route carries runs here
   /// and nowhere else (ProviderRun.connection).
   public var localModel: Bool?
-  /// Explicit opt-in for direct Chat Completions on this connection.
+  /// Explicit opt-in for direct (in-process) turns on this connection. A Responses connection
+  /// always runs in-process.
   public var directHTTP: Bool?
   public init(entry: ProviderEntry, baseURL: String, models: [String], enabled: Bool = true) {
     id = entry.id
@@ -93,14 +94,14 @@ public enum ProviderAPI {
 
   static func modelsRequest(baseURL: String, wire: ProviderWire, key: String?, timeout: TimeInterval) -> URLRequest? {
     var base = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
-    if wire == .anthropic, base.hasSuffix("/v1") { base = String(base.dropLast(3)) }
-    guard let url = URL(string: base + (wire == .anthropic ? "/v1/models?limit=1000" : "/models")) else { return nil }
+    if wire.isAnthropic, base.hasSuffix("/v1") { base = String(base.dropLast(3)) }
+    guard let url = URL(string: base + (wire.isAnthropic ? "/v1/models?limit=1000" : "/models")) else { return nil }
     var request = URLRequest(url: url, timeoutInterval: timeout)
     if let key, !key.isEmpty {
       request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-      if wire == .anthropic { request.setValue(key, forHTTPHeaderField: "x-api-key") }
+      if wire.isAnthropic { request.setValue(key, forHTTPHeaderField: "x-api-key") }
     }
-    if wire == .anthropic { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
+    if wire.isAnthropic { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
     return request
   }
 
@@ -137,9 +138,10 @@ public enum ProviderRun {
 
   /// OpenCode's `provider` block (the legacy shape 2.2.4 still reads and migrates). The key is
   /// named by its variable, never written here: this text rides in OPENCODE_CONFIG_CONTENT.
+  /// Chat Completions rows only: OpenCode's `@ai-sdk/openai-compatible` speaks no Responses API.
   public static func openCodeProviders(_ connections: [ProviderConnection], place: ProviderAddress.Place = .thisMac) -> [String: Any] {
     var block: [String: Any] = [:]
-    for c in connections where c.enabled && c.wire == .openai && ProviderAddress.syntax(c.baseURL, place: place, keyless: c.keyless) == nil
+    for c in connections where c.enabled && c.wire == .openaiChat && ProviderAddress.syntax(c.baseURL, place: place, keyless: c.keyless) == nil
       && ModelCatalog.plain(c.baseURL) {
       let models = c.models.filter(ModelCatalog.plain)
       guard !models.isEmpty else { continue }
@@ -187,12 +189,12 @@ public enum ProviderRun {
       let owner = connections.first(where: { $0.openCodeID == id[..<slash] }) {
       return candidates.first { $0.id == owner.id }
     }
-    return wire == .openai ? candidates.first { $0.localModel == true && $0.models.contains(id) } : nil
+    return wire == .openaiChat ? candidates.first { $0.localModel == true && $0.models.contains(id) } : nil
   }
   /// The model id the CLI takes: OpenCode the prefixed id, Claude Code the provider's own.
   public static func cliModel(_ id: String, of connection: ProviderConnection) -> String {
     let prefix = connection.openCodeID + "/"
     let own = id.hasPrefix(prefix) ? String(id.dropFirst(prefix.count)) : id
-    return connection.wire == .openai ? prefix + own : own
+    return connection.wire == .openaiChat ? prefix + own : own
   }
 }

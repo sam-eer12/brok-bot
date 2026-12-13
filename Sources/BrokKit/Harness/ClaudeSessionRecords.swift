@@ -20,7 +20,7 @@ public enum ClaudeSessionRecords {
     return Array(Set(roots.map { $0.resolvingSymlinksInPath() }))
   }
 
-  public struct Record {
+  public struct Record: Sendable {
     public var id: String
     public var cwd: String?
     public var file: String?

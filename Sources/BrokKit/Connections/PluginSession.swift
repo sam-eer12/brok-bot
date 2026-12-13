@@ -118,12 +118,14 @@ public extension PluginSession {
       if let sessionId { request.setValue(sessionId, forHTTPHeaderField: "Mcp-Session-Id") }
       request.httpBody = try JSONSerialization.data(withJSONObject: object)
       let done = DispatchSemaphore(value: 0)
-      var payload: (data: Data, response: URLResponse)?
+      /// Written once by the data task before `done` signals, read only after the wait succeeds.
+      final class Answer: @unchecked Sendable { var payload: (data: Data, response: URLResponse)? }
+      let answer = Answer()
       session.dataTask(with: request) { data, response, _ in
-        if let data, let response { payload = (data, response) }
+        if let data, let response { answer.payload = (data, response) }
         done.signal()
       }.resume()
-      guard done.wait(timeout: .now() + timeout + 1) == .success, let (data, response) = payload,
+      guard done.wait(timeout: .now() + timeout + 1) == .success, let (data, response) = answer.payload,
         let http = response as? HTTPURLResponse
       else { throw BrokError.invalid("The plugin's server did not answer within \(Int(timeout)) seconds.") }
       if let id = http.value(forHTTPHeaderField: "Mcp-Session-Id") { sessionId = id }
