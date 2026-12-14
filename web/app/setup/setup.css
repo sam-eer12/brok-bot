@@ -1,0 +1,137 @@
+.guide {
+  display: grid;
+  grid-template-columns: 23% minmax(0, 760px);
+  gap: 6%;
+  border-bottom: 1px solid var(--rule);
+  padding-block: clamp(54px, 6vw, 95px) clamp(70px, 9vw, 140px);
+}
+.guide aside {
+  position: sticky;
+  top: 40px;
+  align-self: start;
+  font: 14px var(--mono);
+}
+.guide aside ol { list-style: none; margin: 12px 0 0; padding: 0; }
+.guide aside ol a {
+  display: flex;
+  gap: 14px;
+  padding-block: 11px;
+  color: var(--muted);
+}
+.guide aside span { font-size: 12px; line-height: 1.65; }
+.guide aside [aria-current] { color: var(--ink); font-weight: 650; }
+.guide aside a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.guide h1 { font-size: clamp(48px, 6vw, 88px); margin-block: 18px 22px; }
+.guide article { min-width: 0; }
+.guide article p, .guide article li {
+  font-size: clamp(17px, 1.32vw, 19px);
+  line-height: 1.58;
+  letter-spacing: -.014em;
+  color: #41413e;
+  text-wrap: pretty;
+}
+.guide article .lead { font-size: clamp(19px, 1.6vw, 23px); line-height: 1.45; }
+.guide article a:not(.btn) { text-decoration: underline; text-underline-offset: 4px; }
+.guide article a:not(.btn) svg { vertical-align: middle; }
+.guide .jump { display: inline-block; margin-top: 22px; font-size: 16px; font-weight: 500; }
+.guide section { border-top: 1px solid var(--rule); margin-top: 54px; padding-top: 42px; }
+.guide h2 {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  font-size: clamp(30px, 3vw, 43px);
+  line-height: 1.1;
+  letter-spacing: -.05em;
+  margin: 0 0 22px;
+}
+.guide h2 span { font-size: .72em; color: var(--muted); }
+.guide article strong { color: var(--ink); font-weight: 620; }
+.guide article ol, .guide article ul { padding-left: 25px; margin: 18px 0; }
+.guide article li { padding-left: 6px; margin-top: 14px; }
+.guide article li::marker { font: 500 15px var(--mono); }
+.guide p + p { margin-top: 16px; }
+.install-actions, .guide-resources { display: flex; align-items: center; gap: 16px 25px; flex-wrap: wrap; margin-top: 26px; font-size: 15px; }
+.install-actions { margin-bottom: 26px; }
+.guide code { font: .86em var(--mono); background: #ecebe6; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+.guide blockquote {
+  margin: 19px 0;
+  border-left: 3px solid var(--ink);
+  padding: 17px 21px;
+  background: #efeee9;
+  font: 15px/1.6 var(--mono);
+}
+.keychain {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  margin: 28px 0;
+  padding: 22px;
+}
+.keychain > svg { flex-shrink: 0; margin-top: 3px; }
+.guide h3 { font-weight: 600; font-size: 18px; letter-spacing: -.025em; margin-bottom: 7px; }
+.guide .keychain p { font-size: 16px; }
+.guide .keychain a, .guide .reference { display: inline-block; font-size: 15px; margin-top: 12px; }
+.guide .faq { display: block; border: none; padding: 0; }
+.guide .question button { font-size: clamp(17px, 1.4vw, 21px); }
+.guide .question p { font-size: 16px; }
+.switch-example, .permissions-example {
+  color: #f8f8f8;
+  background: #121212;
+  margin: 26px 0;
+  border-radius: 12px;
+  padding: clamp(20px, 3vw, 36px);
+}
+.switch-example {
+  display: grid;
+  grid-template-columns: auto minmax(0, 315px);
+  justify-content: center;
+  align-items: start;
+  gap: 16px;
+  background: linear-gradient(110deg, #121212, #222);
+}
+.example-sidebar > div, .example-menu > div { display: flex; align-items: center; gap: 10px; }
+.example-sidebar > div + div { margin-top: 18px; padding-top: 17px; border-top: 1px solid #373737; }
+.example-sidebar span { background: #2b2b2b; border: 1px solid #494949; padding: 4px 8px; display: flex; align-items: center; gap: 4px; }
+.switch-example b { color: #51e2e2; border: 1px solid; border-radius: 4px; text-transform: uppercase; font: 500 13px var(--mono); padding: 2px 6px; }
+.example-menu { overflow: hidden; border: 1px solid #444; border-radius: 8px; background: #1b1b1b; }
+.example-menu > div { flex-wrap: wrap; padding: 14px 18px; gap: 5px; justify-content: space-between; }
+.example-menu > div + div { border-top: 1px solid #383838; }
+.example-menu > div:nth-child(2) { background: #123538; color: #51e2e2; }
+.example-menu > div:first-child b { color: #91a2ff; }
+.example-menu > div:last-child b { color: #42deaf; }
+.example-menu small { width: 100%; color: #c7c7c7; font-size: 14px; }
+.preview-label, .mode-row, .mode-row > div { display: flex; align-items: center; gap: 10px; }
+.preview-label { border-bottom: 1px solid #363636; padding-bottom: 16px; }
+.preview-label small { margin-left: auto; color: #ccc; font: 12px var(--mono); }
+.mode-row { margin: 22px 0 14px; justify-content: space-between; flex-wrap: wrap; }
+.guide .mode-row strong { color: inherit; }
+.mode-row > div { gap: 0; padding: 3px; border: 1px solid #484848; border-radius: 9px; background: #232323; }
+.mode-row button { color: #bebebe; font-size: 15px; padding: 8px 14px; border-radius: 6px; }
+.mode-row button[aria-pressed="true"] { color: white; background: #0d0d0d; font-weight: 550; }
+.guide .permissions-example p { font-size: 16px; color: #ccc; }
+@media (max-width: 960px) {
+  .guide { grid-template-columns: 1fr; gap: 0; max-width: 760px; }
+  .guide aside { position: static; margin-bottom: 34px; }
+  .guide aside ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; margin: 0; }
+  .guide aside ol a { padding-block: 7px; font-size: 13px; gap: 8px; }
+}
+@media (max-width: 620px) {
+  .guide { padding-block: 32px 65px; }
+  .guide section { margin-top: 38px; padding-top: 30px; }
+  .guide h2 { gap: 10px; margin-bottom: 18px; font-size: clamp(25px, 6.3vw, 32px); }
+  .guide aside ol a { font-size: 12px; line-height: 1.5; }
+  .guide aside span { font-size: 11px; }
+  .guide .jump { font-size: 14px; }
+  .guide .keychain { padding: 18px; gap: 10px; }
+  .switch-example { grid-template-columns: minmax(0, 340px); }
+  .example-sidebar > div { justify-content: space-between; }
+  .example-sidebar > div + div { display: none; }
+  .example-menu > div { padding: 12px; }
+  .mode-row button { font-size: 14px; padding: 9px; }
+  .preview-label small { font-size: 11px; }
+  .guide blockquote { padding: 14px 16px; font-size: 14px; }
+  .guide article li::marker { font-size: 14px; }
+  .guide article ol, .guide article ul { padding-left: 18px; }
+}
