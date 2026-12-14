@@ -1,0 +1,80 @@
+name: Website CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/website.yml"
+  # The release job publishes using GITHUB_TOKEN. Follow its completion
+  # directly, since that publication won't trigger a second release event.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-production
+  cancel-in-progress: false
+
+jobs:
+  website:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out the production website
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Verify the latest stable macOS release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=Brok-Bot-macOS-arm64.dmg
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
+          jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset and .state == "uploaded" and .size > 0)' <<< "$release"
+          tag="$(jq -er '.tag_name' <<< "$release")"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          curl -fsSIL --retry 4 --retry-all-errors -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$asset"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build and check production pages
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://brok-bot.example' }}
+        run: |
+          set -euo pipefail
+          npm run build
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3400 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3400/robots.txt
+          node scripts/check-site.mjs http://127.0.0.1:3400
+
+      - name: Request production deployment
+        env:
+          WEB_DEPLOY_HOOK: ${{ secrets.WEB_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$WEB_DEPLOY_HOOK" ]]; then
+            echo "::notice::No WEB_DEPLOY_HOOK configured. Release links update via GitHub and Next.js revalidation."
+            exit 0
+          fi
+          curl --proto '=https' --max-time 60 -fsS -o /dev/null -X POST "$WEB_DEPLOY_HOOK"
