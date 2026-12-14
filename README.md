@@ -16,7 +16,7 @@
 
 **An open-source, native macOS personal AI agent and multi-agent workspace.**
 
-Brok Bot is a pure-Swift macOS 14+ application (Apple Silicon & Intel) with zero Electron overhead, zero platform fees, and zero telemetry. It combines structured owner memory, multi-provider Bring-Your-Own-Key (BYOK) model routing, and an action-bound Trust & Vault security gate with a fast AppKit/SwiftUI interface, multi-agent Swarm Boards, native WebKit browser automation, and sandboxed computer use.
+Brok Bot is a pure-Swift macOS 14+ application (Apple Silicon) with zero Electron overhead, zero platform fees, and zero telemetry. It combines structured owner memory, multi-provider Bring-Your-Own-Key (BYOK) model routing, and an action-bound Trust & Vault security gate with a fast AppKit/SwiftUI interface, multi-agent Swarm Boards, native WebKit browser automation, and sandboxed computer use.
 
 ---
 
