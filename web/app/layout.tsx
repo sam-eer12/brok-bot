@@ -13,6 +13,9 @@ export const metadata: Metadata = {
     "multi-agent workspace", "local language models", "Apple silicon", "Ollama",
   ],
   robots: { index: true, follow: true, googleBot: { "max-image-preview": "large" } },
+  verification: {
+    google: "z89_y2w8b2a0dGcpC0S3hy4ObEPHA1A09Ts5T3aHZEU",
+  },
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
