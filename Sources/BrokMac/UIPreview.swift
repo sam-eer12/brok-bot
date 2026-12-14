@@ -1386,6 +1386,16 @@ struct UIPreview {
         return
       }
     #endif
+    if let frames = ProcessInfo.processInfo.environment["BROK_CHAT_DEMO_FRAMES"],
+       let relay = RelayController.shared?.relay {
+      do {
+        try await recordChatDemo(window: window, browser: browser, agent: agent, relay: relay,
+                                 folder: URL(fileURLWithPath: frames, isDirectory: true))
+      } catch {
+        Self.emit(["event": "brok-demo-error", "message": error.localizedDescription])
+      }
+      return
+    }
     guard let capture else { return }
     // `--ui-hologram`: the light has drawn before the window is captured.
     if CommandLine.arguments.contains("--ui-hologram") { await BrokStageEngine.settle(in: window) }
@@ -1693,5 +1703,145 @@ extension UIPreview {
     let numbers = RelayReminder(id: "preview-affect-numbers", text: "Post the weekly numbers", due: now.addingTimeInterval(5 * 3600),
                                 repeats: .weekly, action: true, profileID: assistant)
     return [tidy, inbox, dentist, goal, numbers]
+  }
+}
+
+extension UIPreview {
+  @MainActor private func recordChatDemo(window: NSWindow, browser: BrowserModel, agent: AgentModel,
+                                         relay: RelayOrchestrator, folder: URL) async throws {
+    let registry = HarnessRegistry.shared
+    registry.installSyntheticPreview()
+    let facts = ModelFacts(vision: true, reasoning: true)
+    let effort = HarnessOption.effort(["low", "medium", "high"], default: "medium")
+    let sonnet = HarnessModel(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5",
+      blurb: "Balanced speed and depth.", options: [effort], facts: facts)
+    let opus = HarnessModel(id: "claude-opus-5-5", name: "Claude Opus 5.5",
+      blurb: "For deeper analysis and complex work.", isDefault: true, options: [effort], facts: facts)
+    let haiku = HarnessModel(id: "claude-haiku-5-5", name: "Claude Haiku 5.5",
+      blurb: "For quick questions and lookups.", options: [effort], facts: facts)
+    var snapshots = registry.snapshots
+    guard var claude = snapshots[.claude] else { throw BrokError.invalid("The Claude preview is unavailable.") }
+    claude.models = [opus, sonnet, haiku]
+    claude.version = "2.1.321"
+    snapshots[.claude] = claude
+    registry.installPreview(snapshots, settings: registry.settings)
+    agent.available[.claude] = claude.path
+
+    let id = relay.team.activeID
+    let thread = relay.threadID
+    let provider = Provider.claude.rawValue
+    _ = relay.setProfileRoute(id, AssistantRoute(provider: provider, model: sonnet.id))
+    BrokRouter.home()
+    let surface = BrokSurface.main
+    surface.draft = ""
+    let seeded = agent.amendThread(thread) { history in
+      history = [
+        AgentMessage(id: "demo-start-you", role: "you", text: "We're kicking off a website redesign next week."),
+        AgentMessage(id: "demo-start-brok", role: "assistant", text: "What would you like to prepare first?")
+      ]
+    }
+    guard seeded else { throw BrokError.invalid("The preview chat could not be populated.") }
+    if let index = agent.conversations.firstIndex(where: { $0.id == thread }) {
+      agent.conversations[index].title = "Website redesign kickoff"
+    }
+
+    let ask1 = "Help me plan a 30-minute kickoff for a small website redesign."
+    let ask2 = "Turn that into a short agenda I can paste into the calendar invite."
+    let ask3 = "Make the invite a little more casual."
+    let reply1 = """
+    Here's a **30-minute kickoff** for a small team:
+
+    - **5 min · Goals:** Agree on who the site serves and what should improve.
+    - **10 min · Scope:** Pick the priority pages and flag anything out of scope.
+    - **10 min · Design:** Review two reference sites and choose a direction.
+    - **5 min · Next steps:** Assign owners and set a date for the first review.
+    """
+    let reply2 = """
+    **Website redesign kickoff · 30 min**
+
+    Align on the redesign goals, confirm priority pages, review two visual references, and agree on owners and next steps.
+
+    **Before the meeting:** Bring one example of a site you like and one thing our current site should do better.
+    """
+
+    func drafted(_ words: String, fraction: Double) {
+      let count = min(words.count, Int(Double(words.count) * fraction))
+      surface.draft = String(words.prefix(count))
+    }
+
+    func sendFixture(_ words: String, id: String) {
+      surface.draft = ""
+      agent.amendThread(thread) { $0.append(AgentMessage(id: id, role: "you", text: words)) }
+    }
+
+    func openPicker(_ open: Bool) {
+      NotificationCenter.default.post(name: Notification.Name("BrokDemoModelPicker"), object: open)
+    }
+
+    let fps = 12
+    let interval = Duration.seconds(1) / fps
+    try await Task.sleep(for: .milliseconds(850))
+    let clock = ContinuousClock()
+    let start = clock.now
+    for frame in 0..<(60 * fps) {
+      switch frame {
+      case 24: surface.requestFocus()
+      case 27..<111: drafted(ask1, fraction: Double(frame - 26) / 84)
+      case 122: sendFixture(ask1, id: "demo-kickoff-you")
+      case 154:
+        agent.amendThread(thread) {
+          $0.append(AgentMessage(id: "demo-kickoff-brok", role: "assistant", text: "Here's a **30-minute kickoff** for a small team:"))
+        }
+      case 174, 190, 206, 222:
+        let count = [174: 3, 190: 4, 206: 5, 222: 6][frame] ?? 6
+        let partial = reply1.components(separatedBy: "\n").prefix(count).joined(separator: "\n")
+        agent.amendThread(thread) { history in
+          if let index = history.lastIndex(where: { $0.id == "demo-kickoff-brok" }) { history[index].text = partial }
+        }
+      case 252:
+        ComposerAddList.shared.toggle(relay: relay, teach: {}, addApp: {})
+      case 276, 292:
+        ComposerAddList.shared.highlighted = frame == 276 ? 1 : 2
+      case 309: ComposerAddList.shared.close()
+      case 324: openPicker(true)
+      case 381:
+        NotificationCenter.default.post(name: Notification.Name("BrokDemoPickModel"), object: opus.id)
+      case 401:
+        let actual = relay.chatEngine(ofAssistant: id)
+        if actual.model != opus.id {
+          _ = relay.setProfileRoute(id, AssistantRoute(provider: provider, model: opus.id))
+        }
+        openPicker(false)
+        print("Brok demo model: \(sonnet.id) → \(relay.chatEngine(ofAssistant: id).model)")
+      case 421: surface.requestFocus()
+      case 425..<506: drafted(ask2, fraction: Double(frame - 424) / 81)
+      case 515: sendFixture(ask2, id: "demo-agenda-you")
+      case 546:
+        agent.amendThread(thread) {
+          $0.append(AgentMessage(id: "demo-agenda-brok", role: "assistant", text: "**Website redesign kickoff · 30 min**"))
+        }
+      case 567, 585:
+        let partial = frame == 567 ? reply2.components(separatedBy: "\n").prefix(3).joined(separator: "\n") : reply2
+        agent.amendThread(thread) { history in
+          if let index = history.lastIndex(where: { $0.id == "demo-agenda-brok" }) { history[index].text = partial }
+        }
+      case 608:
+        NotificationCenter.default.post(name: Notification.Name("BrokPreviewAccountMenu"), object: nil)
+      case 636:
+        BrokMenuCenter.shared.close()
+        browser.requestedSettingsSection = "Agents"
+        browser.showSettings = true
+      case 665: browser.showSettings = false
+      case 670: surface.requestFocus()
+      case 675..<712: drafted(ask3, fraction: Double(frame - 674) / 37)
+      default: break
+      }
+
+      window.contentView?.layoutSubtreeIfNeeded()
+      try Self.renderInProcess(window, destination: folder.appendingPathComponent(String(format: "frame-%03d.png", frame)))
+      if frame % 120 == 0 { print("Brok demo recorded \(frame / fps) seconds") }
+      try await clock.sleep(until: start.advanced(by: interval * frame + interval))
+    }
+    print("Brok demo frames complete.")
   }
 }

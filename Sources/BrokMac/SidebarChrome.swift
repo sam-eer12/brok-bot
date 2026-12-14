@@ -725,6 +725,7 @@ struct SidebarFooter: View {
   }
 
   private var personName: String {
+    if ProcessInfo.processInfo.environment["BROK_CHAT_DEMO_FRAMES"] != nil { return "Demo workspace" }
     let name = NSFullUserName().trimmingCharacters(in: .whitespaces)
     return name.isEmpty ? "You" : name
   }

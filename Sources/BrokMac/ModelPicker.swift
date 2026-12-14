@@ -432,6 +432,15 @@ struct ModelPickerView: View {
             .keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: .command).hidden()
         }
       }
+      .onReceive(NotificationCenter.default.publisher(for: Notification.Name("BrokDemoPickModel"))) { note in
+        guard RunMode.previewing, let model = note.object as? String else { return }
+        if let index = items.firstIndex(where: { item in
+          if case .model(let row) = item { return row.model.id == model }
+          return false
+        }) {
+          pick(index)
+        }
+      }
   }
 
   var emptyText: String {
@@ -972,6 +981,10 @@ struct ModelPill: View {
       }
     }.buttonStyle(AssistantPressStyle()).fixedSize()
       .help("\(engine.provider.name) · \(name). " + choose)
+      .onReceive(NotificationCenter.default.publisher(for: Notification.Name("BrokDemoModelPicker"))) { note in
+        guard quiet, RunMode.previewing, let shouldOpen = note.object as? Bool else { return }
+        open = shouldOpen
+      }
       .accessibilityLabel(label)
       .accessibilityValue("\(name), \(engine.provider.name)")
       // A header's pill opens the picker below it; the composer's, at the window's foot, above it,
