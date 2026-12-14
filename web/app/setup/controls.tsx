@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Copy, SlidersHorizontal, Terminal } from "lucide-react";
 
 export function Contents({ steps }: { steps: readonly (readonly [string, string])[] }) {
   const [current, setCurrent] = useState(0);
@@ -51,6 +51,46 @@ export function PermissionPreview() {
       <p aria-live="polite">{changes
         ? "Brok asks you to approve each action before it sends, creates, edits, or deletes anything, even on Autopilot."
         : "Brok can search and read connected apps. It cannot send messages, create items, edit, or delete them."}</p>
+    </div>
+  );
+}
+
+export function TerminalCommand({ command, label = "Terminal" }: { command: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+  }, []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = command;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+    setCopied(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="terminal-command">
+      <div className="terminal-header">
+        <span><Terminal size={15} aria-hidden /> {label}</span>
+        <button type="button" onClick={copy} aria-label={copied ? "Copied command" : "Copy command"}>
+          {copied ? <><Check size={14} aria-hidden /> Copied</> : <><Copy size={14} aria-hidden /> Copy</>}
+        </button>
+      </div>
+      <pre><code>{command}</code></pre>
     </div>
   );
 }

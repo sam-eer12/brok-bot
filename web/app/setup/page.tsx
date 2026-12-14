@@ -5,7 +5,7 @@ import { siApple } from "simple-icons";
 import { Icon } from "../site";
 import { download, release, repo } from "../links";
 import { Question } from "../question";
-import { Contents, PermissionPreview } from "./controls";
+import { Contents, PermissionPreview, TerminalCommand } from "./controls";
 import "./setup.css";
 
 export function generateMetadata() {
@@ -54,6 +54,12 @@ export default async function Setup() {
           </div>
           <ol>
             <li>Open the downloaded <code>.dmg</code> and drag <strong>Brok.app</strong> into <strong>Applications</strong>.</li>
+          </ol>
+          <p>Then run this command in <strong>Terminal</strong> to allow macOS to open Brok and launch it:</p>
+          <TerminalCommand
+            command={'xattr -dr com.apple.quarantine "/Applications/Brok.app"\nopen "/Applications/Brok.app"'}
+          />
+          <ol start={2}>
             <li>Launch Brok from Applications and choose <strong>Get started</strong>.</li>
           </ol>
         </Step>
