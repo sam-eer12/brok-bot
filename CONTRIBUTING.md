@@ -19,7 +19,8 @@ By participating in this project, you agree to abide by our
 - **Submit pull requests:** Fix bugs, add tests, improve UI/accessibility, or
   implement features on a focused branch.
 - **Security reports:** Please do **not** open a public issue for security
-  vulnerabilities. Report them privately via
+  vulnerabilities. See our [Security Policy](SECURITY.md) and report issues
+  privately via
   [GitHub Security Advisories](https://github.com/sam-eer12/brok-bot/security/advisories/new).
 
 ---
