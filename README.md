@@ -8,7 +8,7 @@
   <a href="https://github.com/sam-eer12/brok-bot/actions/workflows/ci.yml"><img src="https://github.com/sam-eer12/brok-bot/actions/workflows/ci.yml/badge.svg" alt="Build for macOS" /></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white" alt="macOS 14.0+" />
   <img src="https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white" alt="Swift 6.0" />
-  <a href="VERSION"><img src="https://img.shields.io/badge/version-1.0.1-blue" alt="Version 1.0.1" /></a>
+  <a href="VERSION"><img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/sam-eer12/brok-bot?color=2ea44f" alt="License" /></a>
   <a href="https://github.com/sam-eer12/brok-bot/commits/main"><img src="https://img.shields.io/github/last-commit/sam-eer12/brok-bot?logo=github" alt="Last Commit" /></a>
   <a href="https://github.com/sam-eer12/brok-bot/stargazers"><img src="https://img.shields.io/github/stars/sam-eer12/brok-bot?style=flat&logo=github" alt="GitHub Stars" /></a>
@@ -97,6 +97,7 @@ xattr -dr com.apple.quarantine "/Applications/Brok.app"
 
 - [Product Requirements Document](docs/PRD.md)
 - [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
+- [Security, Performance & macOS Messages Work Plan](docs/SECURITY_PERFORMANCE_MESSAGES_PLAN.md) · [Checkpoint Log](docs/SECURITY_PERFORMANCE_MESSAGES_PLAN.md#checkpoint-log)
 - [Asset Specification](docs/ASSET_SPEC.md)
 - [Third-Party Notices](docs/THIRD_PARTY_NOTICES.md)
 
