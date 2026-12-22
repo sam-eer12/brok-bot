@@ -455,6 +455,65 @@ public enum HarnessParse {
     if !listed.contains(where: \.isDefault) { listed[0].isDefault = true }
     return (Auth(signedIn: true), listed)
   }
+
+  /// The CLI reports the current account's model IDs in the ACP session response.
+  /// The display names may be grouped, and thinking levels describe the current model only.
+  public static func antigravitySession(_ reply: Any, supportsImages: Bool = false) -> (auth: Auth, models: [HarnessModel]) {
+    let result = reply as? [String: Any] ?? [:]
+    guard let session = result["sessionId"] as? String, !session.isEmpty else {
+      let message = result["message"] as? String ?? ""
+      if acpNeedsSignIn(code: result["code"] as? Int, message: message, driver: .antigravity) {
+        return (Auth(signedIn: false), [])
+      }
+      return (Auth(signedIn: nil, problem: "Antigravity CLI could not open an ACP session. Check the CLI and try again."), [])
+    }
+
+    let options = result["configOptions"] as? [[String: Any]] ?? []
+    func config(_ id: String) -> [String: Any]? {
+      options.first { $0["id"] as? String == id || $0["category"] as? String == id }
+    }
+    func choices(_ option: [String: Any]?) -> [HarnessOption.Choice] {
+      let entries = option?["options"] as? [[String: Any]] ?? []
+      var seen = Set<String>()
+      return entries.flatMap { ($0["options"] as? [[String: Any]]) ?? [$0] }.compactMap { item in
+        guard let value = item["value"] as? String, !value.isEmpty, value.utf8.count <= 512,
+              !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+              seen.insert(value).inserted else { return nil }
+        let name = item["name"] as? String ?? value
+        return HarnessOption.Choice(value, String(name.prefix(90)))
+      }
+    }
+    let modelOption = config("model")
+    let current = modelOption?["currentValue"] as? String
+    let effort = config("thought_level") ?? config("effort")
+    let levels = choices(effort)
+    var thinking = HarnessOption.select(
+      "effort", "Thinking level", levels, default: effort?["currentValue"] as? String)
+    thinking.nativeID = effort?["id"] as? String
+    let list = choices(modelOption).map { model in
+      let hasEffort = model.id == current && !levels.isEmpty
+      let facts = supportsImages ? ModelFacts(tools: true, vision: true, reasoning: hasEffort) : nil
+      return HarnessModel(id: model.id, name: model.label, isDefault: model.id == current,
+                          options: hasEffort ? [thinking] : [], facts: facts)
+    }
+    return (Auth(signedIn: true), list)
+  }
+
+  /// `agy models` prints a tab-separated ID and label. These IDs describe the
+  /// terminal catalog and may include thinking-level suffixes absent from ACP IDs.
+  public static func antigravityCLIModels(_ output: String) -> [HarnessModel] {
+    var seen = Set<String>()
+    return output.split(whereSeparator: \.isNewline).prefix(300).compactMap { line in
+      let fields = line.split(separator: "\t", maxSplits: 1)
+      guard fields.count == 2 else { return nil }
+      let id = String(fields[0])
+      let label = fields[1].trimmingCharacters(in: .whitespaces)
+      guard id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"#, options: .regularExpression) != nil,
+            !label.isEmpty, !label.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+            seen.insert(id).inserted else { return nil }
+      return HarnessModel(id: id, name: String(label.prefix(100)))
+    }
+  }
   /// Turns a slug into a readable name: "claude-sonnet-5" → "Claude Sonnet 5".
   public static func displayName(_ slug: String) -> String {
     let last = slug.split(separator: "/").last.map(String.init) ?? slug

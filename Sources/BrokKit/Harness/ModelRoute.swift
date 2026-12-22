@@ -89,6 +89,8 @@ public enum ModelRoutes {
         reason = HarnessSnapshot.noACPMode
       } else if snapshot?.signedIn == false {
         reason = instance.driver.signedOutReason ?? "Not signed in to the \(cli)"
+      } else if instance.driver == .antigravity, let problem = snapshot?.signInProblem {
+        reason = problem
       } else {
         reason = nil
       }
