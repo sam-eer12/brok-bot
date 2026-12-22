@@ -213,6 +213,12 @@ struct BrandLogo: View {
 
   private static let images: [Brand: NSImage] = Dictionary(uniqueKeysWithValues:
     Brand.allCases.compactMap { brand -> (Brand, NSImage)? in
+      if brand == .antigravity,
+         let url = Bundle.assets.url(forResource: "harness-antigravity", withExtension: "png", subdirectory: "Icons"),
+         let image = NSImage(contentsOf: url) {
+        image.isTemplate = false
+        return (brand, image)
+      }
       guard let url = Bundle.assets.url(forResource: brand.file, withExtension: "svg", subdirectory: "Icons"),
         let image = NSImage(contentsOf: url) else { return nil }
       image.isTemplate = brand.ink
