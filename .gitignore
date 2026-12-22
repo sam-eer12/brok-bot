@@ -7,3 +7,4 @@ DerivedData/
 .DS_Store
 dist/
 .vscode/
+docs/SECURITY_PERFORMANCE_MESSAGES_AUDIT.md
