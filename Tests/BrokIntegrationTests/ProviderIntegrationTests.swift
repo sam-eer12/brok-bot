@@ -5,6 +5,14 @@ import Testing
 
 @Suite("Provider Integration: Native Files and VMs")
 struct Part1And2IntegrationTests {
+  @Test("Native AppleScript passes arguments after the option terminator")
+  func nativeScriptArguments() throws {
+    let script = "on run argv\nreturn item 1 of argv\nend run"
+    let value = "-example"
+    let output = try NativeMailBridge.runAppleScript(script, arguments: [value])
+    #expect(output.trimmingCharacters(in: .newlines) == value)
+  }
+
   @Test("NativeLocalFilesBridge restricts read/list/write strictly to granted folders")
   func nativeLocalFilesBoundary() async throws {
     let root = FileManager.default.temporaryDirectory
