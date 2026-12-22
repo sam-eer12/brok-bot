@@ -76,6 +76,7 @@ enum AssistantCoreChecks {
     ("setupSwitches", AssistantCoreChecks.setupSwitches),
     ("delegatedAccess", AssistantCoreChecks.delegatedAccess),
     ("signInFlow", AssistantCoreChecks.signInFlow),
+    ("antigravitySetup", AssistantCoreChecks.antigravitySetup),
     ("openCode2", AssistantCoreChecks.openCode2),
     ("codexGrok", AssistantCoreChecks.codexGrok),
     ("harnessBudget", AssistantCoreChecks.harnessBudget),
@@ -145,6 +146,7 @@ enum AssistantCoreChecks {
     ("modelRegistry", AssistantCoreChecks.modelRegistry),
     ("chatRegistry", AssistantCoreChecks.chatRegistry),
     ("composerChips", AssistantCoreChecks.composerChips),
+    ("messagesBridgeRoute", AssistantCoreChecks.messagesBridgeRoute),
     ("firstRun", AssistantCoreChecks.firstRun),
   ]
 
