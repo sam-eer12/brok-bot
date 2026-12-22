@@ -167,20 +167,26 @@ public actor EngineRouter {
         approvalGate: approvalGate,
         turnStore: turnStore
       )
-      let result = try await session.runTurn(
-        turnID: context.submission.turnID,
-        threadID: context.submission.threadID,
-        agentID: context.agent.id,
-        fenceToken: context.lease.fenceToken,
-        workspacePath: workspace,
-        prompt: context.submission.prompt,
-        modelID: context.submission.modelID ?? context.agent.modelSelection?.modelID,
-        effort: context.agent.modelSelection?.effort,
-        autonomy: context.agent.autonomyMode,
-        hasTrustedOwnerIntent: context.submission.hasTrustedOwnerIntent,
-        mcpServers: spec.mcpServers,
-        emit: context.emit
-      )
+      let result: ACPPromptResult
+      do {
+        result = try await session.runTurn(
+          turnID: context.submission.turnID,
+          threadID: context.submission.threadID,
+          agentID: context.agent.id,
+          fenceToken: context.lease.fenceToken,
+          workspacePath: workspace,
+          prompt: context.submission.prompt,
+          modelID: context.submission.modelID ?? context.agent.modelSelection?.modelID,
+          effort: context.agent.modelSelection?.effort,
+          autonomy: context.agent.autonomyMode,
+          hasTrustedOwnerIntent: context.submission.hasTrustedOwnerIntent,
+          mcpServers: spec.mcpServers,
+          emit: context.emit
+        )
+      } catch {
+        await session.cancel()
+        throw error
+      }
       await session.cancel()
       return TurnExecutionResult(finalText: result.text, stopReason: result.stopReason)
     }
