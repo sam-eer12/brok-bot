@@ -32,7 +32,9 @@ extension UIStyle {
   static let trafficLightInsetY: CGFloat = 14
   /// Room the three window buttons take inside the content card when the sidebar is hidden:
   /// from the card edge to just past the zoom button, plus a gap before the next control.
-  static let trafficLightGutter: CGFloat = trafficLightInsetX + 14 + 2 * 20 + 10
+  @MainActor static var trafficLightGutter: CGFloat {
+    trafficLightInsetX + 14 + 2 * WindowChrome.shared.spacing + 10
+  }
   /// Sidebar rows, from the reference: 30-point Brok, New tab and tabs, 32-point bottom
   /// buttons, 12-point side inset for rows.
   static let sidebarRowHeight: CGFloat = 30
@@ -90,14 +92,28 @@ struct ToolbarIconButton: ButtonStyle {
     CGPoint(x: UIStyle.chromeInset + UIStyle.trafficLightInsetX,
       y: UIStyle.chromeInset + UIStyle.trafficLightInsetY)
   }
-  /// Centre-to-centre spacing of the standard buttons.
-  static let spacing: CGFloat = 20
+  /// Default centre-to-centre spacing of the standard buttons (macOS 14/15 SDKs).
+  static let defaultSpacing: CGFloat = 20
+  /// Measured from AppKit before we reposition the buttons so macOS 26/27 Liquid Glass keeps
+  /// its native 23-point spacing while older SDKs keep 20 points.
+  @Published private(set) var spacing: CGFloat = defaultSpacing
+  private var measuredSpacing = false
   /// Titlebar height: it spans the header row so the buttons stay inside its bounds.
   static var titlebarHeight: CGFloat { UIStyle.chromeInset + UIStyle.headerHeight }
 
   func attach(_ window: NSWindow) {
     self.window = window
     fullScreen = window.styleMask.contains(.fullScreen)
+    if !measuredSpacing,
+      let close = window.standardWindowButton(.closeButton),
+      let mini = window.standardWindowButton(.miniaturizeButton)
+    {
+      let native = mini.frame.minX - close.frame.minX
+      if (18...32).contains(native) {
+        spacing = native
+        measuredSpacing = true
+      }
+    }
     let names: [Notification.Name] = [
       NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
       NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
@@ -158,11 +174,11 @@ struct ToolbarIconButton: ButtonStyle {
     if container.frame != frame { container.frame = frame }
     if titlebar.frame != container.bounds { titlebar.frame = container.bounds }
     let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-    let firstX = onRail ? Self.railButtonX(buttonWidth: close.frame.width) : Self.buttonOrigin.x
+    let firstX = onRail ? Self.railButtonX(buttonWidth: close.frame.width, spacing: spacing) : Self.buttonOrigin.x
     for (index, type) in buttons.enumerated() {
       guard let button = window.standardWindowButton(type) else { continue }
       let origin = NSPoint(
-        x: firstX + CGFloat(index) * Self.spacing,
+        x: firstX + CGFloat(index) * spacing,
         y: titlebar.isFlipped
           ? Self.buttonOrigin.y
           : titlebar.bounds.height - Self.buttonOrigin.y - button.frame.height)
@@ -172,7 +188,7 @@ struct ToolbarIconButton: ButtonStyle {
   }
   /// The close button's left edge that centres the three buttons on the rail, whose tiles centre
   /// on the same line (the rail starts at the window's edge).
-  static func railButtonX(buttonWidth: CGFloat) -> CGFloat {
+  static func railButtonX(buttonWidth: CGFloat, spacing: CGFloat = defaultSpacing) -> CGFloat {
     ((SidebarWidth.rail - 2 * spacing - buttonWidth) / 2).rounded()
   }
 }
