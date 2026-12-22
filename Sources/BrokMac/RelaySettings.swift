@@ -250,6 +250,12 @@ struct RelayAnyAppSettings: View {
           }))
         }
       }
+      if let browser = RelayOrchestrator.shared?.browser {
+        SettingsBlock("Messages") {
+          Button("Open Babbage’s Messages setup") { browser.openMarketplace(.mac) }
+            .buttonStyle(QuietButton())
+        }
+      }
       }
       if part != .everyday {
       if enabled { SettingsBlock("What Brok can see", info: Self.seesInfo) { screenRow } }
