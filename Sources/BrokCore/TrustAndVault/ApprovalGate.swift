@@ -38,11 +38,13 @@ public struct ApprovalRequest: Codable, Equatable, Sendable {
 public enum ApprovalWaitError: Error, LocalizedError, Sendable, Equatable {
   case cancelled
   case timedOut
+  case duplicate
 
   public var errorDescription: String? {
     switch self {
     case .cancelled: return "Approval waiter was cancelled."
     case .timedOut: return "Approval request timed out."
+    case .duplicate: return "This approval ID has already been used."
     }
   }
 }
@@ -56,17 +58,22 @@ public actor ApprovalGate {
   private struct IssuedApproval {
     let digest: String
     let turnID: String
-    var consumed: Bool
+    let expiresAt: ContinuousClock.Instant
   }
 
   private struct PendingWaiter {
     let request: ApprovalRequest
     let continuation: CheckedContinuation<ApprovalDecision, Error>
+    let expiresAt: ContinuousClock.Instant
+    let timer: Task<Void, Never>
   }
 
   private var issued: [String: IssuedApproval] = [:]
   private var waiters: [String: PendingWaiter] = [:]
+  private var closed: [String: ContinuousClock.Instant] = [:]
   private var uncertainCalls: Set<String> = []
+  private let clock = ContinuousClock()
+  private static let tokenLifetime: Duration = .seconds(108)
 
   public init() {}
 
@@ -125,68 +132,99 @@ public actor ApprovalGate {
     ))
   }
 
-  /// Suspends until the UI/owner resolves `request`, or `cancelWaiters` is invoked (e.g., on Stop).
+  /// Waits for the UI until the deadline or until Stop cancels the turn.
   public func requestAndWait(
     _ request: ApprovalRequest,
+    timeout: Duration = .seconds(108),
     onPrompt: @escaping @Sendable (ApprovalRequest) async -> Void
   ) async throws -> Bool {
+    try Task.checkCancellation()
+    let now = clock.now
+    prune(at: now)
+    let id = request.approvalID
+    guard waiters[id] == nil, issued[id] == nil, closed[id] == nil else { throw ApprovalWaitError.duplicate }
+    guard timeout > .zero else { throw ApprovalWaitError.timedOut }
+    let deadline = now.advanced(by: timeout)
     let decision: ApprovalDecision = try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
-        waiters[request.approvalID] = PendingWaiter(request: request, continuation: continuation)
+        let timer = Task { [weak self, clock] in
+          do { try await clock.sleep(until: deadline) } catch { return }
+          await self?.timeoutWaiter(id, deadline: deadline)
+        }
+        waiters[id] = PendingWaiter(request: request, continuation: continuation, expiresAt: deadline, timer: timer)
         Task { await onPrompt(request) }
       }
     } onCancel: {
-      Task { await self.cancelWaiter(approvalID: request.approvalID) }
+      Task { await self.cancelWaiter(id, deadline: deadline) }
     }
-
-    switch decision {
-    case .approveOnce:
-      return consumeApproval(approvalID: request.approvalID, expectedDigest: request.digest)
-    case .deny:
-      return false
-    }
+    try Task.checkCancellation()
+    // The waiter owns the original request. Resolve removes the waiter before resuming it.
+    return decision == .approveOnce
   }
 
   public func resolve(approvalID: String, decision: ApprovalDecision) {
-    guard let pending = waiters.removeValue(forKey: approvalID) else { return }
-    if case .approveOnce = decision {
-      issued[approvalID] = IssuedApproval(
-        digest: pending.request.digest,
-        turnID: pending.request.turnID,
-        consumed: false
-      )
+    guard let pending = closeWaiter(approvalID) else { return }
+    guard clock.now < pending.expiresAt else {
+      pending.continuation.resume(throwing: ApprovalWaitError.timedOut)
+      return
     }
     pending.continuation.resume(returning: decision)
   }
 
   /// Registers a pre-issued single-use approval token (useful for synchronous verification tests).
   public func issueApproval(approvalID: String, turnID: String, digest: String) {
-    issued[approvalID] = IssuedApproval(digest: digest, turnID: turnID, consumed: false)
+    let now = clock.now
+    prune(at: now)
+    guard waiters[approvalID] == nil, issued[approvalID] == nil, closed[approvalID] == nil else { return }
+    issued[approvalID] = IssuedApproval(digest: digest, turnID: turnID, expiresAt: now.advanced(by: Self.tokenLifetime))
   }
 
-  /// Consumes a single-use approval iff `expectedDigest` matches exactly.
-  public func consumeApproval(approvalID: String, expectedDigest: String) -> Bool {
-    guard var record = issued[approvalID], !record.consumed else {
-      return false
-    }
-    guard record.digest == expectedDigest else {
-      return false
-    }
-    record.consumed = true
-    issued[approvalID] = record
+  /// Consumes a single-use approval for the exact action and turn.
+  public func consumeApproval(approvalID: String, turnID: String, expectedDigest: String) -> Bool {
+    let now = clock.now
+    prune(at: now)
+    guard !Task.isCancelled, let record = issued[approvalID], record.turnID == turnID,
+          record.digest == expectedDigest else { return false }
+    issued.removeValue(forKey: approvalID)
+    closed[approvalID] = record.expiresAt
     return true
   }
 
   public func cancelWaiter(approvalID: String) {
-    if let pending = waiters.removeValue(forKey: approvalID) {
-      pending.continuation.resume(throwing: ApprovalWaitError.cancelled)
-    }
+    closeWaiter(approvalID)?.continuation.resume(throwing: ApprovalWaitError.cancelled)
+  }
+
+  private func cancelWaiter(_ id: String, deadline: ContinuousClock.Instant) {
+    guard waiters[id]?.expiresAt == deadline else { return }
+    cancelWaiter(approvalID: id)
+  }
+
+  private func timeoutWaiter(_ id: String, deadline: ContinuousClock.Instant) {
+    guard waiters[id]?.expiresAt == deadline else { return }
+    closeWaiter(id)?.continuation.resume(throwing: ApprovalWaitError.timedOut)
+  }
+
+  private func closeWaiter(_ id: String) -> PendingWaiter? {
+    guard let pending = waiters.removeValue(forKey: id) else { return nil }
+    pending.timer.cancel()
+    closed[id] = clock.now.advanced(by: Self.tokenLifetime)
+    return pending
+  }
+
+  private func prune(at now: ContinuousClock.Instant) {
+    issued = issued.filter { $0.value.expiresAt > now }
+    closed = closed.filter { $0.value > now }
   }
 
   public func cancelAllWaiters(forTurnID turnID: String) {
     let matchingIDs = waiters.compactMap { $0.value.request.turnID == turnID ? $0.key : nil }
     for id in matchingIDs {
       cancelWaiter(approvalID: id)
+    }
+    let now = clock.now
+    prune(at: now)
+    for id in issued.compactMap({ $0.value.turnID == turnID ? $0.key : nil }) {
+      closed[id] = issued.removeValue(forKey: id)?.expiresAt
     }
   }
 
