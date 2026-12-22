@@ -42,10 +42,36 @@ cp "$BIN/Brok Bot" "$APP/Contents/MacOS/Brok"
 cp "$BIN/brok-browser-mcp" "$APP/Contents/MacOS/brok-browser-mcp"
 cp "$BIN/brok-agent" "$APP/Contents/MacOS/brok-agent"
 cp "$BIN/brok-mac-provisioner" "$APP/Contents/MacOS/brok-mac-provisioner"
+# SwiftPM's `swiftbuild` backend stamps `sdk = minos` (14.0) into LC_BUILD_VERSION instead of the
+# active macOS SDK, which makes macOS 26/27 fall back to legacy flat window chrome (traffic lights
+# and titlebar). Rewrite only when stamped older than the installed SDK, preserving minos and LD.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+stamp_sdk_version() {
+  local target="$1"
+  local info min_os cur_sdk ld_ver
+  info="$(vtool -show-build "$target" | awk '
+    $1 == "minos" && min == "" { min = $2 }
+    $1 == "sdk" && sdk == "" { sdk = $2 }
+    $1 == "tool" && $2 == "LD" { want_ld = 1; next }
+    want_ld && $1 == "version" && ld == "" { ld = $2; want_ld = 0 }
+    END { print min, sdk, ld }
+  ')"
+  read -r min_os cur_sdk ld_ver <<< "$info"
+  if [ -n "$min_os" ] && [ -n "$cur_sdk" ] && [ "$cur_sdk" != "$SDK_VERSION" ] \
+    && [ "$(printf '%s\n%s\n' "$cur_sdk" "$SDK_VERSION" | sort -V | head -n 1)" = "$cur_sdk" ]; then
+    if [ -n "$ld_ver" ]; then
+      vtool -set-build-version macos "$min_os" "$SDK_VERSION" -tool ld "$ld_ver" -replace -output "$target" "$target"
+    else
+      vtool -set-build-version macos "$min_os" "$SDK_VERSION" -replace -output "$target" "$target"
+    fi
+  fi
+}
+stamp_sdk_version "$APP/Contents/MacOS/Brok"
 mkdir -p "$APP/Contents/Library/LaunchDaemons"
 cp scripts/com.brokbot.mac-provisioner.plist "$APP/Contents/Library/LaunchDaemons/"
 cp -R "$BIN/BrokBot_BrokMac.bundle" "$APP/Contents/Resources/"
 bash scripts/mac-guest.sh "$BIN/brok-mac-guest" "$APP/Contents/Resources"
+stamp_sdk_version "$APP/Contents/Resources/MacGuest/Brok Computer.app/Contents/MacOS/brok-mac-guest"
 # Sparkle updates release builds. Preserve its framework symlinks.
 mkdir -p "$APP/Contents/Frameworks"
 ditto ".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
