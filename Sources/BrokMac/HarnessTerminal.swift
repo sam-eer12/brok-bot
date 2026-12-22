@@ -226,6 +226,9 @@ import SwiftUI
         let registry = HarnessRegistry.shared
         await registry.refresh(job.driver, includeDisabled: true)
         guard job.state == .running else { return }
+        if job.driver == .antigravity, registry.snapshots[job.driver]?.antigravityAccountOnly == true {
+          return job.session.terminate()
+        }
         if HarnessPrimaryAction.signedInWhileRunning(before: before, now: .of(registry.snapshots[job.driver])) {
           return job.session.terminate()
         }
@@ -254,7 +257,9 @@ import SwiftUI
       if !registry.instance(job.driver).enabled { registry.setEnabled(job.driver, true) }
       job.finish(.succeeded)
     } else {
-      job.finish(.failed(code == 0 ? "Finished, but \(registry.instance(job.driver).name) is not ready yet." : "Exited with code \(code)."))
+      let probeProblem = job.driver == .antigravity ? registry.snapshots[job.driver]?.signInProblem : nil
+      job.finish(.failed(probeProblem ?? (code == 0
+        ? "Finished, but \(registry.instance(job.driver).name) is not ready yet." : "Exited with code \(code).")))
     }
   }
 
@@ -354,6 +359,9 @@ struct HarnessTerminalPane: View {
   var hint: String {
     switch job.state {
     case .running:
+      if job.command.kind == .signIn, job.driver == .antigravity {
+        return "Choose your account type here, then finish sign-in in your browser. Brok checks Antigravity CLI again when you return."
+      }
       return job.command.kind == .signIn
         ? "Open the sign-in page and finish it in Brok, then come back to this window. Brok never sees your password."
         : "Type here to answer its questions. Brok never sees your password."
