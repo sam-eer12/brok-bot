@@ -216,7 +216,7 @@ import BrokHarness
     i.environment[name] = nil
     settings.update(i)
     reloadCodex(driver)
-    Task { await refresh(driver) }
+    Task { await refresh(driver, includeDisabled: driver == .antigravity, force: driver == .antigravity) }
     // A plain-text copy still on disk must not look moved.
     do { try settings.save(to: library) } catch {
       throw BrokError.invalid("The key is in Keychain, but \(name) is still in Brok's library: \(error.localizedDescription)")
@@ -317,6 +317,7 @@ import BrokHarness
   func markSignedOut(_ provider: Provider) {
     guard let driver = provider.driver, var snapshot = snapshots[driver], snapshot.signedIn != false else { return }
     snapshot.signedIn = false
+    if driver == .antigravity { snapshot.models = [] }
     snapshot.status = .needsSignIn
     snapshot.message = driver.signedOutReason ?? "Not signed in"
     snapshots[driver] = snapshot
@@ -465,6 +466,7 @@ import BrokHarness
     // signs in for it): nothing starts.
     if snapshot(provider)?.lacksACPMode == true { return .refused(HarnessSnapshot.noACPMode) }
     if let reason = driver.signedOutReason, snapshot(provider)?.signedIn == false { return .refused(reason) }
+    if driver == .antigravity, let reason = snapshot(provider)?.signInProblem { return .refused(reason) }
     return HarnessPolicy.verdict(
       driver: driver, capabilities: capabilities(provider), mode: mode, edits: edits, permission: permission, relay: relay)
   }
@@ -909,12 +911,33 @@ enum HarnessProbe {
       {
         p.models = HarnessParse.grokEfforts(p.models, reply: reply)
       }
-    // `agy` shares the Antigravity app's Google sign-in, which it reports only inside a session:
-    // an installed CLI counts as signed in, and its first turn says otherwise (markSignedOut).
     case .antigravity:
       let versionRun = run(["--version"], 6)
       p.version = HarnessParse.version(versionRun.output)
-      p.auth = HarnessParse.Auth(signedIn: versionRun.code == 0 ? true : nil)
+      if versionRun.code == 0, p.version != nil {
+        let found = ACPProbe.antigravitySession(executable: executable, environment: env)
+        let hasAPIKey = env[HarnessEnvironment.keyName(.antigravity)]?.isEmpty == false
+        p.auth = found.auth
+        p.models = found.models
+        if found.auth.signedIn != true {
+          // The fixed terminal commands report account and catalog metadata. The model
+          // session still uses the file guard and its own advertised ACP model IDs.
+          let catalog = run(["models"], 12)
+          let listed = catalog.code == 0 ? HarnessParse.antigravityCLIModels(catalog.output) : []
+          let status = listed.isEmpty ? run(["login", "--status"], 5) : nil
+          if !listed.isEmpty || status?.code == 0 {
+            let problem = hasAPIKey
+              ? "Antigravity CLI is signed in. Brok could not open its protected session with your key. Check the Gemini API key in Antigravity CLI settings."
+              : "Antigravity CLI is signed in. Brok’s protected session cannot use that sign-in. Add a Gemini API key in Antigravity CLI settings to use this engine in Brok."
+            p.auth = HarnessParse.Auth(signedIn: true, problem: problem)
+            p.models = listed
+          } else if status?.code == 1, !hasAPIKey {
+            p.auth = HarnessParse.Auth(signedIn: false)
+          }
+        }
+      } else {
+        p.auth = HarnessParse.Auth(signedIn: nil, problem: "Brok could not start agy. Check the Antigravity CLI executable.")
+      }
     // In-process: `refresh` answers for it without running anything (refreshBrokNative).
     case .brok:
       break
@@ -985,6 +1008,63 @@ final class ProbeOutput: @unchecked Sendable {
 /// initialize and `session/new` in a scratch folder, whose reply carries its sign-in and models.
 /// Grok: initialize only.
 enum ACPProbe {
+  /// A session verifies the CLI's cached sign-in and lists account-specific models.
+  /// No prompt or Brok MCP server is used. If needed, use the configured key via the advertised ACP method.
+  nonisolated static func antigravitySession(executable: String, environment: [String: String])
+    -> (auth: HarnessParse.Auth, models: [HarnessModel])
+  {
+    let home = URL(fileURLWithPath: NSHomeDirectory())
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("brok-agy-check-" + UUID().uuidString)
+    let unknown = (
+      auth: HarnessParse.Auth(signedIn: nil, problem: "Antigravity CLI did not answer its ACP session check."),
+      models: [HarnessModel]()
+    )
+    guard (try? FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])) != nil else { return unknown }
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let profile = AgentFileGuard.ownSetupProfile(
+      home: home, driver: .antigravity, library: AgentAccess.defaultRoot, workspace: folder,
+      extra: AgentFileGuard.foreignToolLists(home: home, driver: .antigravity, folder: folder),
+      writable: AgentFileGuard.writableRoots(home: home, driver: .antigravity, folder: folder))
+    return exchange(
+      executable: "/usr/bin/sandbox-exec",
+      arguments: ["-p", profile, executable, "acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false"],
+      environment: environment, folder: folder
+    ) { call in
+      guard let initialized = call(1, "initialize", ACPMessages.initialize(), 12) as? [String: Any],
+            initialized["protocolVersion"] as? Int == 1,
+            let initial = call(2, "session/new", ACPMessages.newSession(cwd: folder.path, mcp: []), 20)
+      else { return unknown }
+      let capabilities = initialized["agentCapabilities"] as? [String: Any]
+      let promptCapabilities = capabilities?["promptCapabilities"] as? [String: Any]
+      let supportsImages = promptCapabilities?["image"] as? Bool == true
+      var reply = initial
+      var found = HarnessParse.antigravitySession(initial, supportsImages: supportsImages)
+      if found.auth.signedIn == false, environment[HarnessEnvironment.keyName(.antigravity)]?.isEmpty == false {
+        let keyMethod = ACPMessages.antigravityAPIKeyMethod
+        let methods = initialized["authMethods"] as? [[String: Any]] ?? []
+        let keyFailure = (
+          auth: HarnessParse.Auth(signedIn: nil, problem: "Antigravity could not use the Gemini API key. Check it in Antigravity CLI settings."),
+          models: [HarnessModel]()
+        )
+        guard methods.contains(where: { $0["id"] as? String == keyMethod }),
+              let authenticated = call(3, "authenticate", ["methodId": keyMethod], 15),
+              (authenticated as? [String: Any])?["code"] == nil,
+              let retried = call(4, "session/new", ACPMessages.newSession(cwd: folder.path, mcp: []), 20)
+        else { return keyFailure }
+        reply = retried
+        found = HarnessParse.antigravitySession(retried, supportsImages: supportsImages)
+        if found.auth.signedIn == false { return keyFailure }
+      }
+      let sessionCapabilities = capabilities?["sessionCapabilities"] as? [String: Any]
+      if sessionCapabilities?["close"] != nil,
+         let sessionID = (reply as? [String: Any])?["sessionId"] as? String {
+        _ = call(5, "session/close", ["sessionId": sessionID], 2)
+      }
+      return found
+    } ?? unknown
+  }
+
   nonisolated static func cursorModels(executable: String, quiet: [String], environment: [String: String]) -> [HarnessModel] {
     exchange(executable: executable, arguments: quiet + ["acp"], environment: environment) { (call) -> [HarnessModel] in
       guard call(1, "initialize", ACPMessages.initialize(.cursor), 8) != nil else { return [] }
@@ -1024,6 +1104,7 @@ enum ACPProbe {
   /// The process group ends when `body` returns. nil when the process does not start.
   nonisolated private static func exchange<T>(
     executable: String, arguments: [String], environment: [String: String],
+    folder: URL = FileManager.default.temporaryDirectory,
     _ body: ((Int, String, [String: Any], TimeInterval) -> Any?) -> T
   ) -> T? {
     let child = Process()
@@ -1032,7 +1113,7 @@ enum ACPProbe {
     child.executableURL = URL(fileURLWithPath: executable)
     child.arguments = arguments
     child.environment = environment
-    child.currentDirectoryURL = FileManager.default.temporaryDirectory
+    child.currentDirectoryURL = folder
     child.standardInput = input
     child.standardOutput = output
     child.standardError = FileHandle.nullDevice
@@ -1060,6 +1141,7 @@ enum ACPProbe {
       let deadline = Date().addingTimeInterval(timeout)
       while Date() < deadline {
         if let hit = responses.lock.withLock({ responses.byID[id] }) { return hit }
+        if !child.isRunning { break }
         usleep(30_000)
       }
       return nil

@@ -321,7 +321,8 @@ import SwiftUI
     if pinned.contains(p) { return true }
     // Signed out, by its last check or its own answer (HarnessRegistry.markSignedOut), in every
     // harness: a message waits for the sign-in (BrokConnect) rather than fail.
-    if HarnessRegistry.shared.snapshot(p)?.signedIn == false { return false }
+    let snapshot = HarnessRegistry.shared.snapshot(p)
+    if snapshot?.signedIn == false || snapshot?.antigravityAccountOnly == true { return false }
     // Still too old for Brok after its automatic update: every request would be refused. A
     // message waits instead, and Connect updates the app (BrokConnect) before it goes. While
     // that update runs, a send waits for it (`send`).
