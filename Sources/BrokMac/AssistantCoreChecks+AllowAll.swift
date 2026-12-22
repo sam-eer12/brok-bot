@@ -2,20 +2,18 @@
 import Foundation
 import BrokKit
 
-/// Allow all as the default (owner 2026-11-25): a fresh install starts there, every other install
-/// moves there once with a receipt whose Undo restores its level, and at Allow all only the code
-/// floor and the secure card stop a step. A site set to Ask parks its changes on person_step.
+/// Smart Trust defaults, historical migration and Undo, and the boundaries at Allow all.
 extension AssistantCoreChecks {
   static func allowAll(_ check: Check) throws {
     typealias Door = ApprovalDoor
     let key = AssistantMigration.autopilotKey
 
-    // A fresh install is written Allow all, with no one-time Auto consent card.
+    // A fresh install gets Smart Trust and its one-time consent card.
     let fresh = AssistantMigration.plan(freshInstall: true, enabled: nil, proactive: nil, autopilot: nil, learnsNotes: nil)
     try check(
-      ApprovalLevel.newInstallDefault == .proactive && fresh.contains(.string(key, ApprovalLevel.proactive.rawValue))
-        && !fresh.contains(.bool(ApprovalLevel.defaultedKey, true)),
-      "A fresh install starts at Allow all, with no consent card")
+      ApprovalLevel.newInstallDefault == .riskyOnly && fresh.contains(.bool(key, true))
+        && fresh.contains(.bool(ApprovalLevel.defaultedKey, true)),
+      "A fresh install starts at Smart Trust with its consent card")
     try check(ApprovalLevel.resolve(stored: nil) == .everyStep, "An unset or unreadable approval setting still reads as Every step")
     let kept = AssistantMigration.plan(freshInstall: true, enabled: nil, proactive: nil, autopilot: false, learnsNotes: nil)
     try check(!kept.contains { if case .string(key, _) = $0 { return true }; return false }, "A fresh install's own stored level is not overwritten by the plan")
@@ -127,7 +125,7 @@ extension AssistantCoreChecks {
     let steps: [(String, Door.Step)] = [
       ("mail send", .mail(.mailSend)), ("mail delete", .mail(.mailDelete)), ("message", .mail(.messagesSend)),
       ("web click", .action(.init(kind: "click", label: "Submit", effect: .submit))),
-      ("web send", .effect(.send)), ("file delete", .effect(.delete)), ("upload", .effect(.upload)),
+      ("web send", .effect(.send)), ("file delete", .effect(.delete)),
       ("shell", .command("rm -rf build", mode: .always)), ("shell write", .command("git push", mode: .always)),
       ("app step", .action(.init(kind: "click", label: "Delete note", app: "Notes"))),
       ("calendar", .nativeConnection(tool: "calendar_create")), ("setting", .setting(tool: "app_settings", action: "set")),

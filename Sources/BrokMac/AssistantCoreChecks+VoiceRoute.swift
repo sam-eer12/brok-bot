@@ -296,7 +296,8 @@ extension AssistantCoreChecks {
     }
     try check(DoorTable.standings.allSatisfy { mcp(read, $0) == .run }, "A connection's read runs at every level, the person there or not")
     try check(
-      mcp(change, .person(.everyStep)) == .card(.hold(cap: Door.holdCap)) && mcp(change, .person(.riskyOnly)) == .run
+      mcp(change, .person(.everyStep)) == .card(.hold(cap: Door.holdCap))
+        && mcp(change, .person(.riskyOnly)) == .card(.hold(cap: Door.holdCap))
         && mcp(change, .proactiveTask(present: false)) == .run,
       "A connection's change follows the level")
     try check(

@@ -2,10 +2,7 @@
 import Foundation
 import BrokKit
 
-/// The owner's rules for Allow all (2026-11-16 and 2026-11-18): nothing asks but the floor.
-/// Paying goes to the secure card, a password field and a password manager are the person's,
-/// a code-running app is driven only through mac_run, and everything else runs, the person there
-/// or not. Each rule is named, so a failure lists every one that broke.
+/// Approval levels and the boundaries that apply at every level.
 extension AssistantCoreChecks {
   static func proactiveOwner(_ check: Check) throws {
     typealias Door = ApprovalDoor
@@ -54,19 +51,23 @@ extension AssistantCoreChecks {
        door(.effect(.change), task, DoorTable.facts(hostKeyChanged: "build.example")) == .blocked(.hostKey(host: "build.example"))
          && door(.effect(.change), task, DoorTable.facts(hostKeyChanged: nil)) == .run),
     ]
-    let others = Gate.Effect.allCases.filter { $0 != .pay }
-    rules.append(("every other effect runs, the person there or not",
-      others.allSatisfy { door(.effect($0)) == .run && door(.effect($0), away) == .run }))
-    rules.append(("Only risky steps runs every effect but paying",
-      others.allSatisfy { door(.effect($0), .person(.riskyOnly)) == .run } && door(.effect(.pay), .person(.riskyOnly)) == pay))
+    let ordinary = Gate.Effect.allCases.filter { $0 != .pay && !Gate.personOnly.contains($0) }
+    rules.append(("Allow all runs ordinary effects with or without the person",
+      ordinary.allSatisfy { door(.effect($0)) == .run && door(.effect($0), away) == .run }))
+    rules.append(("Person-only effects need an attended card",
+      Gate.personOnly.allSatisfy { door(.effect($0)) == hold && door(.effect($0), away) == .blocked(.personRequired) }))
+    rules.append(("Smart Trust asks before risky effects",
+      ordinary.allSatisfy { effect in
+        door(.effect(effect), .person(.riskyOnly)) == (Gate.mustAsk.contains(effect) ? hold : .run)
+      } && door(.effect(.pay), .person(.riskyOnly)) == pay))
     rules.append(("Every step runs reads and shows a card for the rest",
-      others.allSatisfy { effect in
+      ordinary.allSatisfy { effect in
         door(.effect(effect), .person(.everyStep)) == (Door.reads(.effect(effect)) ? .run : hold)
       }))
     let broken = rules.filter { !$0.1 }.map(\.0)
     try check(
       broken.isEmpty,
-      "Allow all follows the owner's rules (\(rules.count) rules)"
+      "Approval levels follow the effect rules (\(rules.count) rules)"
         + (broken.isEmpty ? "" : ". Broken: \(broken.joined(separator: "; "))"))
   }
 }
