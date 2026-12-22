@@ -57,7 +57,7 @@ public final class SQLiteDatabase {
   private var handle: OpaquePointer?
   public let path: String
 
-  public init(path: String, readOnly: Bool = false) throws {
+  public init(path: String, readOnly: Bool = false, noFollow: Bool = false, busyTimeoutMS: Int32 = 5_000) throws {
     self.path = path
     if path != ":memory:", !readOnly {
       let url = URL(fileURLWithPath: path)
@@ -74,7 +74,7 @@ public final class SQLiteDatabase {
       ? (SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX)
       : (SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX)
 
-    let rc = sqlite3_open_v2(path, &db, flags, nil)
+    let rc = sqlite3_open_v2(path, &db, flags | (noFollow ? SQLITE_OPEN_NOFOLLOW : 0), nil)
     if rc != SQLITE_OK {
       let msg = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
       if let db { sqlite3_close_v2(db) }
@@ -87,10 +87,8 @@ public final class SQLiteDatabase {
         try execute("PRAGMA journal_mode = WAL;")
       }
       try execute("PRAGMA foreign_keys = ON;")
-      try execute("PRAGMA busy_timeout = 5000;")
-    } else {
-      try execute("PRAGMA busy_timeout = 5000;")
     }
+    sqlite3_busy_timeout(db, max(0, busyTimeoutMS))
   }
 
   public convenience init(url: URL, readOnly: Bool = false) throws {

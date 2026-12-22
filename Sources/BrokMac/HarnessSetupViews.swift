@@ -206,6 +206,7 @@ struct HarnessSetupRow: View {
   }
 
   var stateLine: String {
+    if snapshot?.antigravityAccountOnly == true { return "Signed in · engine setup needed" }
     switch action {
     case .checking: return "Checking…"
     case .install: return "Not installed"
@@ -251,10 +252,21 @@ struct HarnessActionButton: View {
     }
   }
   @ViewBuilder private var button: some View {
-    let action = HarnessPrimaryAction.of(registry.snapshots[driver])
+    let snapshot = registry.snapshots[driver]
+    let action = HarnessPrimaryAction.of(snapshot)
     // Install would only fail in the terminal on a Mac without these tools: say so instead.
     let missing = action == .install ? HarnessActions.missingInstallTools(driver) : []
     switch action {
+    case .signIn where snapshot?.antigravityAccountOnly == true:
+      Button("Check again") { Task { await registry.refresh(driver, includeDisabled: true, force: true) } }
+        .buttonStyle(QuietButton())
+        .disabled(registry.refreshing.contains(driver))
+        .help(snapshot?.signInProblem ?? "Check Antigravity CLI")
+    case .install where driver == .antigravity:
+      Link("Get Antigravity CLI", destination: URL(string: driver.docsURL)!)
+        .buttonStyle(PrimaryButton())
+      Button("Check again") { Task { await registry.refresh(driver, includeDisabled: true, force: true) } }
+        .buttonStyle(QuietButton())
     case .install where !missing.isEmpty:
       Text("Needs \(AgentSetup.toolList(missing))").role(.meta).fixedSize()
         .help(AgentSetup.missingToolsLine(name: registry.instance(driver).name, tools: missing))

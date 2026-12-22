@@ -103,6 +103,18 @@ import SwiftUI
     case .install, .signIn, .update:
       let step: Step = action == .install ? .install : action == .signIn ? .signIn : .update
       let actions = HarnessActions.shared
+      if flow.driver == .antigravity, action == .install {
+        flow.phase = .failed(.install)
+        flow.reason = "Install Antigravity CLI using Google's guide, then check again."
+        self.flow = flow
+        return
+      }
+      if flow.driver == .antigravity, action == .signIn, snapshot?.signedIn != false {
+        flow.phase = .failed(.check)
+        flow.reason = snapshot?.signInProblem
+        self.flow = flow
+        return
+      }
       let missing = step == .install ? HarnessActions.missingInstallTools(flow.driver) : []
       if step == .update, let running = registry.floorUpdate(flow.driver) {
         // Its automatic update is already running: wait for that rather than start another.
@@ -141,7 +153,9 @@ import SwiftUI
       case .running, .cancelled: return
       case .succeeded: self.step()
       case .failed(let why):
-        flow.phase = .failed(Self.ran(flow.phase))
+        let accountOnly = flow.driver == .antigravity
+          && HarnessRegistry.shared.snapshots[.antigravity]?.antigravityAccountOnly == true
+        flow.phase = .failed(accountOnly ? .check : Self.ran(flow.phase))
         flow.reason = why
         self.flow = flow
       }
@@ -439,7 +453,12 @@ struct BrokConnectSheet: View {
             .help("Paste a provider key or use a local model, with nothing to install")
         case .failed:
           Button("Close") { connect.dismiss() }.buttonStyle(QuietButton())
-          Button("Try again") { connect.start(flow.driver, inline: inline) }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+          if flow.driver == .antigravity, Self.needsInstall(flow.phase) {
+            Link("Get Antigravity CLI", destination: URL(string: flow.driver.docsURL)!)
+          }
+          Button(flow.driver == .antigravity ? "Check again" : "Try again") {
+            connect.start(flow.driver, inline: inline)
+          }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
         default:
           Button("Cancel") { connect.dismiss() }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
         }
@@ -464,6 +483,11 @@ struct BrokConnectSheet: View {
   private static func answersInTerminal(_ flow: BrokConnect.Flow) -> Bool {
     flow.phase == .signingIn
       && HarnessCommands.signsInInTerminal(flow.driver, version: HarnessRegistry.shared.snapshots[flow.driver]?.version)
+  }
+
+  private static func needsInstall(_ phase: BrokConnect.Phase) -> Bool {
+    if case .failed(.install, _) = phase { return true }
+    return false
   }
   /// A failure found before anything ran: the install needs a tool this Mac does not have.
   private static func missing(_ phase: BrokConnect.Phase) -> Bool {

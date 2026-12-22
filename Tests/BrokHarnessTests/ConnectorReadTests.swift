@@ -4,6 +4,48 @@ import Testing
 @testable import BrokKit
 
 @Suite struct ConnectorReadTests {
+  @Test func nativeConnectionGrantsRequireOptIn() {
+    let settings = GateSettings()
+    for connection in NativeConnection.allCases {
+      #expect(!connection.isOn(defaults: settings))
+      #expect(!connection.scheduledOn(defaults: settings))
+      connection.setOn(true, defaults: settings)
+      #expect(connection.isOn(defaults: settings))
+      #expect(!connection.scheduledOn(defaults: settings))
+      connection.setScheduled(true, defaults: settings)
+      #expect(connection.scheduledOn(defaults: settings))
+    }
+  }
+
+  @Test func sendAttemptsShareOneBudget() {
+    var budget = Connections.SendBudget()
+    func reserve() -> Bool { budget.reserve() }
+    func refill() -> Bool { budget.beginRefill() }
+    for _ in 0..<Connections.maxSendsPerTask { #expect(reserve()) }
+    #expect(!reserve())
+    #expect(refill())
+    #expect(!refill())
+    #expect(!reserve())
+    budget.finishRefill(approved: false)
+    #expect(!reserve())
+    #expect(refill())
+    budget.finishRefill(approved: true)
+    for _ in 0..<Connections.maxSendsPerTask { #expect(reserve()) }
+    #expect(!reserve())
+  }
+
+  @Test func unreadableSiteRulesFailClosedWithoutAnAddress() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let file = root.appendingPathComponent(GateSettings.path)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try Data("invalid JSON".utf8).write(to: file)
+    let settings = GateSettings()
+    settings.open(root: root)
+    #expect(SiteRules.rule(for: nil, defaults: settings) == .never)
+    #expect(SiteRules.rule(for: "https://example.com", defaults: settings) == .never)
+  }
+
   @Test func largeBatch() throws {
     let stream = AsyncStream<WireEvent>.makeStream()
     var reply = DirectHTTPReply()

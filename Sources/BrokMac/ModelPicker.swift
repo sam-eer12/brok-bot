@@ -312,7 +312,7 @@ struct ModelPickerView: View {
         return greyed
       }
     }
-    let mode = modality
+    let mode: ModelModality = registry.snapshot(provider)?.antigravityAccountOnly == true ? .all : modality
     return zip(shown, routes).map { Row(provider: provider, model: $0, route: $1) }
       .filter { mode.lists($0.model) }
   }
@@ -402,6 +402,13 @@ struct ModelPickerView: View {
         }
         if let driver = signedOut {
           signInFooter(driver)
+        } else if rail == .harness, !searching, let snapshot = registry.snapshot(viewed),
+                  snapshot.antigravityAccountOnly, let problem = snapshot.signInProblem {
+          antigravityAccountFooter(problem)
+        } else if rail == .harness, viewed.driver == .antigravity,
+                  modality == .multimodal, hiddenByMode > 0, items.isEmpty {
+          Button("Show all models") { modalityRaw = ModelModality.all.rawValue }
+            .buttonStyle(QuietButton()).padding(.horizontal, 12).padding(.vertical, 6)
         } else if let note = footer {
           Text(note).font(UIStyle.font(11)).foregroundStyle(KeelPicker.muted(dark))
             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -477,6 +484,21 @@ struct ModelPickerView: View {
           .buttonStyle(QuietButton()).disabled(checking)
           .accessibilityLabel("Check \(viewed.name) sign-in again")
         if checking { ProgressView().controlSize(.mini) }
+      }
+    }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+      .overlay(alignment: .top) { Rectangle().fill(KeelPicker.hairline(dark, 0.08)).frame(height: 1) }
+  }
+  private func antigravityAccountFooter(_ problem: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(problem).font(UIStyle.font(11))
+        .foregroundStyle(KeelPicker.muted(dark)).fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        Button("Engine settings") {
+          TeamSheets.openSettings(("Agents", "Settings › Engines & models"))
+          done()
+        }.buttonStyle(QuietButton())
+        Button("Check again") { Task { await registry.refresh(.antigravity, force: true) } }
+          .buttonStyle(QuietButton()).disabled(registry.refreshing.contains(.antigravity))
       }
     }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
       .overlay(alignment: .top) { Rectangle().fill(KeelPicker.hairline(dark, 0.08)).frame(height: 1) }

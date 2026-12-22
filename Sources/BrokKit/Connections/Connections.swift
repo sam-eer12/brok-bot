@@ -64,6 +64,33 @@ public enum Connections {
   public static let snippetLength = 200
   /// Sends (mail_send, mail_reply, messages_send) in one task before the person allows more.
   public static let maxSendsPerTask = 10
+  /// The task's remaining attempts. The main actor reserves a slot immediately before sending.
+  /// A timed-out send still spends its slot because delivery may already have happened.
+  public struct SendBudget: Sendable {
+    private var remaining = Connections.maxSendsPerTask
+    private var askingForMore = false
+    public var exhausted: Bool { remaining == 0 }
+
+    public init() {}
+
+    public mutating func beginRefill() -> Bool {
+      guard exhausted, !askingForMore else { return false }
+      askingForMore = true
+      return true
+    }
+
+    public mutating func finishRefill(approved: Bool) {
+      guard askingForMore else { return }
+      askingForMore = false
+      if approved { remaining = Connections.maxSendsPerTask }
+    }
+
+    public mutating func reserve() -> Bool {
+      guard !exhausted else { return false }
+      remaining -= 1
+      return true
+    }
+  }
   /// No bulk send: recipients of one email, To, Cc and Bcc together.
   public static let maxRecipients = 10
   public static let maxMessageText = 4_000
@@ -265,8 +292,10 @@ public enum Connections {
   public static func ref(_ a: [String: Any]) throws -> MessageRef {
     let account = (a["account"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     let mailbox = (a["mailbox"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    let id = (a["id"] as? Int) ?? (a["id"] as? String).flatMap { Int($0) } ?? (a["id"] as? Double).map { Int($0) }
-    guard !account.isEmpty, !mailbox.isEmpty, let id, id > 0, !account.contains("\n"), !mailbox.contains("\n") else {
+    let id = (a["id"] as? Int) ?? (a["id"] as? String).flatMap(Int.init) ?? (a["id"] as? Double).flatMap(Int.init(exactly:))
+    guard !account.isEmpty, !mailbox.isEmpty, let id, id > 0,
+          !account.contains(where: \.isNewline), !mailbox.contains(where: \.isNewline)
+    else {
       throw BrokError.invalid("Give the account, mailbox and id of a message from mail_search.")
     }
     return MessageRef(account: account, mailbox: mailbox, id: id)
@@ -274,7 +303,8 @@ public enum Connections {
 
   /// One plain address: no name, no list, no line break.
   public static func isAddress(_ text: String) -> Bool {
-    text.range(of: #"^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$"#, options: .regularExpression) != nil
+    !text.contains(where: { $0.isNewline || $0.isWhitespace || $0 == "\0" })
+      && text.range(of: #"^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$"#, options: .regularExpression) != nil
   }
   /// "Ann <ann@example.com>" → "ann@example.com"; a bare address stays.
   public static func address(in text: String) -> String {
@@ -327,7 +357,12 @@ public enum Connections {
     return Int(now.timeIntervalSince(date).rounded(.down))
   }
   public static func replySubject(_ subject: String) -> String {
-    subject.lowercased().hasPrefix("re:") ? subject : "Re: " + subject
+    let line = singleLine(subject)
+    return line.lowercased().hasPrefix("re:") ? line : "Re: " + line
+  }
+
+  public static func singleLine(_ text: String) -> String {
+    String(text.map { $0.isNewline ? " " : $0 })
   }
   /// Who a reply goes to: the Reply-To address (else the sender); with `all`, also everyone on
   /// To and Cc. The person's own addresses and repeats are left out.
@@ -407,7 +442,7 @@ public enum Connections {
   }
   public static let rateTitle = "Brok has sent \(maxSendsPerTask) messages in this chat"
   public static let rateDetail =
-    "Let it send up to \(maxSendsPerTask) more? Each one still asks you first."
+    "Let it send up to \(maxSendsPerTask) more? Your usual approval settings still apply."
 
   // MARK: the scripts
 
@@ -717,11 +752,10 @@ public enum Connections {
       """
   }
 
-  /// The osascript arguments: the script's `-e` lines (ScriptPayload), then each value as one
-  /// argument with a prefix, so none starts with "-" (osascript would read it as an option, and
-  /// `-e` as more script). A NUL, which no argument can carry, is dropped.
+  /// End osascript options before the script's values. The fixed scripts expect each value's
+  /// "v" prefix. A NUL, which no argument can carry, is dropped.
   public static func arguments(_ script: String, _ values: [String]) -> [String] {
-    ScriptPayload.arguments(script) + values.map { "v" + $0.replacingOccurrences(of: "\0", with: "") }
+    ScriptPayload.arguments(script) + ["--"] + values.map { "v" + $0.replacingOccurrences(of: "\0", with: "") }
   }
   /// osascript's output as records and fields (record and unit separators, which `Script.t` has
   /// already removed from every value). `fields` caps the split as a second guard.
@@ -827,7 +861,9 @@ public enum MessagesStore {
     let bytes = [UInt8](archived)
     let marker = Array("NSString".utf8)
     guard bytes.count > marker.count,
-      let start = (0...(bytes.count - marker.count)).first(where: { Array(bytes[$0..<$0 + marker.count]) == marker })
+      let start = (0...(bytes.count - marker.count)).first(where: {
+        bytes[$0..<$0 + marker.count].elementsEqual(marker)
+      })
     else { return nil }
     // The string's bytes follow a "+" (a C string) a few bytes after the class name.
     let window = (start + marker.count)..<min(bytes.count, start + marker.count + 12)

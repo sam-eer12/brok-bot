@@ -348,6 +348,11 @@ extension RelayOrchestrator {
     }
     return (provider, "", "medium")
   }
+
+  /// Messages follows Babbage's Main chat, even when another assistant is selected in the window.
+  func messagesBridgeEngine(_ consent: MessagesBridge?) -> (provider: Provider, model: String, effort: String) {
+    assistantEngine(team.main, route: consent?.route)
+  }
   /// Why an assistant cannot be moved onto `provider` now, or nil: a model endpoint gets no Brok
   /// tools, and a harness the policy refuses for the Main chat's mode ("anywhere") would have every
   /// turn refused at send (`HarnessRegistry.verdict`). The model list and `chooseRoute` use it; a

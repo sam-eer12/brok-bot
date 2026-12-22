@@ -14,12 +14,11 @@ extension BrowserModel {
       throw BrokError.invalid("Mail and Messages are only available to Brok.")
     }
     let connection = tool.connection
-    guard Connections.isOn(connection) else { throw BrokError.invalid(Connections.offRefusal(connection)) }
+    try checkConnectionAccess(connection, taskID: id)
     if tool == .messagesRead, !Connections.readsMessages() { throw BrokError.invalid(Connections.readingOffRefusal) }
-    // The assistant this run acts for may be kept off Mail or Messages (AssistantScope): only narrows.
-    if let refusal = assistantRefusal(connection.place, taskID: id) { throw BrokError.invalid(refusal) }
     // The Mail and Messages apps on the person's Mac: only when their message named them, else asked first.
     try await macUseGate(connection == .mail ? .mail : .messages, taskID: id)
+    try checkConnectionAccess(connection, taskID: id)
     let unattended = isUnattended(task: id)
     switch tool {
     case .mailSearch:
@@ -43,6 +42,7 @@ extension BrowserModel {
       if a["id"] != nil {
         let ref = try Connections.ref(a)
         let original = try await readMail(ref, bodyLimit: 0)
+        guard notePersonalRead(task: id) else { throw BrokError.invalid(Self.personalMarkFailed) }
         var mail = try Self.composed(a, requireTo: false)
         guard mail.bcc.isEmpty else { throw BrokError.invalid("A reply draft has no Bcc. Leave bcc out.") }
         if mail.to.isEmpty {
@@ -55,10 +55,9 @@ extension BrowserModel {
           // The thread is the replied-to email's subject, not the one the model gave.
           try noteUnattendedDraft(Connections.draftThread(subject: original.subject), taskID: id)
         }
+        try checkConnectionAccess(.mail, taskID: id)
         _ = try await connectionScript(Connections.Script.replyDraft, ref.values + mail.replyValues, .mail)
         relay.note("Saved a reply draft to \(Self.who(mail)): \(mail.subject)", .auto)
-        // Its recipients and subject come from the email.
-        notePersonalRead(task: id)
         // The subject may be "Re: " and the original's: mail content, so fenced.
         return ["drafted": true, "reply": true, "to": mail.to, "cc": mail.cc,
                 "subject": UntrustedText.wrap("mail", AgentPrivacy.redact(Connections.hidingCodes(mail.subject), limit: 300)),
@@ -94,6 +93,7 @@ extension BrowserModel {
         throw BrokError.invalid("Give a plain-text body of at most \(Connections.maxBody) characters.")
       }
       let original = try await readMail(ref, bodyLimit: 0)
+      guard notePersonalRead(task: id) else { throw BrokError.invalid(Self.personalMarkFailed) }
       let recipients = Connections.replyRecipients(
         sender: original.sender, replyTo: original.replyTo, to: original.to, cc: original.cc, own: original.own,
         all: a["reply_all"] as? Bool == true)
@@ -116,8 +116,6 @@ extension BrowserModel {
       return try await asked(tool, card, relay: relay, taskID: id, operationID: operationID, element: refKey(ref),
                              stamp: original.stamp + "|" + payload,
                              live: { try await self.readMail(ref, bodyLimit: 0).stamp + "|" + ScriptPayload.digest(of: Connections.arguments(Connections.Script.replySend, values)) }) {
-        // The answer carries the email's own recipients.
-        self.notePersonalRead(task: id)
         try await self.sendScript(Connections.Script.replySend, values, .mail)
         return ["sent": true, "reply": true, "to": recipients.to, "cc": recipients.cc]
       }
@@ -130,7 +128,7 @@ extension BrowserModel {
       switch tool {
       case .mailMove:
         let target = (a["to_mailbox"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !target.isEmpty, target.count <= 200, !target.contains("\n") else {
+        guard !target.isEmpty, target.count <= 200, !target.contains(where: \.isNewline) else {
           throw BrokError.invalid("Give to_mailbox, the name of a mailbox in the same account.")
         }
         card = Connections.changeCard(.mailMove, sender: original.sender, subject: original.subject, toMailbox: target)
@@ -173,16 +171,38 @@ extension BrowserModel {
     }
   }
 
-  /// Send, reply, move, mark and delete at the run's own level: below Allow all the rate limit,
-  /// then Brok's card (deferred when nobody is there), the answer recorded, and only an explicit
-  /// yes for the same email (`live` reads its stamp again) and the same effect runs.
+  private func checkConnectionAccess(_ connection: Connection, taskID id: String) throws {
+    try Task.checkCancellation()
+    guard tasks[id]?.finished == false else {
+      throw BrokError.invalid("The task ended before it could use \(connection.label).")
+    }
+    guard Connections.isOn(connection) else { throw BrokError.invalid(Connections.offRefusal(connection)) }
+    guard !webhookRun(task: id) else {
+      throw BrokError.invalid("Webhook runs cannot use \(connection.label).")
+    }
+    if isUnattended(task: id), !Connections.scheduledOn(connection) {
+      throw BrokError.invalid("The user has not allowed scheduled tasks to use \(connection.label).")
+    }
+    if let refusal = assistantRefusal(connection.place, taskID: id) { throw BrokError.invalid(refusal) }
+  }
+
+  /// Check the approval level, the send budget and the live target before the effect.
   private func asked(
     _ tool: Connections.Tool, _ card: Connections.Card, relay: RelayOrchestrator, taskID id: String,
     operationID: UUID, element: String, stamp: String, live: () async throws -> String,
     run: () async throws -> [String: Any]
   ) async throws -> [String: Any] {
+    try checkConnectionAccess(tool.connection, taskID: id)
+    let runID = currentRunID(task: id)
+    func checkLiveRun() throws {
+      try checkConnectionAccess(tool.connection, taskID: id)
+      guard currentRunID(task: id) == runID else {
+        throw BrokError.invalid("The turn changed while the action was waiting. Nothing was done.")
+      }
+    }
+    let standing = relay.standing(present: !isUnattended(task: id))
     let decision = try ApprovalDoor.answer(
-      .init(.mail(tool), relay.standing(present: !isUnattended(task: id)), taskID: id),
+      .init(.mail(tool), standing, taskID: id),
       facts: .init(
         secureField: false, botCheck: false, pays: .no, covered: false, path: nil, hostKeyChanged: nil,
         runsAnything: false, ref: "")
@@ -191,22 +211,6 @@ extension BrowserModel {
     let intent = ApprovalGate.record(
       ApprovalGate.GateAction(kind: "connection", app: tool.connection.app, elementID: element, pageVersion: stamp),
       effect: card.effect, mint: { UUID().uuidString })
-    if decision == .ask, card.effect == .send, (tasks[id]?.sends ?? 0) >= Connections.maxSendsPerTask {
-      let more = await relay.confirmAnswer(
-        Connections.rateTitle, Connections.rateDetail, button: "Allow \(Connections.maxSendsPerTask) more",
-        thread: thread, effect: .send)
-      if let context = behaviorContexts[id], !recordBehavior(
-        context, .permissionAnswered, operationID: operationID, tool: .browser(tool.rawValue),
-        decision: more == .yes ? .allowedOnce : .denied)
-      {
-        throw BrokError.invalid("Nothing was done because the approval could not be recorded.")
-      }
-      relay.note(Connections.rateTitle, more == .yes ? .allowed : .declined)
-      guard more == .yes else { throw BrokError.invalid(more == .no ? ActionAdmission.declined : ActionAdmission.needsPerson) }
-      tasks[id]?.sends = 0
-    }
-    // Every send card counts, before it is answered, so two sends at once cannot both skip the limit.
-    if card.effect == .send { tasks[id]?.sends += 1 }
     var human = ApprovalGate.HumanAnswer.yes
     if decision == .ask {
       human = await relay.confirmAnswer(
@@ -223,14 +227,36 @@ extension BrowserModel {
       relay.note(card.activity, .declined)
       throw BrokError.invalid(human == .no ? ActionAdmission.declined : ActionAdmission.needsPerson)
     }
-    // The card may have waited minutes: the task, the switch and the assistant's places again.
-    guard tasks[id]?.finished == false, Connections.isOn(tool.connection),
-      assistantRefusal(tool.connection.place, taskID: id) == nil
-    else { throw BrokError.invalid("The task ended or \(tool.connection.label) was turned off while the card waited. Nothing was done.") }
+    try checkLiveRun()
+    if card.effect == .send, tasks[id]?.sendBudget.exhausted == true {
+      guard tasks[id]?.sendBudget.beginRefill() == true else { throw BrokError.invalid(Connections.rateTitle) }
+      var approved = false
+      defer { tasks[id]?.sendBudget.finishRefill(approved: approved) }
+      let more = await relay.confirmAnswer(
+        Connections.rateTitle, Connections.rateDetail, button: "Allow \(Connections.maxSendsPerTask) more",
+        thread: thread, effect: .send)
+      try checkLiveRun()
+      if let context = behaviorContexts[id], !recordBehavior(
+        context, .permissionAnswered, operationID: operationID, tool: .browser(tool.rawValue),
+        decision: more == .yes ? .allowedOnce : .denied)
+      {
+        throw BrokError.invalid("Nothing was done because the approval could not be recorded.")
+      }
+      relay.note(Connections.rateTitle, more == .yes ? .allowed : .declined)
+      guard more == .yes else { throw BrokError.invalid(more == .no ? ActionAdmission.declined : ActionAdmission.needsPerson) }
+      approved = true
+    }
     let liveStamp = try await live()
+    try checkLiveRun()
+    if decision == .auto, relay.standing(present: !isUnattended(task: id)) != standing {
+      throw BrokError.invalid("The approval settings changed while the action was waiting. Nothing was done.")
+    }
     guard ApprovalGate.beforeInput(
       intent: intent, answer: human, liveElement: element, liveVersion: liveStamp, liveEffect: card.effect)
     else { throw BrokError.invalid("The email changed before Brok could do that, so nothing was done.") }
+    if card.effect == .send, tasks[id]?.sendBudget.reserve() != true {
+      throw BrokError.invalid(Connections.rateTitle)
+    }
     let result: [String: Any]
     do {
       result = try await run()
@@ -366,7 +392,7 @@ extension BrowserModel {
     guard to.count + cc.count + bcc.count <= Connections.maxRecipients else {
       throw BrokError.invalid("At most \(Connections.maxRecipients) recipients in one email; Brok does not send in bulk.")
     }
-    let subject = (a["subject"] as? String ?? "").replacingOccurrences(of: "\n", with: " ")
+    let subject = Connections.singleLine(a["subject"] as? String ?? "")
     let body = a["body"] as? String ?? ""
     guard (!requireTo || !subject.isEmpty), subject.count <= 300, !body.isEmpty, body.count <= Connections.maxBody else {
       throw BrokError.invalid("Give a subject (up to 300 characters) and a plain-text body of at most \(Connections.maxBody) characters.")

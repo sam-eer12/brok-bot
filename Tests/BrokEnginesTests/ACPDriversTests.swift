@@ -11,9 +11,11 @@ private actor MockACPTransport: ACPByteTransport {
   private var promptRequestID: String?
   private let approvalGateToTrigger: ApprovalGate?
   private var triggeredApproval = false
+  private let acceptsModel: Bool
 
-  init(approvalGateToTrigger: ApprovalGate? = nil) {
+  init(approvalGateToTrigger: ApprovalGate? = nil, acceptsModel: Bool = true) {
     self.approvalGateToTrigger = approvalGateToTrigger
+    self.acceptsModel = acceptsModel
     var cont: AsyncThrowingStream<String, Error>.Continuation?
     self.incomingLines = AsyncThrowingStream<String, Error> { cont = $0 }
     self.continuation = cont!
@@ -35,7 +37,17 @@ private actor MockACPTransport: ACPByteTransport {
       case "session/new":
         emitLine(["jsonrpc": "2.0", "id": id, "result": ["sessionId": "acp-sess-1"]])
       case "session/set_config_option":
-        emitLine(["jsonrpc": "2.0", "id": id, "result": [:]])
+        let params = obj["params"] as? [String: Any] ?? [:]
+        let configID = params["configId"] as? String ?? ""
+        let value = params["value"] as? String ?? ""
+        if configID == "model", !acceptsModel {
+          emitLine(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown model"]])
+        } else {
+          emitLine(["jsonrpc": "2.0", "id": id, "result": ["configOptions": [
+            ["id": configID, "currentValue": value],
+            ["id": "thought_level", "options": [["value": "high"]]],
+          ]]])
+        }
       case "session/prompt":
         promptRequestID = id
         emitLine([
@@ -167,7 +179,25 @@ struct ACPDriversTests {
     let sent = await transport.sentLines.map { $0.replacingOccurrences(of: "\\/", with: "/") }
     #expect(sent.contains { $0.contains("\"initialize\"") })
     #expect(sent.contains { $0.contains("\"session/new\"") })
+    #expect(sent.contains { $0.contains("\"thought_level\"") && $0.contains("\"high\"") })
     #expect(sent.contains { $0.contains("\"allow_once\"") })
+  }
+
+  @Test("A rejected Antigravity model never reaches session/prompt")
+  func antigravityRejectedModel() async throws {
+    let transport = MockACPTransport(acceptsModel: false)
+    let store = try TurnFenceStore(inMemory: true)
+    let turn = try await store.acquireTurnLease(turnID: "agy-rejected", threadID: "agy", agentID: "main", prompt: "Test")
+    let session = ACPSession(transport: transport, dialect: AntigravityDriver.dialect, approvalGate: ApprovalGate(), turnStore: store)
+    await #expect(throws: JSONRPCError.self) {
+      _ = try await session.runTurn(
+        turnID: turn.turnID, threadID: turn.threadID, agentID: turn.agentID, fenceToken: turn.fenceToken,
+        workspacePath: "/tmp/project", prompt: "Test", modelID: "retired", effort: nil,
+        autonomy: .smartTrust, hasTrustedOwnerIntent: true, emit: { _ in })
+    }
+    let sent = await transport.sentLines
+    #expect(!sent.contains { $0.contains("session/prompt") })
+    await session.cancel()
   }
 
   @Test("OpenCodeDriver isolates .env reads and injects BYOK config")
@@ -209,7 +239,9 @@ struct ACPDriversTests {
       grantedWorkspaces: ["/tmp/repo-a"],
       browserMCPBinaryPath: "/tmp/brok-browser-mcp"
     )
-    #expect(spec.arguments == ["acp", "--stdio", "--sandbox", "--disable-telemetry", "--add-dir", "/tmp/repo-a"])
+    #expect(spec.arguments == [
+      "acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false", "--add-dir", "/tmp/repo-a",
+    ])
     #expect(spec.environment["AGY_DISABLE_TELEMETRY"] == "1")
     #expect(spec.mcpServers.count == 1)
 

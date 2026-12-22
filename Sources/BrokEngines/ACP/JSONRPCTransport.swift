@@ -5,6 +5,7 @@ import Foundation
 public enum JSONRPCError: Error, LocalizedError, Sendable {
   case closed
   case malformedLine(String)
+  case invalidResult(String)
   case remoteError(code: Int, message: String)
 
   public var errorDescription: String? {
@@ -13,6 +14,8 @@ public enum JSONRPCError: Error, LocalizedError, Sendable {
       return "JSON-RPC transport closed."
     case .malformedLine(let line):
       return "Malformed JSON-RPC message: \(line)"
+    case .invalidResult(let message):
+      return message
     case .remoteError(let code, let message):
       return "ACP error \(code): \(message)"
     }

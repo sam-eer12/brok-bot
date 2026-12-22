@@ -7,6 +7,7 @@ public enum WorkLedgerKind: String, Codable, CaseIterable, Sendable, Equatable {
   case link
   case ask
   case proposal
+  case messagesBridge
 }
 
 /// Canonical unidirectional work-ledger states shared between `BrokCore` and `BrokKit`.

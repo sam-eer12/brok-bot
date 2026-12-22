@@ -58,6 +58,12 @@ public enum AgentFileGuard {
   /// here.
   static let harnessState: [HarnessDriver: [String]] = [
     .pi: piState, .opencode: openCodeState, .cursor: cursorState, .grok: grokState,
+    .antigravity: [
+      "cli.log", "log", "crashes", "cache", "brain", "conversations", "scratch", "presence",
+      "conversation_summaries.db", "conversation_summaries.db-wal", "conversation_summaries.db-shm",
+      "conversation_summaries.db-journal", "installation_id", "antigravity_state.pbtxt", "jetski_state.pbtxt",
+      "agyhub_summaries_proto.pb", "jetbox_summaries_proto.pb",
+    ].map { ".gemini/antigravity-cli/" + $0 },
   ]
   /// Pi 0.55.3 writes its sessions and its auth.json lock folder (measured) and saves auth.json in
   /// place (from its source). Closed: settings.json (its shell, packages and extension lists),
@@ -244,14 +250,42 @@ public enum AgentFileGuard {
     return "(version 1)\n(allow default)\n" + fence + "(deny file-read* file-write* file-link " + subpaths(closed) + ")\n"
       + (open.isEmpty ? "" : "(allow file-read* file-write* " + subpaths(open) + ")\n")
       + (extra.isEmpty ? "" : "(deny file-read* file-write* file-link " + subpaths(extra) + ")\n")
+      + (driver == .antigravity ? antigravityHomeRule(home) : "")
       + noPreferences
   }
 
   /// Other CLIs' sign-ins, the protected folders and Brok's own data: closed to `driver`.
   static func closedPaths(home: URL, driver: HarnessDriver, library: URL?) -> [String] {
-    protectedPaths(home: home, except: driver)
+    protectedPaths(home: home, except: driver).filter {
+      driver != .antigravity || $0 != home.appendingPathComponent(".gemini").standardizedFileURL.path
+    }
       + ownSetupHomePaths.map { home.appendingPathComponent($0).standardizedFileURL.path }
       + brokPrivateRoots(home: home, library: library).map(\.standardizedFileURL.path)
+  }
+
+  /// The standalone CLI uses `~/.gemini/antigravity-cli` plus its unified-session marker file
+  /// and read-only access to the login keychain database so Google account sign-in works.
+  /// Sibling folders under `~/.gemini`, user MCP/plugin folders under `antigravity-cli`,
+  /// and all other keychain files stay closed.
+  private static func antigravityHomeRule(_ home: URL) -> String {
+    let parent = home.appendingPathComponent(".gemini").standardizedFileURL.path
+    // Keep the allowed subdirectory within the physical .gemini tree even if paths are symlinks.
+    let paths = Set([parent, physicalPath(parent)]).sorted()
+    let matches = paths.map { root in
+      "(require-all (subpath \(jsonString(root))) (require-not (subpath \(jsonString(root + "/antigravity-cli")))))"
+    }.joined(separator: " ")
+    let customPaths = paths.flatMap { root in
+      ["mcp", "plugin_bin", "plugin_data"].map { "(subpath \(jsonString(root + "/antigravity-cli/" + $0)))" }
+    }.joined(separator: " ")
+    let unified = paths.map { "(literal \(jsonString($0 + "/antigravity-unified-session")))" }.joined(separator: " ")
+    let literals = paths.map { "(literal \(jsonString($0)))" }.joined(separator: " ")
+    let loginKeychain = home.appendingPathComponent("Library/Keychains/login.keychain-db").standardizedFileURL.path
+    let keychainLiterals = Set([loginKeychain, physicalPath(loginKeychain)]).sorted()
+      .map { "(literal \(jsonString($0)))" }.joined(separator: " ")
+    return "(deny file-read* file-write* file-link \(matches))\n"
+      + "(deny file-read* file-write* file-link \(customPaths))\n"
+      + "(allow file-read-metadata \(literals) \(unified))\n"
+      + "(allow file-read* \(keychainLiterals))\n"
   }
   /// The sandbox for a command on the person's own Mac (`mac_run`, LocalExecution): everything as
   /// usual except the protected folders with every harness's home, the token and sign-in files of

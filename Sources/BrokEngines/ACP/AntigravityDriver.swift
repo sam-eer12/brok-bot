@@ -15,16 +15,18 @@ public struct AntigravitySessionSummary: Codable, Equatable, Identifiable, Senda
   public var updatedAtMs: Int64
 }
 
-/// Active driver for Antigravity CLI (`agy acp --stdio --sandbox --disable-telemetry`)
+/// Active driver for Antigravity CLI (`agy acp --stdio --sandbox --disable-telemetry --include-default-customizations=false`)
 /// plus read-only watcher for `~/.gemini/antigravity/conversation_summaries.db`.
 public struct AntigravityDriver: Sendable {
-  public static let baseArguments: [String] = ["acp", "--stdio", "--sandbox", "--disable-telemetry"]
+  public static let baseArguments: [String] = [
+    "acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false",
+  ]
   public static let telemetryEnvironment: [String: String] = ["AGY_DISABLE_TELEMETRY": "1"]
 
   public static let dialect = ACPDialect(
     driverID: "antigravity",
     model: .configOption("model"),
-    effortOption: "effort"
+    effortOption: "thought_level"
   )
 
   public static func arguments(grantedWorkspaces: [String]) -> [String] {

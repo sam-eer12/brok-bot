@@ -167,13 +167,21 @@ public enum ApprovalDoor {
   /// The smallest CLI call cap (Cursor, 118 s) minus 10 s. The door does not know the CLI.
   public static let holdCap: Duration = .seconds(108)
 
-  /// The one door. Reads all of Standing; Allow all unattended runs as attended (R15).
+  /// Apply the hard boundaries first, then the approval level.
   public static func answer(_ request: Request, facts: Facts) -> Answer {
-    if let boundary = boundary(request, facts) {
+    let effect = effect(of: request.step)
+    if let boundary = boundary(request, facts, effect: effect) {
       // An Ask every step site parks only its changes: reading there goes ahead.
       return boundary == .siteAsk && reads(request.step) ? journaled(request) : .blocked(boundary)
     }
-    if request.standing.level == .everyStep, !reads(request.step) { return .card(wait(request.standing)) }
+    let standing = request.standing
+    let asks = ApprovalGate.personOnly.contains(effect)
+      || (standing.level == .everyStep && !reads(request.step))
+      || (standing.level == .riskyOnly && ApprovalGate.mustAsk.contains(effect) && !(effect == .pay && facts.covered))
+    if asks {
+      _ = StepJournal.live?.decided(effect, .ask)
+      return .card(wait(standing))
+    }
     return journaled(request)
   }
 
@@ -191,14 +199,17 @@ public enum ApprovalDoor {
   }
 
   /// The floor, in a fixed order. Found from structure, never from what a step's words mean.
-  static func boundary(_ request: Request, _ facts: Facts) -> Boundary? {
+  private static func boundary(_ request: Request, _ facts: Facts, effect: ApprovalGate.Effect) -> Boundary? {
     if request.site == .never { return .siteNever }
     if facts.path == .privateStore || holdsSecrets(request.step) { return .privateStore }
     if facts.runsAnything { return .codeRunner }
     if facts.secureField || secretField(request.step) { return .secret }
     if facts.botCheck { return .botCheck }
     if let host = facts.hostKeyChanged { return .hostKey(host: host) }
-    if facts.pays != .no || effect(of: request.step) == .pay, !facts.covered { return .pay(ref: facts.ref) }
+    if facts.pays != .no || effect == .pay, !facts.covered { return .pay(ref: facts.ref) }
+    if ApprovalGate.personOnly.contains(effect), request.standing.unattended || !request.standing.present {
+      return .personRequired
+    }
     if request.site == .ask { return .siteAsk }
     return nil
   }

@@ -9,6 +9,8 @@ This document outlines the engineering changes required across `/Users/sameergup
 5. Hardening background side-seat reply delivery ("Working on it" hang)
 6. Automated and manual verification of the 15-minute TTL task checkpoint cache
 
+Coordinate vault and provider changes with [CP3 for tools and private data](SECURITY_PERFORMANCE_MESSAGES_PLAN.md#phase-3-tools-browser-and-private-data) and [CP5 for streaming](SECURITY_PERFORMANCE_MESSAGES_PLAN.md#phase-5-streaming-and-rendering). The [supplied report](SECURITY_PERFORMANCE_MESSAGES_AUDIT.md) lists the original findings and Messages proposal.
+
 ---
 
 ## 1. Fix the Keychain Vault Bug (Blank Array After Restart)

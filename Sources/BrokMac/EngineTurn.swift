@@ -168,7 +168,7 @@ enum Recovery: Equatable {
       // The relay's turns keep its failover and limit hold, which read a stuck run's error
       // (RelayLimitFailover); every other run waits on its solution.
       if relayOwned(run) { return .end(.stuck(routes: tried.notes, nextAction: "")) }
-      if case .modelRejected = end.stopReason, sent.model != nil {
+      if case .modelRejected = end.stopReason, sent.model != nil, sent.cli != .antigravity {
         var again = sent
         again.model = nil
         return .send(again)

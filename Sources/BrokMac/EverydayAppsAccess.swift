@@ -16,7 +16,7 @@ import Foundation
   /// that is closed.
   static let answersKey = "brok.onboarding.appsAnswers"
   /// How long a hidden app has to open before its question is skipped.
-  static let launchWait: Duration = .seconds(6)
+  static let launchWait: Duration = .seconds(10)
 
   /// The apps above that this Mac has.
   static var installed: [String] {
@@ -45,15 +45,54 @@ import Foundation
     UserDefaults.standard.set(kept, forKey: answersKey)
   }
 
+  /// Requests only the Messages grant from the bridge settings. Leave Messages running so
+  /// the setup can keep reading macOS's live permission answer.
+  static func askMessages() async -> AutomationState? {
+    await askMessagesWithDiagnostic().state
+  }
+
+  /// Requests Messages Automation permission and reports a user-facing reason when macOS cannot answer.
+  static func askMessagesWithDiagnostic() async -> (state: AutomationState?, error: String?) {
+    let bundleID = Connection.messages.bundleID
+    let wasRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    if !wasRunning {
+      let launched = await openHidden(bundleID)
+      let nowRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+      if !launched && !nowRunning {
+        return (nil, "Brok couldn't open Messages to ask macOS for permission. Open Messages, then try again.")
+      }
+    }
+    let status = await askMacOSWithRetry(bundleID)
+    switch status {
+    case noErr: return (.allowed, nil)
+    case OSStatus(errAEEventNotPermitted): return (.denied, nil)
+    case OSStatus(procNotFound):
+      return (nil, "Messages wasn't ready to accept macOS's permission check yet. Open Messages, then click Allow Messages Automation again.")
+    default:
+      return (nil, "macOS couldn't check Messages Automation (code \(status)). Open Messages and try again, or check System Settings › Privacy & Security › Automation.")
+    }
+  }
+
+  /// Retries briefly on `procNotFound` while a freshly launched app registers its AppleEvent handler.
+  private static func askMacOSWithRetry(_ bundleID: String) async -> OSStatus {
+    var status: OSStatus = OSStatus(procNotFound)
+    for attempt in 0..<12 {
+      status = await Task.detached { askMacOS(bundleID) }.value
+      if status != OSStatus(procNotFound) { return status }
+      if attempt < 11 { try? await Task.sleep(for: .milliseconds(250)) }
+    }
+    return status
+  }
+
   /// macOS's answer for one app, or nil when it could not be asked.
-  private static func ask(_ bundleID: String) async -> AutomationState? {
+  private static func ask(_ bundleID: String, leaveOpen: Bool = false) async -> AutomationState? {
     let wasRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     if !wasRunning {
       guard await openHidden(bundleID) else { return nil }
     }
     // Blocks until the person answers macOS's question, so it runs off the main thread.
-    let status = await Task.detached { askMacOS(bundleID) }.value
-    if !wasRunning {
+    let status = await askMacOSWithRetry(bundleID)
+    if !wasRunning && !leaveOpen {
       NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.terminate() }
     }
     switch status {

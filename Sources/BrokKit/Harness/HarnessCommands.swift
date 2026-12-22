@@ -33,7 +33,7 @@ public enum HarnessCommands {
   /// questions there, so that terminal must be on screen while it runs.
   public static func signsInInTerminal(_ d: HarnessDriver, version: String? = nil) -> Bool {
     // OpenCode 2's `auth login` asks which provider in the terminal first.
-    [.pi, .ohMyPi, .gemini].contains(d) || (d == .opencode && OpenCodeAPI(version: version) == .v2)
+    [.pi, .ohMyPi, .gemini, .antigravity].contains(d) || (d == .opencode && OpenCodeAPI(version: version) == .v2)
   }
   /// A fresh native terminal. Never resumes an isolated Brok session in a broader setup.
   public static func interactive(_ driver: HarnessDriver, folder: String? = nil) -> HarnessCommand {
@@ -57,7 +57,8 @@ public enum HarnessCommands {
     case .opencode: args = OpenCodeAPI(version: version) == .v2 ? ["auth", "login"] : ["console", "login"]
     case .pi, .ohMyPi: args = []
     case .grok: args = ["login"]
-    // Brok Native signs in with provider keys (Settings › Engines & models); Antigravity in its own app.
+    // Antigravity's interactive CLI supports personal, organization and SSO sign-in.
+    // The ACP server reuses the CLI's cached credentials.
     case .brok, .gemini, .antigravity: args = []
     }
     // The display is exactly what runs, including the no-update switches, so the Terminal

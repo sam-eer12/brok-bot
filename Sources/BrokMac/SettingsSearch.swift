@@ -114,6 +114,7 @@ struct SettingsEntry: Identifiable, Equatable {
     SettingsEntry(title: "Your connected apps", page: "", place: .yours, words: ["connections", "MCP", "Composio", "remove", "manage"]),
     SettingsEntry(title: "Plugins", page: "", place: .plugins, words: ["skills", "extensions"]),
     SettingsEntry(title: "Mail, Calendar and other apps on this Mac", page: "", place: .mac, words: ["messages", "reminders", "contacts", "notes", "commands"]),
+    SettingsEntry(title: "Chat with Babbage in Messages", page: "", place: .mac, words: ["messages", "imessage", "bridge", "bot", "self-chat"]),
   ]
 
   /// The settings a search keeps, in index order: each word typed starts a word of the setting's

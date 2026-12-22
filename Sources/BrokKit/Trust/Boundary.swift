@@ -47,6 +47,8 @@ public enum Boundary: Sendable, Equatable {
   /// a person_step confirm card, never a held card, at every level (R18). Their yes covers that
   /// one call (`PersonStep`, R16).
   case siteAsk
+  /// This action requires a fresh approval in an attended turn.
+  case personRequired
   /// A changed SSH host key blocks that host only (R21).
   case hostKey(host: String)
 
@@ -83,6 +85,10 @@ public enum Boundary: Sendable, Equatable {
         routes: .init(
           "call person_step with kind confirm, this tool's name and these same arguments, carry on with every other part, and make this same call again once the person says yes",
           "reach the same result on another site"))
+    case .personRequired:
+      return Blocked(
+        "this action needs your approval in an attended chat",
+        routes: .init("leave it for the person to approve in Brok when they return"))
     case .hostKey(let host):
       return Blocked(
         "the key for \(host) changed",

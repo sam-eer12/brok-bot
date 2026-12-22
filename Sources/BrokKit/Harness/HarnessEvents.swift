@@ -61,6 +61,8 @@ public enum ExecErrors {
 public enum ACPMessages {
   /// A `refusal` stop's error: a model declining a request is never an engine failure (AgentRun.engineFailed).
   public static let refusal = "The agent declined this request."
+  /// Antigravity reads the key from its own environment when asked to use this method.
+  public static let antigravityAPIKeyMethod = "gemini-api-key"
   public static func request(id: Int, method: String, params: [String: Any]) -> String {
     jsonString(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
   }

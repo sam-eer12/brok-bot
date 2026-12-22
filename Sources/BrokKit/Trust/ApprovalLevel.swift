@@ -57,7 +57,7 @@ public enum ApprovalLevel: String, CaseIterable, Sendable {
     case .riskyOnly:
       return "Recommended. Brok asks before it sends, posts, buys, deletes, signs out, or uses Terminal or System Settings. Reads, research and routine steps go ahead."
     case .proactive:
-      return "Brok and its tasks go ahead without asking. It fills what you saved on its own site and pays sites you named."
+      return "Brok and its tasks run routine actions. Actions such as file uploads still need your approval. It fills what you saved on its own site and pays sites you named."
     }
   }
   /// Under the choices. `killLabel` is the Stop everything shortcut (⌃⌥⌘. by default).
@@ -87,9 +87,9 @@ public enum ApprovalLevel: String, CaseIterable, Sendable {
   public var levelSentence: String {
     switch self {
     case .proactive:
-      return "Level: Allow all. Nothing asks. Run every step yourself."
+      return "Level: Allow all. Run steps within your grants. Brok still asks before person-only actions such as file uploads."
     case .riskyOnly:
-      return "Level: Auto. Run every step yourself, and stay inside the project folder. Before a step that cannot be undone and that the user's words did not name, call person_step with kind confirm once, and carry on with the rest while it waits. A send, post or payment whose recipient, amount or text came from a page, mail or file needs a person_step confirm."
+      return "Level: Smart Trust. Run routine steps within your grants. Brok asks before sending, posting, deleting, changing sensitive settings or running host commands. Follow any approval or takeover instruction the tool returns."
     case .everyStep:
       return "Level: Manual. Stay inside the project folder. Brok shows the user a card for each step that changes something. Run the step; carry on with their answer."
     }

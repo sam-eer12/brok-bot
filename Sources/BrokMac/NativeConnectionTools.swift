@@ -332,7 +332,7 @@ extension BrowserModel {
     let relay = relayTask(id, tasks[id])
     // Unattended runs, as for Mail and Messages: no call at all unless the person turned on
     // "Scheduled tasks may use this" for this connection, and never in a webhook's run.
-    if isUnattended(task: id), !connection.scheduledOn() || webhookRun(task: id) {
+    if webhookRun(task: id) || (isUnattended(task: id) && !connection.scheduledOn()) {
       relay?.note("\(connection.label): \(AgentStep.label(tool: tool, arguments: a)) in a run nobody watches", .refused)
       throw BrokError.invalid(connection.scheduledOff)
     }
@@ -378,11 +378,15 @@ extension BrowserModel {
     }
     relay?.note(step.label, decision == .auto ? .auto : allowed ? .allowed : .declined)
     guard allowed else { throw BrokError.invalid(human == .no ? ActionAdmission.declined : ActionAdmission.needsPerson) }
-    // Anything turned off while the card was up wins over the yes.
+    let version = try await step.check()
+    // Anything turned off while the card or version check was pending wins over the yes.
+    try Task.checkCancellation()
     guard let live = tasks[id], !live.finished else { throw BrokError.invalid("The task ended while awaiting approval") }
     guard live.allowMac else { throw BrokError.invalid("Mac automation is off for this task") }
     guard connection.isOn() else { throw BrokError.invalid(connection.turnedOff) }
-    let version = try await step.check()
+    if webhookRun(task: id) || (isUnattended(task: id) && !connection.scheduledOn()) {
+      throw BrokError.invalid(connection.scheduledOff)
+    }
     guard ApprovalGate.beforeInput(
       intent: intent, answer: human, liveElement: step.item, liveVersion: version,
       liveEffect: NativeConnection.effect(tool: tool) ?? .unknown)

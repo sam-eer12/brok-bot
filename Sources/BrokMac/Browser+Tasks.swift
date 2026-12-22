@@ -68,9 +68,7 @@ struct BrowserTask {
   var appRun = ""
   var appsUsed: Set<String> = []
   var gmailReads: [String: ConnectedApps.GmailReadScope] = [:]
-  /// Emails and messages sent in this task (Connections); at the limit the person is asked
-  /// before more may be sent.
-  var sends = 0
+  var sendBudget = Connections.SendBudget()
   /// The threads an unattended run saved a draft in, by its run's id: one draft per thread per run.
   var unattendedDrafts: (run: String, threads: Set<String>) = ("", [])
 }

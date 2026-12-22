@@ -295,6 +295,8 @@ public protocol ComputerProviderPort: Sendable {
 
 ## 5. Phased Implementation Roadmap
 
+For follow-up work on the shipped app, use the [security, performance and macOS Messages checkpoint log](SECURITY_PERFORMANCE_MESSAGES_PLAN.md#checkpoint-log). It has its own phase numbers and release criteria. The [supplied audit and integration design](SECURITY_PERFORMANCE_MESSAGES_AUDIT.md) records the findings and proposed behavior behind those checkpoints.
+
 ### Phase 0: Repository Bootstrap, Rebranding & Pruning (Foundation)
 1. Initialize `Package.swift` at the repository root defining `BrokCore`, `BrokEngines`, `BrokMac`, `BrokBrowserMCP`, `BrokProcessHost`, `BrokMacGuest`, and `BrokMacProvision` (targeting `.macOS(.v14)`).
 2. Migrate core Swift foundations from `Serein-Bot/Sources/` into `Sources/Brok*`, performing clean namespace & bundle identifier rebranding (`Serein` -> `Brok`, `com.brokbot.mac`, `~/Library/Application Support/Brok/Library`, git snapshot refs `refs/brok/turns/`).

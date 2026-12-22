@@ -58,6 +58,71 @@ private func collect(_ stream: AsyncStream<WireEvent>) async -> [WireEvent] {
 
 @Suite("Brok Native engine wiring")
 struct BrokNativeEngineTests {
+  @Test("Antigravity setup signals sign-in and reads the CLI's exact model IDs")
+  func antigravitySignInAndModels() throws {
+    #expect(HarnessDriver.antigravity.binaries == ["agy"])
+    #expect(HarnessCommands.signsInInTerminal(.antigravity))
+    #expect(HarnessDriver.antigravity.signInCommand?.hasSuffix("agy") == true)
+    #expect(HarnessEnvironment.keyName(.antigravity) == "GEMINI_API_KEY")
+    let signedOut = HarnessParse.antigravitySession(["code": -32000, "message": "Authentication required"])
+    #expect(signedOut.auth.signedIn == false)
+    #expect(signedOut.models.isEmpty)
+    let failed = HarnessParse.antigravitySession(["code": -32603, "message": "Setup failed"])
+    #expect(failed.auth.signedIn == nil)
+
+    let session = try JSONSerialization.jsonObject(with: Data("""
+      {"sessionId":"fixture","configOptions":[
+        {"id":"model","currentValue":"model-B","options":[
+          {"group":"available","options":[{"value":"model-B","name":"Model B"},{"value":"model-A","name":"Model A"}]}
+        ]},
+        {"id":"thought_level","currentValue":"extra","options":[{"value":"extra","name":"Extra"}]}
+      ]}
+      """.utf8))
+    let ready = HarnessParse.antigravitySession(session)
+    #expect(ready.auth.signedIn == true)
+    #expect(ready.models.map(\.id) == ["model-B", "model-A"])
+    #expect(ready.models.first?.isDefault == true)
+    #expect(ready.models.first?.options.first?.nativeID == "thought_level")
+    #expect(ready.models.last?.options.isEmpty == true)
+    #expect(ready.models.allSatisfy { $0.facts == nil })
+
+    let multimodal = HarnessParse.antigravitySession(session, supportsImages: true)
+    #expect(multimodal.models.allSatisfy { $0.facts?.vision == true && ModelModality.multimodal.lists($0) })
+    #expect(multimodal.models.first?.facts?.reasoning == true)
+    #expect(multimodal.models.last?.facts?.reasoning == false)
+
+    let home = URL(fileURLWithPath: "/Users/example", isDirectory: true)
+    let agyProfile = AgentFileGuard.ownSetupProfile(home: home, driver: .antigravity)
+    #expect(agyProfile.contains("antigravity-unified-session"))
+    #expect(agyProfile.contains("login.keychain-db"))
+    #expect(agyProfile.contains("antigravity-cli/mcp"))
+    #expect(agyProfile.contains("antigravity-cli/plugin_bin"))
+    #expect(agyProfile.contains("antigravity-cli/plugin_data"))
+    let openCodeProfile = AgentFileGuard.ownSetupProfile(home: home, driver: .opencode)
+    #expect(!openCodeProfile.contains("login.keychain-db"))
+    #expect(!AgentFileGuard.shellProfile(home: home, library: nil).contains("login.keychain-db"))
+
+    let agyCaps = HarnessCapabilities.base(.antigravity)
+    #expect(agyCaps.canIsolateUserConfig && agyCaps.canDisableOwnWeb && agyCaps.canRestrictToReadOnly && agyCaps.canBlockShell)
+    #expect(HarnessPolicy.offeredModes(driver: .antigravity, capabilities: agyCaps) == HarnessPolicy.concreteModes)
+  }
+
+  @Test("Antigravity account discovery shows models without offering unavailable ACP routes")
+  func antigravityAccountCatalog() {
+    let models = HarnessParse.antigravityCLIModels(
+      "Warning: could not use a preference\ngemini-helium-high\tGemini Helium (High)\n"
+        + "gemini-hydrogen-low\tGemini Hydrogen (Low)\ngemini-helium-high\tDuplicate\n")
+    #expect(models.map(\.id) == ["gemini-helium-high", "gemini-hydrogen-low"])
+    let instance = HarnessInstance(driver: .antigravity)
+    var snapshot = HarnessSnapshot(instance: instance)
+    snapshot.installed = true
+    snapshot.signedIn = true
+    snapshot.signInProblem = "Antigravity needs a Gemini API key for the guarded session."
+    #expect(snapshot.antigravityAccountOnly)
+    let routes = ModelRoutes.harness(instance: instance, snapshot: snapshot, found: true, hasKey: false, models: models.map(\.id))
+    #expect(routes.count == 2)
+    #expect(routes.allSatisfy { !$0.selectable && $0.reason == snapshot.signInProblem })
+  }
   @Test("Brok Bot offers exactly Brok Native, OpenCode and Antigravity")
   func engineSet() {
     #expect(HarnessDriver.allCases == [.brok, .opencode, .antigravity])
@@ -77,9 +142,11 @@ struct BrokNativeEngineTests {
   @Test("Antigravity launches sandboxed with telemetry off and only the task folder added")
   func antigravityArguments() {
     #expect(AntigravityDriver.arguments(folder: "/Users/me/project")
-      == ["acp", "--stdio", "--sandbox", "--disable-telemetry", "--add-dir", "/Users/me/project"])
-    #expect(AntigravityDriver.arguments(folder: nil) == ["acp", "--stdio", "--sandbox", "--disable-telemetry"])
-    #expect(AntigravityDriver.arguments(folder: "relative") == ["acp", "--stdio", "--sandbox", "--disable-telemetry"])
+      == ["acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false", "--add-dir", "/Users/me/project"])
+    #expect(AntigravityDriver.arguments(folder: nil)
+      == ["acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false"])
+    #expect(AntigravityDriver.arguments(folder: "relative")
+      == ["acp", "--stdio", "--sandbox", "--disable-telemetry", "--include-default-customizations=false"])
   }
 
   @Test("Extended thinking is asked for only on a model the catalog says reasons")

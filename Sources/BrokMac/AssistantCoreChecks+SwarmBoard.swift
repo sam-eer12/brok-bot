@@ -84,7 +84,7 @@ extension AssistantCoreChecks {
   // MARK: - Allow all upgrade migration
 
   private static func checkAllowAllUpgrade(_ check: Check) throws {
-    try check(ApprovalLevel.newInstallDefault == .proactive, "New installs default to Allow all (.proactive)")
+    try check(ApprovalLevel.newInstallDefault == .riskyOnly, "New installs default to Smart Trust")
     try check(ApprovalLevel.resolve(stored: nil) == .everyStep, "Unreadable/missing stored approval still fails closed to .everyStep")
 
     let upgraded = AssistantMigration.allowAllUpgrade(stored: ApprovalLevel.riskyOnly.rawValue, userSet: false, migrated: false)

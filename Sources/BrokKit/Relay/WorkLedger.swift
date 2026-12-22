@@ -144,11 +144,62 @@ public final class WorkLedger: @unchecked Sendable {
     try Self.validate(owner: owner, key: dedupeKey, payload: payload)
     lock.lock()
     defer { lock.unlock() }
+    return try enqueueLocked(kind, owner: owner, key: dedupeKey, payload: payload, due: due, now: now)
+  }
+
+  /// Records one Messages admission before the caller moves its cursor. Only row IDs are stored.
+  /// Repeated GUIDs, stops, and over-quota prompts never consume a second turn slot.
+  public func admitMessage(owner: String, guid: String, rowID: Int64, stop: Bool, now: Date) throws -> Bool {
+    let key = "imsg:" + guid
+    let payload = String(rowID)
+    try Self.validate(owner: owner, key: key, payload: payload)
+    lock.lock()
+    defer { lock.unlock() }
+    try Self.exec(db, "BEGIN IMMEDIATE")
+    do {
+      let saved = try enqueueLocked(.messagesBridge, owner: owner, key: key, payload: payload, due: nil, now: now)
+      var admitted = saved.isNew
+      if saved.isNew {
+        let throttled = try !stop && messagesInLastHourLocked(owner: owner, now: now) > 15
+        if stop || throttled {
+          let note = stop ? "Stop requested in Messages." : "Messages turn limit reached."
+          guard try moveLocked(saved.row.id, .drop, now: now, note: note) else {
+            throw BrokError.invalid("Cannot record the Messages admission.")
+          }
+        }
+        admitted = !throttled
+      }
+      try Self.exec(db, "COMMIT")
+      return admitted
+    } catch {
+      try? Self.exec(db, "ROLLBACK")
+      throw error
+    }
+  }
+
+  private func messagesInLastHourLocked(owner: String, now: Date) throws -> Int {
+    let count = try statement("""
+      SELECT COUNT(*) FROM work
+      WHERE kind = ?1 AND owner = ?2 AND created > ?3 AND state <> 'dropped';
+      """)
+    defer { sqlite3_reset(count) }
+    bind(Kind.messagesBridge.rawValue, at: 1, in: count)
+    bind(owner, at: 2, in: count)
+    sqlite3_bind_double(count, 3, now.timeIntervalSince1970 - 3600)
+    guard sqlite3_step(count) == SQLITE_ROW else {
+      throw BrokError.invalid("Cannot check the Messages turn limit.")
+    }
+    return Int(sqlite3_column_int64(count, 0))
+  }
+
+  private func enqueueLocked(
+    _ kind: Kind, owner: String, key: String, payload: String, due: Date?, now: Date
+  ) throws -> Enqueued {
     let insert = try statement(Self.insertSQL)
     defer { sqlite3_reset(insert) }
     bind(kind.rawValue, at: 1, in: insert)
     bind(owner, at: 2, in: insert)
-    bind(dedupeKey, at: 3, in: insert)
+    bind(key, at: 3, in: insert)
     bind(payload, at: 4, in: insert)
     sqlite3_bind_double(insert, 5, now.timeIntervalSince1970)
     sqlite3_bind_double(insert, 6, (due ?? now).timeIntervalSince1970)
@@ -156,7 +207,7 @@ public final class WorkLedger: @unchecked Sendable {
       throw BrokError.invalid("Cannot save the queued work")
     }
     let added = sqlite3_changes(db) == 1
-    guard let row = try rowLocked(kind: kind, dedupeKey: dedupeKey) else {
+    guard let row = try rowLocked(kind: kind, dedupeKey: key) else {
       throw BrokError.invalid("Cannot read the queued work")
     }
     return Enqueued(row: row, isNew: added)
@@ -294,6 +345,8 @@ public final class WorkLedger: @unchecked Sendable {
     );
     CREATE INDEX IF NOT EXISTS work_next ON work(state, owner, due);
     CREATE INDEX IF NOT EXISTS work_ended ON work(state, ended);
+    CREATE INDEX IF NOT EXISTS work_messages_recent ON work(owner, created)
+      WHERE kind = 'messagesBridge';
     """
 
   /// Triggers made from `Kind` and `Transition` each time the file opens, so the file and the

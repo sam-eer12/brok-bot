@@ -87,8 +87,8 @@ public enum SiteRules {
 
   /// The strictest rule that covers this address or bare host; Normal when none does.
   public static func rule(for address: String?, defaults: any SettingsStore = GateSettings.shared) -> SiteRule {
-    guard let address, let site = Self.site(address) else { return .normal }
     if (defaults as? GateSettings)?.unreadable == true { return .never }
+    guard let address, let site = Self.site(address) else { return .normal }
     return all(defaults: defaults).filter { SitePolicy.matches(host: site, site: $0.key) }.values
       .max { $0.strictness < $1.strictness } ?? .normal
   }

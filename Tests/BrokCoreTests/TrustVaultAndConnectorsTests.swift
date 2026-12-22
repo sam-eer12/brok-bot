@@ -54,15 +54,45 @@ struct TrustVaultAndConnectorsTests {
     await gate.issueApproval(approvalID: req.approvalID, turnID: "t1", digest: req.digest)
     let mutatedArgs: JSONValue = ["to": "attacker@evil.com", "subject": "Hello"]
     let mutatedDigest = try ApprovalGate.actionDigest(toolName: "mail_send", arguments: mutatedArgs)
-    #expect(!(await gate.consumeApproval(approvalID: req.approvalID, expectedDigest: mutatedDigest)))
+    #expect(!(await gate.consumeApproval(approvalID: req.approvalID, turnID: "t1", expectedDigest: mutatedDigest)))
+    #expect(!(await gate.consumeApproval(approvalID: req.approvalID, turnID: "t2", expectedDigest: req.digest)))
 
     // Original digest succeeds once, then replay fails
-    #expect(await gate.consumeApproval(approvalID: req.approvalID, expectedDigest: req.digest))
-    #expect(!(await gate.consumeApproval(approvalID: req.approvalID, expectedDigest: req.digest)))
+    #expect(await gate.consumeApproval(approvalID: req.approvalID, turnID: "t1", expectedDigest: req.digest))
+    await gate.issueApproval(approvalID: req.approvalID, turnID: "t1", digest: req.digest)
+    #expect(!(await gate.consumeApproval(approvalID: req.approvalID, turnID: "t1", expectedDigest: req.digest)))
 
     // Uncertain side-effect marking
     await gate.markUncertainSideEffect(callID: "call-123")
     #expect(await gate.isUncertainSideEffect(callID: "call-123"))
+  }
+
+  @Test("Approval waits time out, reject duplicate IDs and honor Stop")
+  func approvalWaitLifecycle() async throws {
+    let gate = ApprovalGate()
+    let request = ApprovalRequest(
+      turnID: "t1", agentID: "brok-main", toolName: "mail_send", digest: "fixture",
+      summary: "Send the test email", risk: .externalCommit)
+    var timeout = request
+    timeout.approvalID = UUID().uuidString
+    await #expect(throws: ApprovalWaitError.timedOut) {
+      _ = try await gate.requestAndWait(timeout, timeout: .milliseconds(20)) { _ in }
+    }
+    await gate.resolve(approvalID: timeout.approvalID, decision: .approveOnce)
+    let allowed = try await gate.requestAndWait(request) { pending in
+      await #expect(throws: ApprovalWaitError.duplicate) {
+        _ = try await gate.requestAndWait(pending) { _ in }
+      }
+      await gate.resolve(approvalID: pending.approvalID, decision: .approveOnce)
+    }
+    #expect(allowed)
+    var stopped = request
+    stopped.approvalID = UUID().uuidString
+    await #expect(throws: ApprovalWaitError.cancelled) {
+      _ = try await gate.requestAndWait(stopped) { pending in
+        await gate.cancelAllWaiters(forTurnID: pending.turnID)
+      }
+    }
   }
 
   @Test("UntrustedDataFencing neutralizes breakout tags and LocalTimeAnnotator caps at 32 timestamps")

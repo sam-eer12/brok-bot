@@ -46,7 +46,13 @@ struct AIAppConnectCard: View {
     default: return HarnessPrimaryAction.of(registry.snapshot(provider))
     }
   }
-  private var title: String { HarnessParse.signInTitle(name, action: step) }
+  private var accountProblem: String? {
+    guard let snapshot = registry.snapshot(provider), snapshot.antigravityAccountOnly else { return nil }
+    return snapshot.signInProblem
+  }
+  private var title: String {
+    accountProblem == nil ? HarnessParse.signInTitle(name, action: step) : "Antigravity engine setup"
+  }
 
   var body: some View {
     let ready: Bool = agent.canThink(provider)
@@ -111,6 +117,7 @@ struct AIAppConnectCard: View {
     return BrokConnect.failed(name, step: failed, reason: flow?.reason)
   }
   private var detail: String {
+    if let accountProblem { return accountProblem }
     switch flow?.phase {
     case .signingIn?:
       return provider.driver.map { HarnessCommands.signsInInTerminal($0, version: HarnessRegistry.shared.snapshots[$0]?.version) } == true
@@ -129,6 +136,10 @@ struct AIAppConnectCard: View {
   @ViewBuilder private var trailing: some View {
     if waiting {
       ShimmerText(text: waitWords)
+    } else if accountProblem != nil {
+      ChatCardSolidButton(title: "Engine settings") {
+        TeamSheets.openSettings(("Agents", "Settings › Engines & models"))
+      }
     } else if failure != nil {
       ChatCardSolidButton(title: "Try again", action: start)
     } else {

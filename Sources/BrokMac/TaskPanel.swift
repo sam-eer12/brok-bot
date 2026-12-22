@@ -492,11 +492,21 @@ struct HarnessGlyph: View {
     default: return nil
     }
   }
+  private static let antigravityImage: NSImage? = {
+    guard let url = Bundle.assets.url(forResource: "harness-antigravity", withExtension: "png", subdirectory: "Icons"),
+          let image = NSImage(contentsOf: url) else { return nil }
+    image.isTemplate = false
+    return image
+  }()
   var body: some View {
     Group {
       if let provider, provider.driver == .brok {
         // Brok Native wears Brok's own mark (the brand pack replaces BrokMark's drawing).
         BrokMark(size: size)
+      } else if let provider, provider.rawValue == HarnessDriver.antigravity.instanceID,
+                let image = Self.antigravityImage {
+        Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+          .frame(width: size, height: size)
       } else if let provider, logo, let brand = Self.colourBrand(provider) {
         BrandLogo(brand, size: size)
       } else if let provider, logo, provider.driver != nil {

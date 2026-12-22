@@ -77,8 +77,8 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return ["omp"]
     case .grok: return ["grok"]
     case .gemini: return ["gemini"]
-    // The Antigravity CLI (`agy`); the desktop app's own shell command comes second.
-    case .antigravity: return ["agy", "antigravity"]
+    // The desktop launcher is not an ACP server.
+    case .antigravity: return ["agy"]
     }
   }
   public enum Wire: String, Codable, Sendable {
@@ -297,7 +297,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return "npm install -g @oh-my-pi/pi-coding-agent"
     case .grok: return "See xAI's Grok CLI instructions"
     case .gemini: return "npm install -g @google/gemini-cli"
-    case .antigravity: return "Install Antigravity from https://antigravity.google, then make sure `agy` is on your PATH"
+    case .antigravity: return "Install Antigravity CLI from https://antigravity.google/docs/cli/ so `agy` is on your PATH."
     }
   }
   /// One line for places without the setup sheet (the picker's empty state).
@@ -305,15 +305,18 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     "Sign in from Settings › Engines & models."
   }
   /// The sign-in command shown before it runs (HarnessCommands has the argv).
-  /// Nil for Brok Native (provider keys, Settings › Engines & models) and Antigravity (signs in inside its
-  /// own app, which `agy` shares).
+  /// Nil for Brok Native, whose provider keys are configured in Settings.
   public var signInCommand: String? {
-    readOnly || self == .brok || self == .antigravity ? nil : HarnessCommands.signIn(self).display
+    readOnly || self == .brok ? nil : HarnessCommands.signIn(self).display
   }
   /// What the picker, Settings and a refused send say when the CLI reports it is signed out, for a
   /// CLI that signs in only from its own interactive start; nil for the generic wording.
   public var signedOutReason: String? {
-    self == .gemini ? "Sign in by running `gemini` once in Terminal." : nil
+    switch self {
+    case .gemini: return "Sign in by running `gemini` once in Terminal."
+    case .antigravity: return "Sign in to Antigravity CLI in Settings › Engines & models."
+    default: return nil
+    }
   }
   /// Official install and update instructions.
   public var docsURL: String {
@@ -327,7 +330,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .ohMyPi: return "https://www.npmjs.com/package/@oh-my-pi/pi-coding-agent"
     case .grok: return "https://www.npmjs.com/package/@xai-official/grok"
     case .gemini: return "https://github.com/google-gemini/gemini-cli"
-    case .antigravity: return "https://antigravity.google"
+    case .antigravity: return "https://antigravity.google/docs/cli/"
     }
   }
   /// The command that updates it: the CLI's own where it has one (it knows how it was installed:
@@ -346,8 +349,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .grok: return "grok update"
     // No update subcommand: npm (or Homebrew, HarnessCommands.update) installs the new release.
     case .gemini: return "npm install -g @google/gemini-cli@latest"
-    // The CLI ships with the app, which updates itself; opening it starts that.
-    case .antigravity: return "open -b com.google.antigravity"
+    case .antigravity: return "agy update"
     }
   }
   /// Oldest CLI version Brok's launch arguments and environment scrub are verified against,
@@ -378,6 +380,7 @@ public enum HarnessDriver: String, Codable, CaseIterable, Sendable {
     case .pi, .ohMyPi: return ["PI_SKIP_VERSION_CHECK": "1"]
     // Read from the installed binary: the Grok CLI's own switch for its background updater.
     case .grok: return ["GROK_DISABLE_AUTOUPDATER": "1"]
+    case .antigravity: return ["AGY_DISABLE_TELEMETRY": "1"]
     default: return [:]
     }
   }
@@ -454,7 +457,7 @@ public enum HarnessEnvironment {
     switch driver {
     case .claude: return "ANTHROPIC_API_KEY"
     case .codex: return "CODEX_API_KEY"
-    case .gemini: return "GEMINI_API_KEY"
+    case .gemini, .antigravity: return "GEMINI_API_KEY"
     case .cursor: return "CURSOR_API_KEY"
     case .grok: return "XAI_API_KEY"
     case .opencode: return "OPENCODE_API_KEY"
@@ -729,10 +732,15 @@ public struct HarnessCapabilities: Codable, Equatable, Sendable {
         "Gemini CLI loads your ~/.gemini settings, extensions and connected tools, and keeps its own Google web search, and Brok cannot turn them off. Brok offers it for web, page, answer and Mac tasks, with Brok's web tools. Brok starts it in its default approval mode, so it asks before each command, file edit and web fetch, and Brok declines all but its own web tools, which count only when Gemini names them as tools of Brok's server (otherwise they are declined too); a tool your Gemini settings allow without asking still runs. It reads files, lists folders and searches the web without asking, but macOS walls it off from your mail, messages, browser data, keys, keychains, Brok's own website data and library, and other agents' sign-ins. Brok never reads its sign-in: sign in by running gemini once in Terminal. Checked against its documentation, not yet against a running copy.")
     case .antigravity:
       c.canInjectMCP = true
+      c.canRestrictToReadOnly = true
+      c.canBlockShell = true
+      c.canDisableOwnWeb = true
+      c.canIsolateUserConfig = true
       c.supportsResume = true
       c.supportsInterrupt = true
+      c.supportsImages = true
       c.notes.append(
-        "Brok starts Antigravity as `agy acp --stdio --sandbox --disable-telemetry`, with only the task's folders added and Brok's browser tools as its connected server. It asks before commands and edits, and Brok's grant answers. Brok also reads the Antigravity app's chats from ~/.gemini/antigravity, read only.")
+        "Brok starts Antigravity as `agy acp --stdio --sandbox --disable-telemetry --include-default-customizations=false`, with only the task's folders added, your ~/.gemini/antigravity-cli MCP servers and plugins walled off by macOS, and Brok's browser tools as its connected server. It asks before commands and edits, and Brok's grant answers. Brok also reads the Antigravity app's chats from ~/.gemini/antigravity, read only.")
     }
     return c
   }
@@ -779,6 +787,8 @@ public struct HarnessSnapshot: Codable, Equatable, Sendable {
     capabilities = .base(instance.driver)
   }
   public static let noACPMode = "This Gemini CLI is too old for Brok. Update it."
+  /// The CLI verified its account, but the guarded session is unavailable.
+  public var antigravityAccountOnly: Bool { driver == .antigravity && signedIn == true && signInProblem != nil }
   /// An enabled, installed Gemini CLI whose help listed no ACP mode when it was probed: Brok
   /// cannot drive it until it updates. (An enabled instance is always probed.)
   public var lacksACPMode: Bool { driver == .gemini && enabled && installed && acpArguments == nil }

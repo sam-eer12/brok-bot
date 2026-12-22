@@ -141,7 +141,7 @@ public enum AgentSetup {
         out.append(SetupCommand(provider: provider, kind: .install, label: "Install \(name) with npm", shell: "npm install -g @google/gemini-cli", requires: "npm"))
         out.append(SetupCommand(provider: provider, kind: .install, label: "Install \(name) with Homebrew", shell: "brew install gemini-cli", requires: "brew"))
       case .antigravity:
-        out.append(SetupCommand(provider: provider, kind: .install, label: "Get Antigravity", shell: "open https://antigravity.google", requires: nil))
+        out.append(SetupCommand(provider: provider, kind: .install, label: "Get Antigravity CLI", shell: "open https://antigravity.google/docs/cli/", requires: nil))
       case .brok, .claude, .codex: break
       }
       if let signIn = driver.signInCommand {

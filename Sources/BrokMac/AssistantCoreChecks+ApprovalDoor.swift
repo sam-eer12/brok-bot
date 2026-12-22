@@ -22,8 +22,7 @@ extension AssistantCoreChecks {
     let away = Door.Standing(level: .proactive, levelStands: true, present: false, unattended: true)
     try check(answer(.effect(.send), away) == .run, "At Allow all a send runs with nobody there and the turn unattended")
 
-    // Every level, the person there or not, the turn attended or not: outside the floor, Every
-    // step shows a card for each step that changes something, and every other level runs it.
+    // Check the full action matrix and pin representative decisions independently.
     let walk = DoorTable.differences()
     try check(
       walk.found.isEmpty,
@@ -40,6 +39,15 @@ extension AssistantCoreChecks {
     }
     try check(!lax.found.isEmpty && !leaky.found.isEmpty,
               "The table reports a door that skips Every step's card, and one that pays at one level")
+    let smart = Door.Standing(level: .riskyOnly, levelStands: true, present: false)
+    try check(
+      answer(.mail(.messagesSend), .person(.riskyOnly)) == hold
+        && answer(.mail(.mailDelete), smart) == .card(.deferred)
+        && answer(.mail(.mailRead), smart) == .run
+        && answer(.setting(tool: "update", action: "install"), .person(.riskyOnly)) == hold
+        && answer(.effect(.upload), .person(.proactive)) == hold
+        && answer(.effect(.upload), away) == .blocked(.personRequired),
+      "Smart Trust cards external changes and Allow all still requires an attended upload approval")
 
     // Each Boundary arm, from the fact or the step's own structure, the same at every level and turn.
     let pressed = Gate.GateAction(kind: "click", label: "Next")
@@ -132,7 +140,7 @@ extension AssistantCoreChecks {
     try check(
       LocalExecution.Mode.allCases.allSatisfy { !Door.reads(.command("ls -la", mode: $0)) }
         && answer(.command("ls -la", mode: .always), .person(.everyStep)) == hold
-        && answer(.command("ls -la", mode: .always), .person(.riskyOnly)) == .run
+        && answer(.command("ls -la", mode: .always), .person(.riskyOnly)) == hold
         && answer(.command("stripe charges create --amount 500", mode: .always), .proactiveTask(present: true)) == pay,
       "A command is never a read, and a paying command meets the pay floor")
     let risky = Set(LocalExecution.riskyWords)
@@ -257,10 +265,8 @@ enum DoorTable {
     return steps
   }
 
-  /// The table's answer. A step the floor blocks is blocked alike at every level and turn (the
-  /// answer at Allow all, attended, is the reference). Otherwise Every step shows a card for a
-  /// step that changes something, holding the call only when the person is there and their level
-  /// stands, and every other answer runs.
+  /// Action matrix outside the invariant boundaries. Smart Trust asks on risky effects.
+  /// Person-only actions require someone present in an attended turn at every level.
   static func differences(
     through door: (Door.Request, Door.Facts) -> Door.Answer = { Door.answer($0, facts: $1) }
   ) -> (walked: Int, found: [String]) {
@@ -268,12 +274,17 @@ enum DoorTable {
     var found: [String] = []
     for (name, step) in steps() {
       let facts = facts(for: step)
-      let floor = Door.answer(.init(step, .proactiveTask(present: true)), facts: facts)
+      let floor = Door.answer(.init(step, .person(.proactive)), facts: facts)
+      let effect = Door.effect(of: step)
       for standing in standings {
         let want: Door.Answer
         if case .blocked = floor {
           want = floor
-        } else if standing.level == .everyStep, !Door.reads(step) {
+        } else if Gate.personOnly.contains(effect), !standing.present || standing.unattended {
+          want = .blocked(.personRequired)
+        } else if Gate.personOnly.contains(effect)
+          || (standing.level == .everyStep && !Door.reads(step))
+          || (standing.level == .riskyOnly && Gate.mustAsk.contains(effect)) {
           want = .card(standing.present && standing.levelStands ? .hold(cap: Door.holdCap) : .deferred)
         } else {
           want = .run

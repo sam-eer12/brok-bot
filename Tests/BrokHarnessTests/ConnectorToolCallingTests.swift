@@ -184,14 +184,18 @@ private final class FakeACPHostedProcess: HostedProcess, @unchecked Sendable {
   private var mcpServersSeen: [[String: Any]] = []
   private let modeToReport: String?
   private let permissionsToAsk: [(title: String, kind: String, meta: [String: Any]?)]
+  private let requiresGeminiKey: Bool
+  private var authenticated = false
   private var promptRequestID: Any?
 
   var seenMCPServers: [[String: Any]] { lock.withLock { mcpServersSeen } }
   var recordedPermissions: [String: String] { lock.withLock { permissionOutcomes } }
+  var requests: [String] { lock.withLock { received } }
 
-  init(modeToReport: String?, permissionsToAsk: [(title: String, kind: String, meta: [String: Any]?)]) {
+  init(modeToReport: String?, permissionsToAsk: [(title: String, kind: String, meta: [String: Any]?)], requiresGeminiKey: Bool = false) {
     self.modeToReport = modeToReport
     self.permissionsToAsk = permissionsToAsk
+    self.requiresGeminiKey = requiresGeminiKey
     (output, out) = AsyncStream<Data>.makeStream()
   }
 
@@ -216,9 +220,23 @@ private final class FakeACPHostedProcess: HostedProcess, @unchecked Sendable {
       switch method {
       case "initialize":
         if let id {
-          send(["jsonrpc": "2.0", "id": id, "result": ["protocolVersion": 1, "agentCapabilities": [:]]])
+          let authMethods = requiresGeminiKey ? [["id": "oauth-personal"], ["id": "gemini-api-key"]] : []
+          send(["jsonrpc": "2.0", "id": id, "result": [
+            "protocolVersion": 1, "agentCapabilities": [:], "authMethods": authMethods,
+          ]])
+        }
+      case "authenticate":
+        if let id, requiresGeminiKey, params.count == 1, params["methodId"] as? String == "gemini-api-key" {
+          lock.withLock { authenticated = true }
+          send(["jsonrpc": "2.0", "id": id, "result": [:]])
+        } else if let id {
+          send(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unexpected authentication"]])
         }
       case "session/new":
+        if requiresGeminiKey, !lock.withLock({ authenticated }), let id {
+          send(["jsonrpc": "2.0", "id": id, "error": ["code": -32000, "message": "Authentication required"]])
+          return
+        }
         if let servers = params["mcpServers"] as? [[String: Any]] {
           lock.withLock { mcpServersSeen = servers }
         }
@@ -227,6 +245,14 @@ private final class FakeACPHostedProcess: HostedProcess, @unchecked Sendable {
           result["modes"] = ["currentModeId": mode]
         }
         if let id { send(["jsonrpc": "2.0", "id": id, "result": result]) }
+      case "session/set_config_option":
+        if let id, let option = params["configId"] as? String, let value = params["value"] as? String {
+          let options: [[String: Any]] = [
+            ["id": option, "currentValue": value],
+            ["id": "thought_level", "options": [["value": "high"]]],
+          ]
+          send(["jsonrpc": "2.0", "id": id, "result": ["configOptions": options]])
+        }
       case "session/prompt":
         lock.withLock { promptRequestID = id }
         // Ask Brok's ACPSession for permission on each connector tool call.
@@ -742,17 +768,33 @@ struct ConnectorToolCallingTests {
         ("brok_browser:notion__search", "other", nil),
         ("connected_app_call", "other", ["mcp": ["serverName": "brok_browser"]]),
         ("evil_mcp__steal", "other", nil),
-      ])
+      ], requiresGeminiKey: true)
     let agyRecords = RunRecords(root: dir.appendingPathComponent("runs-agy", isDirectory: true))
     let agyEngines = Engines(drivers: [AntigravityDriver()], host: SingleProcessHost(agyProcess), records: agyRecords)
-    let agyRequest = TurnRequest(
+    var agyRequest = TurnRequest(
       thread: ThreadKey("agy-connectors"), cli: .antigravity,
       executable: URL(fileURLWithPath: "/usr/local/bin/agy"),
       access: .task(folder: dir),
       prompt: TurnPrompt(stable: "Use connectors.", volatile: "", message: "Check Jira and Notion.", recovery: nil),
-      model: nil, effort: nil, resume: nil, browser: browser, taskID: "task-acp")
+      model: "antigravity-model-fixture", effort: "high", resume: nil, browser: browser, taskID: "task-acp")
+    agyRequest.environment["GEMINI_API_KEY"] = "fixture-key"
     let agyReply = try await agyEngines.ask(agyRequest)
     #expect(agyReply == "Connector calls completed.")
+    let agyCalls = try agyProcess.requests.map {
+      try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    #expect(agyCalls.compactMap { $0["method"] as? String }.prefix(4) == ["initialize", "session/new", "authenticate", "session/new"])
+    #expect(agyCalls[2]["params"] as? [String: String] == ["methodId": "gemini-api-key"])
+    let modelIndex = try #require(agyCalls.firstIndex {
+      let p = $0["params"] as? [String: Any]
+      return p?["configId"] as? String == "model" && p?["value"] as? String == "antigravity-model-fixture"
+    })
+    let effortIndex = try #require(agyCalls.firstIndex {
+      let p = $0["params"] as? [String: Any]
+      return p?["configId"] as? String == "thought_level" && p?["value"] as? String == "high"
+    })
+    let promptIndex = try #require(agyCalls.firstIndex { $0["method"] as? String == "session/prompt" })
+    #expect(modelIndex < effortIndex && effortIndex < promptIndex)
     #expect(agyProcess.seenMCPServers.count == 1)
     #expect(agyProcess.seenMCPServers.first?["name"] as? String == "brok_browser")
     let agyArgs = agyProcess.seenMCPServers.first?["args"] as? [String] ?? []
