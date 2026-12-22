@@ -135,10 +135,14 @@ public actor ACPSession {
       "cwd": .string(workspacePath),
       "mcpServers": .array(mcpServers.map { .object($0) }),
     ])
-    let activeSessionID = newResult.objectValue?["sessionId"]?.stringValue ?? UUID().uuidString
+    guard let activeSessionID = newResult.objectValue?["sessionId"]?.stringValue, !activeSessionID.isEmpty else {
+      throw JSONRPCError.invalidResult("The ACP agent did not return a session ID.")
+    }
     self.sessionID = activeSessionID
 
     // 3. Configure model & effort
+    let strictModel = dialect.driverID == "antigravity"
+    var config = newResult.objectValue?["configOptions"]?.arrayValue ?? []
     if let modelID, !modelID.isEmpty {
       switch dialect.model {
       case .setModel:
@@ -147,22 +151,40 @@ public actor ACPSession {
           "modelId": .string(modelID),
         ])
       case .configOption(let optionID):
-        _ = try? await rpc.call(method: "session/set_config_option", params: [
-          "sessionId": .string(activeSessionID),
-          "configId": .string(optionID),
-          "value": .string(modelID),
-        ])
+        if strictModel {
+          let option = config.compactMap(\.objectValue).first { $0["id"]?.stringValue == optionID || $0["category"]?.stringValue == "model" }
+          let id = option?["id"]?.stringValue ?? optionID
+          if option?["currentValue"]?.stringValue != modelID {
+            let result = try await rpc.call(method: "session/set_config_option", params: [
+              "sessionId": .string(activeSessionID), "configId": .string(id), "value": .string(modelID),
+            ])
+            config = result.objectValue?["configOptions"]?.arrayValue ?? []
+            guard config.compactMap(\.objectValue).contains(where: {
+              $0["id"]?.stringValue == id && $0["currentValue"]?.stringValue == modelID
+            }) else {
+              throw JSONRPCError.invalidResult("Antigravity did not confirm the selected model.")
+            }
+          }
+        } else {
+          _ = try? await rpc.call(method: "session/set_config_option", params: [
+            "sessionId": .string(activeSessionID), "configId": .string(optionID), "value": .string(modelID),
+          ])
+        }
       case .onArgv:
         break
       }
     }
 
     if let effort, let effortOpt = dialect.effortOption {
-      _ = try? await rpc.call(method: "session/set_config_option", params: [
-        "sessionId": .string(activeSessionID),
-        "configId": .string(effortOpt),
-        "value": .string(effort.rawValue),
-      ])
+      let option = config.compactMap(\.objectValue).first { $0["id"]?.stringValue == effortOpt || $0["category"]?.stringValue == "thought_level" }
+      let levels = (option?["options"]?.arrayValue ?? []).flatMap { $0.objectValue?["options"]?.arrayValue ?? [$0] }
+      if !strictModel || levels.contains(where: { $0.objectValue?["value"]?.stringValue == effort.rawValue }) {
+        _ = try? await rpc.call(method: "session/set_config_option", params: [
+          "sessionId": .string(activeSessionID),
+          "configId": .string(option?["id"]?.stringValue ?? effortOpt),
+          "value": .string(effort.rawValue),
+        ])
+      }
     }
 
     // 4. Send prompt
