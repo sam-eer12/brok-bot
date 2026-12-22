@@ -165,6 +165,7 @@ public actor NativeMailBridge {
   }
 
   public func sendMail(to recipient: String, subject: String, body: String) throws -> UntrustedToolOutput {
+    guard Self.isEmailAddress(recipient) else { throw NativeConnectorError.invalidArguments("Expected one email address.") }
     let script = """
     on run argv
       set toAddr to item 1 of argv
@@ -184,10 +185,18 @@ public actor NativeMailBridge {
     return UntrustedToolOutput(source: "macos:mail", content: "Sent email to \(recipient).", isExternalUntrusted: false)
   }
 
-  fileprivate static func runAppleScript(_ script: String, arguments: [String]) throws -> String {
+  fileprivate static func isEmailAddress(_ value: String) -> Bool {
+    !value.contains(where: { $0.isNewline || $0.isWhitespace || $0 == "\0" })
+      && value.range(of: #"^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$"#, options: .regularExpression) != nil
+  }
+
+  static func runAppleScript(_ script: String, arguments: [String]) throws -> String {
+    guard !arguments.contains(where: { $0.contains("\0") }) else {
+      throw NativeConnectorError.invalidArguments("Script arguments cannot contain NUL.")
+    }
     let proc = Process()
     proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    proc.arguments = ["-e", script] + arguments
+    proc.arguments = ["-e", script, "--"] + arguments
     let stdout = Pipe()
     let stderr = Pipe()
     proc.standardOutput = stdout
@@ -239,6 +248,16 @@ public actor NativeMessagesBridge {
   }
 
   public func sendMessage(to handle: String, text: String) throws -> UntrustedToolOutput {
+    let target = handle.trimmingCharacters(in: .whitespacesAndNewlines)
+    let recipient: String
+    if NativeMailBridge.isEmailAddress(target) {
+      recipient = target
+    } else {
+      let digits = target.filter(\.isNumber)
+      guard target.range(of: #"^\+?[0-9 ().-]+$"#, options: .regularExpression) != nil, (3...15).contains(digits.count)
+      else { throw NativeConnectorError.invalidArguments("Expected one phone number or email address.") }
+      recipient = (target.hasPrefix("+") ? "+" : "") + digits
+    }
     let script = """
     on run argv
       set targetHandle to item 1 of argv
@@ -251,8 +270,8 @@ public actor NativeMessagesBridge {
       return "sent"
     end run
     """
-    _ = try NativeMailBridge.runAppleScript(script, arguments: [handle, text])
-    return UntrustedToolOutput(source: "macos:imessage", content: "Sent iMessage to \(handle).", isExternalUntrusted: false)
+    _ = try NativeMailBridge.runAppleScript(script, arguments: [recipient, text])
+    return UntrustedToolOutput(source: "macos:imessage", content: "Sent iMessage to \(recipient).", isExternalUntrusted: false)
   }
 }
 
