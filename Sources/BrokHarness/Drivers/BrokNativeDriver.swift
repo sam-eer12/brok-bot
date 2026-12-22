@@ -33,7 +33,8 @@ struct AntigravityDriver: Driver {
     "Work in the project folder until the task is done, then report briefly. Do not pause to ask for approval between steps."
   }
 
-  static let dialect = ACPDialect(cli: .antigravity, model: .configOption("model"), effortOption: "effort")
+  static let dialect = ACPDialect(
+    cli: .antigravity, model: .configOption("model"), effortOption: "thought_level", modelRefusalEndsTurn: true)
 
   static func arguments(folder: String?) -> [String] {
     let workspaces: [String] = if let folder, folder.hasPrefix("/") { [folder] } else { [] }

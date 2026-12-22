@@ -51,10 +51,12 @@ final class ACPSession: EngineSession {
   static func open(
     _ process: EngineProcess, contract: LaunchContract, request: TurnRequest, dialect: ACPDialect
   ) async throws -> ACPSession {
+    let keyName = HarnessEnvironment.keyName(dialect.cli)
+    let useAntigravityAPIKey = dialect.cli == .antigravity && contract.environment[keyName]?.isEmpty == false
     let link = ACPLink(rpc: JSONRPC(process), dialect: dialect, request: request)
     await link.start()
     do {
-      try await link.handshake()
+      try await link.handshake(useAntigravityAPIKey: useAntigravityAPIKey)
     } catch JSONRPCError.closed {
       throw StopReason.failed("\(dialect.cli.displayName) quit while starting.")
     }
@@ -89,6 +91,10 @@ private actor ACPLink {
   private let isTask: Bool
 
   private var sessionID: String?
+  private var antigravityModelOption: String?
+  private var antigravityEffortOption: String?
+  private var antigravityEfforts: Set<String> = []
+  private var canAuthenticateAntigravity = false
   private var loadSession = false
   private var acceptsImages = false
   /// `promptCapabilities.embeddedContext`: the registry slice goes as a `resource` block.
@@ -142,7 +148,7 @@ private actor ACPLink {
 
   // MARK: Handshake
 
-  func handshake() async throws {
+  func handshake(useAntigravityAPIKey: Bool) async throws {
     var capabilities: [String: JSON] = [
       "fs": .object(["readTextFile": .bool(false), "writeTextFile": .bool(false)]), "terminal": .bool(false),
     ]
@@ -157,14 +163,15 @@ private actor ACPLink {
     acceptsImages = agent?["promptCapabilities"]?["image"]?.bool == true
     acceptsResources = agent?["promptCapabilities"]?["embeddedContext"]?.bool == true
     advertisesSteer = agent?["steer"]?.bool == true
-    // Never `authenticate`: Cursor answers it by opening its sign-in page in the browser. A
-    // signed-out CLI says so at session/new instead.
+    // Only Antigravity's advertised environment-key method is noninteractive here.
+    canAuthenticateAntigravity = useAntigravityAPIKey
+      && initialized["authMethods"]?.array?.contains { $0["id"]?.string == ACPMessages.antigravityAPIKeyMethod } == true
     let mcp = Self.mcpServers(request)
     if let resume = request.scopedResume {
       if loadSession {
         do {
           // A long history replays before the answer comes.
-          let loaded = try await call("session/load", .object([
+          let loaded = try await openSession("session/load", .object([
             "sessionId": .string(resume), "cwd": .string(folder.path), "mcpServers": mcp,
           ]), deadline: .seconds(180))
           read(session: loaded)
@@ -178,7 +185,7 @@ private actor ACPLink {
       rebuilt = sessionID == nil
     }
     if sessionID == nil {
-      let created = try await call("session/new", .object(["cwd": .string(folder.path), "mcpServers": mcp]))
+      let created = try await openSession("session/new", .object(["cwd": .string(folder.path), "mcpServers": mcp]))
       guard let id = created["sessionId"]?.string, !id.isEmpty else {
         throw StopReason.failed("\(dialect.cli.displayName) did not start a session.")
       }
@@ -194,6 +201,21 @@ private actor ACPLink {
     try await choose(model: request.model, effort: request.effort)
   }
 
+  private func openSession(_ method: String, _ params: JSON, deadline: Duration = .seconds(30)) async throws -> JSON {
+    do {
+      return try await call(method, params, deadline: deadline)
+    } catch let reason as StopReason {
+      guard case .signIn = reason, canAuthenticateAntigravity else { throw reason }
+      canAuthenticateAntigravity = false
+      do {
+        _ = try await call("authenticate", .object(["methodId": .string(ACPMessages.antigravityAPIKeyMethod)]))
+      } catch is StopReason {
+        throw StopReason.signIn("Antigravity could not use the Gemini API key. Check it in Antigravity CLI settings.")
+      }
+      return try await call(method, params, deadline: deadline)
+    }
+  }
+
   private func read(session: JSON) {
     if let mode = session["modes"]?["currentModeId"]?.string { reported["mode"] = mode }
     read(options: session["configOptions"])
@@ -201,12 +223,27 @@ private actor ACPLink {
 
   private func read(options: JSON?) {
     for option in options?.array ?? [] {
-      if let id = option["id"]?.string, let value = option["currentValue"]?.string { reported[id] = value }
+      guard let id = option["id"]?.string else { continue }
+      if let value = option["currentValue"]?.string { reported[id] = value }
+      if dialect.cli == .antigravity {
+        let category = option["category"]?.string
+        if id == "model" || category == "model" { antigravityModelOption = id }
+        if id == "thought_level" || id == "effort" || category == "thought_level" {
+          antigravityEffortOption = id
+          let options = option["options"]?.array ?? []
+          antigravityEfforts = Set(options.flatMap { $0["options"]?.array ?? [$0] }.compactMap { $0["value"]?.string })
+        }
+      }
     }
   }
 
   /// The model first, then the effort that belongs to it. No model keeps the CLI's own default.
   private func choose(model: String?, effort: String?) async throws {
+    if dialect.cli == .antigravity {
+      try await chooseAntigravity(model: model, effort: effort)
+      chosen = [model, effort]
+      return
+    }
     chosen = [model, effort]
     guard let sessionID, let model, !model.isEmpty else { return }
     let (method, params): (String, JSON)
@@ -236,6 +273,43 @@ private actor ACPLink {
       _ = try? await call("session/set_config_option", .object([
         "sessionId": .string(sessionID), "configId": .string(option), "value": .string(effort),
       ]))
+    }
+  }
+
+  private func chooseAntigravity(model: String?, effort: String?) async throws {
+    guard let sessionID else { return }
+    let modelOption = antigravityModelOption ?? "model"
+    func set(_ option: String, _ value: String) async throws -> JSON {
+      try await rpc.request("session/set_config_option", .object([
+        "sessionId": .string(sessionID), "configId": .string(option), "value": .string(value),
+      ]), deadline: .seconds(30))
+    }
+    if let model, !model.isEmpty, reported[modelOption] != model {
+      let result: JSON
+      do {
+        result = try await set(modelOption, model)
+      } catch JSONRPCError.remote(let code, let message) {
+        if HarnessParse.acpNeedsSignIn(code: code, message: message, driver: .antigravity) {
+          throw StopReason.signIn(HarnessDriver.antigravity.signedOutReason ?? "Sign in to Antigravity CLI.")
+        }
+        throw StopReason.modelRejected("Antigravity refused the selected model. Refresh its model list and choose again.")
+      } catch JSONRPCError.timedOut {
+        throw StopReason.failed("Antigravity did not confirm the selected model.")
+      }
+      // The new model can advertise different thinking levels or no effort option at all.
+      antigravityEffortOption = nil
+      antigravityEfforts = []
+      read(options: result["configOptions"])
+      guard reported[modelOption] == model else {
+        throw StopReason.modelRejected("Antigravity did not confirm the selected model. Refresh its model list and choose again.")
+      }
+    }
+    if let effort, let option = antigravityEffortOption,
+       antigravityEfforts.contains(effort), reported[option] != effort {
+      let result = try await call("session/set_config_option", .object([
+        "sessionId": .string(sessionID), "configId": .string(option), "value": .string(effort),
+      ]))
+      read(options: result["configOptions"])
     }
   }
 
