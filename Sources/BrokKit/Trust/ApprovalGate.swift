@@ -32,7 +32,7 @@ public enum ApprovalGate {
     case widening
   }
 
-  /// Effects that wait for a person, even under Autopilot (`mustAsk`). A constant in release
+  /// Effects that ask at Smart Trust (`mustAsk`). A constant in release
   /// builds; only a debug build's review test can replace it (`Review`), to show its guard holds.
   private static let liveMustAsk: Set<Effect> = [
     .submit, .send, .post, .pay, .merge, .delete, .access, .install, .settings, .book, .fill, .change, .unknown,
