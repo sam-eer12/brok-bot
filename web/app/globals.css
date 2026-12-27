@@ -51,6 +51,7 @@ h1 span, h2 span { font-family: var(--pixel); font-weight: 500; letter-spacing: 
 .secondary { border-color: #a8a7a1; }
 .requirement { font: 12px var(--mono); color: var(--muted); }
 .requirement span { margin: 0 3px; }
+.homebrew-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 14px; font: 13px var(--mono); text-decoration: underline; text-underline-offset: 4px; }
 .models { border-block: 1px solid var(--rule); gap: 5%; padding: 39px 0; }
 .model-label, .section-tag { font: 500 13px var(--mono); color: var(--muted); letter-spacing: .055em; text-transform: uppercase; white-space: nowrap; }
 .logos { flex: 1; justify-content: space-between; color: #373735; }

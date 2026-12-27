@@ -1,16 +1,16 @@
 import { pageMetadata } from "./seo";
-import { latestVersion } from "./release";
+import { latestRelease } from "./release";
 import { ArrowUpRight, CirclePlay } from "lucide-react";
 import { siApple, siClaude, siGooglegemini, siOllama, siDeepseek, siMistralai } from "simple-icons";
-import { release, download } from "./links";
+import { release } from "./links";
 import { Computer } from "./computer";
 import { Question } from "./question";
 import { Tour } from "./tour";
 import { Icon } from "./site";
 import { FooterArt } from "./footer-art";
 
-function Download() {
-  return <a className="btn primary" href={download}><Icon path={siApple.path} size={21} />Download for macOS</a>;
+function Download({ href }: { href: string }) {
+  return <a className="btn primary" href={href}><Icon path={siApple.path} size={21} />Download for macOS</a>;
 }
 
 function Models() {
@@ -50,7 +50,7 @@ export function generateMetadata() {
 }
 
 export default async function Home() {
-  const version = await latestVersion();
+  const { version, download } = await latestRelease();
   return (
     <main>
       <section className="hero wrap">
@@ -59,10 +59,11 @@ export default async function Home() {
           <h1>Your AI team,<br/>on your <span>Mac.</span></h1>
           <p>Brok Bot is an open-source workspace for AI agents. Bring your own API keys or run models locally, all in one native Mac app.</p>
           <div className="actions">
-            <Download />
+            <Download href={download} />
             <a className="btn secondary" href="#features"><CirclePlay size={21} strokeWidth={1.7} />See it in action</a>
           </div>
           <div className="requirement">macOS 14+ <span>·</span> Apple silicon <span>·</span> Free &amp; open source</div>
+          <a className="homebrew-link" href="/setup#homebrew">Install with Homebrew <ArrowUpRight size={14} /></a>
         </div>
         <Computer />
       </section>
@@ -78,7 +79,7 @@ export default async function Home() {
       </section>
       <section className="closing" id="download">
         <h2>Meet your <span>team.</span></h2>
-        <Download />
+        <Download href={download} />
         <FooterArt />
       </section>
     </main>

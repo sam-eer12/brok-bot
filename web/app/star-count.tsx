@@ -2,23 +2,38 @@
 
 import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
-import { api } from "./links";
 
 export function StarCount({ initial }: { initial: number | null }) {
   const [count, setCount] = useState(initial);
 
-  // An offline build or shared server rate limit can leave the first render without a count.
+  // Keep an open page current using the same cached GitHub data as the server-rendered header.
   useEffect(() => {
-    if (initial !== null) return;
     const controller = new AbortController();
-    fetch(api, { signal: controller.signal })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => {
-        if (Number.isInteger(data?.stargazers_count)) setCount(data.stargazers_count);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [initial]);
+    let pending = false;
+    async function refresh() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const response = await fetch("/api/stars", { signal: controller.signal });
+        if (response.ok) {
+          const { count } = await response.json();
+          if (Number.isInteger(count) && count >= 0 && !controller.signal.aborted) setCount(count);
+        }
+      } catch {
+        // Retain the last successful count while GitHub is unavailable.
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   return (
     <span className="stars">

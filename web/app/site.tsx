@@ -1,18 +1,8 @@
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { siGithub } from "simple-icons";
-import { api, release, repo } from "./links";
+import { release, repo } from "./links";
 import { StarCount } from "./star-count";
-
-async function getStars(): Promise<number | null> {
-  try {
-    const res = await fetch(api, { next: { revalidate: 600 }, signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return Number.isInteger(data.stargazers_count) ? data.stargazers_count : null;
-  } catch {
-    return null;
-  }
-}
+import { getStars } from "./stars";
 
 export function Icon({ path, size = 24 }: { path: string, size?: number }) {
   return <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d={path} /></svg>;

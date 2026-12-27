@@ -16,7 +16,7 @@ export default function Privacy() {
       <h2>Visiting this site</h2>
       <p>The site serves its fonts and screenshots locally and uses no advertising cookies or analytics scripts. The web host receives standard request details such as your IP address, browser information, requested page, and time of access. It may log these details to serve and protect the site.</p>
       <h2>GitHub and external links</h2>
-      <p>The site normally fetches the public star count on the server. If that fails, your browser may request it directly from GitHub. GitHub also hosts the downloads and issue tracker. These requests share connection information with GitHub under its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>. Other sites, including the developer’s portfolio, have their own data practices.</p>
+      <p>The site fetches the public star count and release information from GitHub on the server. Your browser refreshes the star count through the website. GitHub also hosts the downloads and issue tracker. Requests you make to GitHub share connection information with GitHub under its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>. Other sites, including the developer’s portfolio, have their own data practices.</p>
       <h2>On your Mac</h2>
       <p>Brok Bot stores conversations, agent memory, preferences, and usage records on your Mac. It uses macOS Keychain for saved API keys and site credentials. The app does not collect usage telemetry. If automatic update checks are enabled, the app contacts the update service to check for releases.</p>
       <h2>Models, tools, and permissions</h2>
