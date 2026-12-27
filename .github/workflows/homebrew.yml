@@ -1,0 +1,60 @@
+name: Homebrew CD
+
+on:
+  # Releases created by people or external release scripts.
+  release:
+    types: [published]
+  # Releases created with the Release workflow's GITHUB_TOKEN do not emit a new workflow run
+  # for the release event. Reconcile after that workflow successfully publishes its assets.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: homebrew-cask
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish latest Homebrew cask
+    if: >-
+      github.repository == 'sam-eer12/brok-bot' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Synchronize cask with latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets \
+            | python3 scripts/update_homebrew_cask.py Casks/brok-bot.rb
+          ruby -c Casks/brok-bot.rb
+
+      - name: Publish updated cask
+        run: |
+          set -euo pipefail
+          git add Casks/brok-bot.rb
+          if git diff --cached --quiet; then
+            echo "Homebrew cask is already up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(homebrew): sync cask with latest release"
+          git pull --rebase origin "$DEFAULT_BRANCH"
+          git push origin "HEAD:$DEFAULT_BRANCH"

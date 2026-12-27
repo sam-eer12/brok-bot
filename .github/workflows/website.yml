@@ -24,7 +24,9 @@ concurrency:
 
 jobs:
   website:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -48,18 +50,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          asset=Brok-Bot-macOS-arm64.dmg
           release="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")"
-          jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset and .state == "uploaded" and .size > 0)' <<< "$release"
+          asset="$(jq -er '
+            [.assets[] | select(.state == "uploaded" and .size > 0) | .name] as $uploaded
+            | ["Brok-Bot-macOS-arm64.dmg", "Brok-Bot-macOS-arm64.zip", "Brok-Bot-macOS-universal.zip"]
+            | map(select(. as $name | $uploaded | index($name)))[0]
+          ' <<< "$release")"
           tag="$(jq -er '.tag_name' <<< "$release")"
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "RELEASE_ASSET=$asset" >> "$GITHUB_ENV"
           curl -fsSIL --retry 4 --retry-all-errors -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$asset"
 
       - run: npm ci
       - run: npm run typecheck
       - name: Build and check production pages
         env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://brok-bot.example' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://brokbot.vercel.app' }}
         run: |
           set -euo pipefail
           npm run build

@@ -1,9 +1,9 @@
-import { latestVersion } from "../release";
+import { latestRelease } from "../release";
 import { pageMetadata } from "../seo";
 import { ArrowDownRight, ArrowUpRight, Check, ChevronsUpDown, KeyRound, LockKeyhole } from "lucide-react";
 import { siApple } from "simple-icons";
 import { Icon } from "../site";
-import { download, release, repo } from "../links";
+import { release, repo } from "../links";
 import { Question } from "../question";
 import { Contents, PermissionPreview, TerminalCommand } from "./controls";
 import "./setup.css";
@@ -36,7 +36,7 @@ function Step({ number, children }: { number: number; children: React.ReactNode 
 }
 
 export default async function Setup() {
-  const version = await latestVersion();
+  const { version, download } = await latestRelease();
   return (
     <main className="guide wrap">
       <Contents steps={steps} />
@@ -47,21 +47,25 @@ export default async function Setup() {
         <a className="jump" href="#composio">Already chatting? Jump to Composio <ArrowDownRight size={17} /></a>
 
         <Step number={1}>
-          <p>The download is for Apple silicon Macs running macOS 14 Sonoma or later. Check your chip and macOS version in the Apple menu under <strong>About This Mac</strong>.</p>
+          <p>The Homebrew cask and standard macOS download are for Apple silicon Macs running macOS 14 Sonoma or later. Check your chip and macOS version in the Apple menu under <strong>About This Mac</strong>.</p>
+          <h3 id="homebrew" className="install-heading">Install with Homebrew</h3>
+          <p>With Homebrew installed, run these commands in Terminal.</p>
+          <TerminalCommand label="Homebrew install" command={'brew tap sam-eer12/brok-bot https://github.com/sam-eer12/brok-bot\nbrew install --cask sam-eer12/brok-bot/brok-bot'} />
+          <p>Homebrew verifies the download, moves Brok.app to Applications, and removes its macOS quarantine attribute automatically. To update Brok when a new version is released, run</p>
+          <TerminalCommand label="Homebrew update" command={'brew update\nbrew upgrade --cask sam-eer12/brok-bot/brok-bot'} />
+          <h3 className="install-heading">Manual download</h3>
           <div className="install-actions">
             <a className="btn primary" href={download}><Icon path={siApple.path} size={20} />Download for macOS</a>
             <a href={`${repo}#building--testing`}>Intel Mac build instructions <ArrowUpRight size={15} /></a>
           </div>
           <ol>
-            <li>Open the downloaded <code>.dmg</code> and drag <strong>Brok.app</strong> into <strong>Applications</strong>.</li>
+            <li>Open the downloaded <code>.dmg</code> or extract the <code>.zip</code>, then drag <strong>Brok.app</strong> into <strong>Applications</strong>.</li>
           </ol>
           <p>Then run this command in <strong>Terminal</strong> to allow macOS to open Brok and launch it:</p>
           <TerminalCommand
             command={'xattr -dr com.apple.quarantine "/Applications/Brok.app"\nopen "/Applications/Brok.app"'}
           />
-          <ol start={2}>
-            <li>Launch Brok from Applications and choose <strong>Get started</strong>.</li>
-          </ol>
+          <p>Once installed, launch Brok from Applications and choose <strong>Get started</strong>.</p>
         </Step>
 
         <Step number={2}>

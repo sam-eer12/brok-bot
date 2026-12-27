@@ -81,6 +81,28 @@ python3 scripts/verify_package.py
 
 ## Installing to `/Applications`
 
+### Homebrew (Apple Silicon, macOS 14+)
+
+Run these commands with a current Homebrew installation, or follow the [website setup guide](https://brokbot.vercel.app/setup#homebrew).
+
+```bash
+brew tap sam-eer12/brok-bot https://github.com/sam-eer12/brok-bot
+brew install --cask sam-eer12/brok-bot/brok-bot
+```
+
+Homebrew verifies the release archive's SHA-256, installs `Brok.app` in `/Applications`, and removes the app's Gatekeeper quarantine attribute after installation.
+
+To install the latest published version after a release:
+
+```bash
+brew update
+brew upgrade --cask sam-eer12/brok-bot/brok-bot
+```
+
+The [Homebrew CD workflow](.github/workflows/homebrew.yml) synchronizes the cask with the latest stable GitHub release automatically. Maintainers can also run it manually from the Actions tab to resync the cask.
+
+### Manual installation
+
 If you built `Brok.app` locally or downloaded a release archive, copy it to `/Applications` and remove the macOS Gatekeeper quarantine attribute so it launches directly without needing to approve it in **System Settings › Privacy & Security**:
 
 ```bash

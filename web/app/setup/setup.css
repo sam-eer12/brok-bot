@@ -71,6 +71,7 @@
 }
 .keychain > svg { flex-shrink: 0; margin-top: 3px; }
 .guide h3 { font-weight: 600; font-size: 18px; letter-spacing: -.025em; margin-bottom: 7px; }
+.guide .install-heading { margin-top: 28px; }
 .guide .keychain p { font-size: 16px; }
 .guide .keychain a, .guide .reference { display: inline-block; font-size: 15px; margin-top: 12px; }
 .guide .faq { display: block; border: none; padding: 0; }
