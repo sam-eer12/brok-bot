@@ -88,7 +88,15 @@ jobs:
 
           ## Install (macOS 14+, Apple Silicon)
 
-          ### Option 1: DMG Installer (Recommended)
+          ### Option 1: Homebrew
+          \`\`\`bash
+          brew tap sam-eer12/brok-bot https://github.com/sam-eer12/brok-bot
+          brew install --cask sam-eer12/brok-bot/brok-bot
+          \`\`\`
+          Homebrew installs Brok.app in Applications and removes its quarantine attribute.
+          Run \`brew upgrade --cask sam-eer12/brok-bot/brok-bot\` for future releases.
+
+          ### Option 2: DMG Installer
           1. Download \`Brok-Bot-macOS-arm64.dmg\` below and drag **Brok.app** into **Applications**.
           2. Remove the Gatekeeper quarantine flag (until notarized builds ship) and open:
              \`\`\`bash
@@ -96,10 +104,10 @@ jobs:
              open "/Applications/Brok.app"
              \`\`\`
 
-          ### Option 2: In-App Updater
+          ### Option 3: In-App Updater
           Open **Brok Bot › Check for Updates…** or **Settings › General › Updates › Check now** to download, verify SHA-256, and install directly from GitHub Releases.
 
-          ### Option 3: ZIP Archive
+          ### Option 4: ZIP Archive
           \`\`\`bash
           curl -fL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/Brok-Bot-macOS-arm64.zip" -o /tmp/Brok-Bot-macOS-arm64.zip
           rm -rf /tmp/brok-stage && mkdir -p /tmp/brok-stage
